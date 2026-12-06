@@ -102,7 +102,7 @@ Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the progra
 **5 to 7. Finish on the tablet.** Once connected, the tablet shows a short guide:
 - **Add to Home Screen** so it opens full screen like an app. On an iPad: Share → Add to Home Screen.
   (The first time you open it from the home screen, you enter a pairing number once more.)
-- **Keep the screen on.** iPad: Settings → General → Auto-Lock → Never. Android: Settings → Display →
+- **Keep the screen on.** iPad: Settings → Display & Brightness → Auto-Lock → Never (on iOS 9: Settings → General → Auto-Lock). Android: Settings → Display →
   Screen timeout.
 - **Turn the brightness down a little.** It's on all day: easier on the eyes, the battery and the screen.
 

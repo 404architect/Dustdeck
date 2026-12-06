@@ -155,7 +155,9 @@
     var ua = navigator.userAgent;
     var steps, awake, dim;
     if (/iPad|iPhone|iPod/.test(ua)) {
-      awake = T('설정 → 일반 → 자동 잠금 → \'안 함\'');
+      // Auto-Lock sat under General up to iOS 9 and moved to Display & Brightness in iOS 10.
+      var ios = parseInt((/OS (\d+)_/.exec(ua) || [])[1], 10) || 0;
+      awake = ios && ios < 10 ? T('설정 → 일반 → 자동 잠금 → \'안 함\'') : T('설정 → 디스플레이 및 밝기 → 자동 잠금 → \'안 함\'');
       steps = [T('Safari 위쪽의 공유 버튼 {icon}을 누르세요', { icon: SHARE_SVG }), T('\'홈 화면에 추가\'를 누르세요'), T('오른쪽 위 \'추가\'를 누르세요')];
     } else if (/Android/.test(ua)) {
       awake = T('설정 → 디스플레이 → 화면 자동 꺼짐 → 가장 긴 시간 (또는 개발자 옵션 → \'충전 중 화면 켜짐 유지\')');

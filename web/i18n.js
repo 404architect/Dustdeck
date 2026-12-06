@@ -43,6 +43,7 @@ var EN = {
   '화면이 꺼지지 않게 하세요': 'Keep the screen on',
   '충전기에 꽂아 두고 계속 켜 두는 기기라서, 화면이 저절로 꺼지지 않게 설정해 주세요.': 'The tablet stays on its charger, so set its screen to never turn off by itself.',
   "설정 → 일반 → 자동 잠금 → '안 함'": "Settings → General → Auto-Lock → 'Never'",
+  "설정 → 디스플레이 및 밝기 → 자동 잠금 → '안 함'": "Settings → Display & Brightness → Auto-Lock → 'Never'",
   "설정 → 디스플레이 → 화면 자동 꺼짐 → 가장 긴 시간 (또는 개발자 옵션 → '충전 중 화면 켜짐 유지')": "Settings → Display → Screen timeout → the longest time (or Developer options → 'Stay awake')",
   '기기 설정에서 화면 자동 꺼짐(자동 잠금)을 끄세요': "Turn off the screen timeout (auto-lock) in the device's settings",
   '밝기를 살짝 낮추세요': 'Turn the brightness down a little',
