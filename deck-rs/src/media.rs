@@ -290,6 +290,10 @@ pub fn media_window(app: &str, title: &str) -> Res<Hwnd> {
     if let Some((w, _)) = windows.iter().find(|(_, t)| !title.is_empty() && t.contains(title)) {
         return Ok(*w);
     }
+    // Netflix titles its tab just "Netflix", never with what's playing.
+    if let Some((w, _)) = windows.iter().find(|(_, t)| is_netflix(t)) {
+        return Ok(*w);
+    }
     if windows.len() == 1 && title.is_empty() {
         return Ok(windows[0].0);
     }
@@ -362,18 +366,25 @@ fn player_fullscreen(hwnd: Hwnd) -> Res<()> {
     Ok(())
 }
 
+fn is_netflix(window_title: &str) -> bool {
+    window_title.starts_with("Netflix") || window_title.starts_with("넷플릭스")
+}
+
 /// 10 s back/forward in the playing browser tab with the player's own keys: YouTube's J / L
-/// (10 s), elsewhere the arrow keys twice (most web players skip 5 s per press).
+/// (10 s), Netflix's arrow keys once (10 s a press), elsewhere the arrow keys twice (most web
+/// players skip 5 s per press).
 /// Focus goes back to the window that was in front.
 fn browser_skip(forward: bool) -> Res<()> {
     let st = MEDIA.snapshot();
     let hwnd = media_window(util::s(&st, "app"), util::s(&st, "title"))?;
     let previous = input::foreground();
     input::focus_window(hwnd)?;
-    if input::window_title(hwnd).contains(" - YouTube") {
+    let window_title = input::window_title(hwnd);
+    if window_title.contains(" - YouTube") {
         input::send_letter_key(if forward { "l" } else { "j" })?;
     } else {
-        input::send_hotkey(if forward { "right" } else { "left" }, 2)?;
+        let presses = if is_netflix(&window_title) { 1 } else { 2 };
+        input::send_hotkey(if forward { "right" } else { "left" }, presses)?;
     }
     if previous != 0 && previous != hwnd {
         thread::sleep(Duration::from_millis(100));
