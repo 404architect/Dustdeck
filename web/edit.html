@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<title>Dustdeck 버튼 편집</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/edit.css?v={{v}}">
+</head>
+<body>
+<header>
+  <h1>Dustdeck <span data-t>버튼 편집</span></h1>
+  <div id="status" data-t>불러오는 중</div>
+</header>
+<main>
+  <aside id="pages">
+    <h2 data-t>페이지</h2>
+    <div id="page-list"></div>
+    <button id="add-page" class="ghost" data-t>+ 페이지 추가</button>
+  </aside>
+  <section id="stage">
+    <div id="page-settings"></div>
+    <div id="menu-bar"></div>
+    <div id="pad"></div>
+    <p class="hint" data-t>칸을 눌러 고르고, 끌어서 위치를 바꿀 수 있어요. 바꾸면 바로 저장되고 아이패드에 2초 안에 반영돼요.</p>
+  </section>
+  <aside id="inspector"></aside>
+</main>
+<script>var LANG = '{{lang}}';</script>
+<script src="/i18n.js?v={{v}}"></script>
+<script src="/icons.js?v={{v}}"></script>
+<script src="/edit.js?v={{v}}"></script>
+</body>
+</html>

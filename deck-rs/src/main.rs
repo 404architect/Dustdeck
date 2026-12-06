@@ -1,0 +1,98 @@
+//! Dustdeck: a LAN button panel server for old tablets (Windows).
+//!
+//! The tablet page (web/) is written for Safari 9 (iPad 2, iOS 9.3.5): ES5 only, XHR polling.
+//! Buttons live in deck.json; the tablet only sends "page/button index" and the server runs
+//! the configured action, so the tablet can never run arbitrary commands.
+//!
+//! Run:  dustdeck.exe             (serve; no console window, log in deck.log)
+//!       dustdeck.exe --discover  (list Yeelight lamps)
+//!       dustdeck.exe --gpu       (GPU reader the status tab starts; see status.rs)
+
+#![windows_subsystem = "windows"]
+
+mod actions;
+mod editor;
+mod http;
+mod i18n;
+mod input;
+mod lights;
+mod media;
+mod nas;
+mod notify;
+mod obs;
+mod pair;
+mod sound;
+mod status;
+mod tray;
+mod util;
+
+use std::thread;
+
+fn main() {
+    if std::env::args().any(|a| a == "--gpu") {
+        status::gpu_helper();
+        return;
+    }
+    if std::env::args().any(|a| a == "--discover") {
+        // A GUI-subsystem exe has no console; borrow the one it was started from.
+        unsafe {
+            let _ = windows::Win32::System::Console::AttachConsole(windows::Win32::System::Console::ATTACH_PARENT_PROCESS);
+        }
+        let found = lights::LIGHTS.discover(3.0);
+        println!("{}", serde_json::to_string_pretty(&found).unwrap_or_default());
+        return;
+    }
+    // First run: start from a ready-made deck in the PC's language.
+    let deck = util::path("deck.json");
+    if !deck.exists() {
+        let text = if i18n::en() { include_str!("../defaults/deck.en.json") } else { include_str!("../defaults/deck.ko.json") };
+        match std::fs::write(&deck, text) {
+            Ok(()) => log!("first run: wrote a starter deck.json"),
+            Err(e) => log!("cannot write deck.json: {e}"),
+        }
+    }
+    let (cfg, _) = match util::load_config() {
+        Ok(c) => c,
+        Err(e) => {
+            log!("cannot read deck.json: {e}");
+            return;
+        }
+    };
+    let port = cfg.get("port").and_then(|p| p.as_u64()).unwrap_or(8090);
+    let token = util::get_token();
+    // The tablet only needs the address; it pairs with a number shown on the PC.
+    let url = format!("http://{}:{}/", util::lan_ip(), port);
+    let _ = std::fs::write(util::path("address.txt"), format!("{url}\n"));
+    http::set_token(token);
+
+    let server = match tiny_http::Server::http(format!("0.0.0.0:{port}")) {
+        Ok(s) => std::sync::Arc::new(s),
+        Err(e) => {
+            log!("port {port} is busy (already running?): {e}");
+            return;
+        }
+    };
+    thread::spawn(|| lights::LIGHTS.poll_forever());
+    media::MEDIA.start();
+    notify::NOTIFY.start();
+    util::watch_sleep();
+    log!("Dustdeck running: {url}");
+
+    let workers: Vec<_> = (0..8)
+        .map(|_| {
+            let server = server.clone();
+            thread::spawn(move || {
+                util::com_init();
+                while let Ok(req) = server.recv() {
+                    // A panic in one request must not take the worker down.
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| http::handle(req)));
+                }
+            })
+        })
+        .collect();
+    tray::run(port, url);
+    // Only reached if the tray could not be made: keep serving without it.
+    for w in workers {
+        let _ = w.join();
+    }
+}

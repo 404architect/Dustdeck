@@ -1,0 +1,302 @@
+{
+  "title": "Dustdeck",
+  "lang": "en",
+  "port": 8090,
+  "pages": [
+    {
+      "name": "Control",
+      "icon": "grid",
+      "sections": [
+        {
+          "name": "Windows",
+          "icon": "window",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "Screenshot",
+              "icon": "screenshot",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+shift+s"
+              }
+            },
+            {
+              "label": "Desktop",
+              "icon": "monitor",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+d"
+              }
+            },
+            {
+              "label": "Task view",
+              "icon": "grid",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+tab"
+              }
+            },
+            {
+              "label": "Clipboard",
+              "icon": "clipboard",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+v"
+              }
+            },
+            {
+              "label": "Window left",
+              "icon": "left",
+              "action": {
+                "type": "window",
+                "cmd": "left"
+              }
+            },
+            {
+              "label": "Window right",
+              "icon": "right",
+              "action": {
+                "type": "window",
+                "cmd": "right"
+              }
+            },
+            {
+              "label": "Maximize",
+              "icon": "up",
+              "action": {
+                "type": "window",
+                "cmd": "maximize"
+              }
+            },
+            {
+              "label": "Minimize",
+              "icon": "down",
+              "action": {
+                "type": "window",
+                "cmd": "minimize"
+              }
+            },
+            {
+              "label": "Task Manager",
+              "icon": "chart",
+              "action": {
+                "type": "hotkey",
+                "keys": "ctrl+shift+esc"
+              }
+            },
+            null,
+            null,
+            {
+              "label": "Lock PC",
+              "icon": "lock",
+              "action": {
+                "type": "run",
+                "path": "rundll32.exe",
+                "args": [
+                  "user32.dll,LockWorkStation"
+                ]
+              },
+              "color": "#3a2a2a",
+              "confirm": true
+            }
+          ]
+        },
+        {
+          "name": "Apps",
+          "icon": "folder",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "Explorer",
+              "icon": "folder",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+e"
+              }
+            },
+            {
+              "label": "Downloads",
+              "icon": "download",
+              "action": {
+                "type": "open",
+                "target": "%USERPROFILE%\\Downloads"
+              }
+            },
+            {
+              "label": "Documents",
+              "icon": "file",
+              "action": {
+                "type": "open",
+                "target": "%USERPROFILE%\\Documents"
+              }
+            },
+            {
+              "label": "Browser",
+              "icon": "globe",
+              "action": {
+                "type": "open",
+                "target": "https://www.google.com"
+              }
+            },
+            {
+              "label": "Calculator",
+              "icon": "calc",
+              "action": {
+                "type": "run",
+                "path": "calc.exe",
+                "args": []
+              }
+            },
+            {
+              "label": "Notepad",
+              "icon": "note",
+              "action": {
+                "type": "run",
+                "path": "notepad.exe",
+                "args": []
+              }
+            },
+            {
+              "label": "Settings",
+              "icon": "gear",
+              "action": {
+                "type": "open",
+                "target": "ms-settings:"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Media",
+          "icon": "music",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "Play / pause",
+              "icon": "play",
+              "action": {
+                "type": "media",
+                "cmd": "playpause"
+              }
+            },
+            {
+              "label": "Previous",
+              "icon": "prev",
+              "action": {
+                "type": "media",
+                "cmd": "prev"
+              }
+            },
+            {
+              "label": "Next",
+              "icon": "next",
+              "action": {
+                "type": "media",
+                "cmd": "next"
+              }
+            },
+            {
+              "label": "Sound",
+              "icon": "soundset",
+              "action": {
+                "type": "sound",
+                "cmd": "panel"
+              }
+            },
+            {
+              "label": "Mute",
+              "icon": "mute",
+              "action": {
+                "type": "sound",
+                "cmd": "mute"
+              }
+            },
+            {
+              "label": "Switch output",
+              "icon": "speaker",
+              "action": {
+                "type": "sound",
+                "cmd": "cycle"
+              }
+            }
+          ]
+        },
+        {
+          "name": "OBS",
+          "icon": "record",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "Record",
+              "icon": "record",
+              "action": {
+                "type": "obs",
+                "cmd": "record"
+              }
+            },
+            {
+              "label": "Pause",
+              "icon": "pause",
+              "action": {
+                "type": "obs",
+                "cmd": "record_pause"
+              }
+            },
+            {
+              "label": "Stream",
+              "icon": "broadcast",
+              "action": {
+                "type": "obs",
+                "cmd": "stream"
+              },
+              "confirm": true
+            },
+            {
+              "label": "Virtual cam",
+              "icon": "video",
+              "action": {
+                "type": "obs",
+                "cmd": "virtualcam"
+              }
+            },
+            {
+              "label": "Save replay",
+              "icon": "save",
+              "action": {
+                "type": "obs",
+                "cmd": "replay_save"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Now playing",
+      "type": "player",
+      "group": "Media"
+    },
+    {
+      "name": "Sound",
+      "type": "sound",
+      "group": "Media"
+    },
+    {
+      "name": "Notifications",
+      "type": "notify"
+    },
+    {
+      "name": "Bookmarks",
+      "type": "bookmarks"
+    },
+    {
+      "name": "PC status",
+      "type": "status"
+    }
+  ],
+  "lights": {}
+}

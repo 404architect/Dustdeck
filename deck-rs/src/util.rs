@@ -1,0 +1,367 @@
+//! Paths, logging, deck.json loading and small helpers shared by every module.
+
+use serde_json::Value;
+use std::fs;
+use std::io::Write;
+use std::net::UdpSocket;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub type Res<T> = Result<T, String>;
+
+/// Turns any displayable error into the String errors used across the server.
+pub trait OrMsg<T> {
+    fn msg(self) -> Res<T>;
+}
+impl<T, E: std::fmt::Display> OrMsg<T> for Result<T, E> {
+    fn msg(self) -> Res<T> {
+        self.map_err(|e| e.to_string())
+    }
+}
+
+// ---------------------------------------------------------------- paths
+
+/// The program folder: where web/ and fullscreen.ps1 live. Normally the exe's own folder;
+/// a build run from deck-rs/target/release finds the project a few folders up.
+pub fn base() -> &'static Path {
+    static BASE: OnceLock<PathBuf> = OnceLock::new();
+    BASE.get_or_init(|| {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let mut dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+        for _ in 0..5 {
+            if dir.join("web").join("index.html").is_file() {
+                return dir;
+            }
+            match dir.parent() {
+                Some(p) => dir = p.to_path_buf(),
+                None => break,
+            }
+        }
+        exe.parent().map(Path::to_path_buf).unwrap_or_default()
+    })
+}
+
+/// Where the user's own files live: deck.json, token.txt, address.txt, nas.json, icons/, the log.
+/// %APPDATA%\Dustdeck, so the program can sit in a folder it may not write to (Program Files).
+/// A program folder that already holds a deck.json keeps using it ("portable" setup).
+pub fn data_dir() -> &'static Path {
+    static DATA: OnceLock<PathBuf> = OnceLock::new();
+    DATA.get_or_init(|| {
+        if base().join("deck.json").is_file() {
+            return base().to_path_buf();
+        }
+        match std::env::var_os("APPDATA") {
+            Some(app) => {
+                let dir = Path::new(&app).join("Dustdeck");
+                match fs::create_dir_all(&dir) {
+                    Ok(()) => dir,
+                    Err(_) => base().to_path_buf(),
+                }
+            }
+            None => base().to_path_buf(),
+        }
+    })
+}
+
+/// A file of the user's (see data_dir).
+pub fn path(name: &str) -> PathBuf {
+    data_dir().join(name)
+}
+
+/// A file that ships with the program.
+pub fn program(name: &str) -> PathBuf {
+    base().join(name)
+}
+
+pub fn web_dir() -> PathBuf {
+    program("web")
+}
+
+// ---------------------------------------------------------------- logging
+
+static LOG: Mutex<()> = Mutex::new(());
+/// Set by the CLI: its console output is its answer, so log lines go only to deck.log.
+pub static QUIET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Writes to deck.log next to deck.json (the server has no console window) and to stdout.
+pub fn log(msg: &str) {
+    let _g = LOG.lock();
+    let line = format!("{} {}\n", clock(), msg);
+    if !QUIET.load(std::sync::atomic::Ordering::Relaxed) {
+        eprint!("{line}");
+    }
+    let p = path("deck.log");
+    if let Ok(meta) = fs::metadata(&p) {
+        if meta.len() > 1_000_000 {
+            let _ = fs::rename(&p, path("deck.log.old"));
+        }
+    }
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+#[macro_export]
+macro_rules! log {
+    ($($t:tt)*) => { $crate::util::log(&format!($($t)*)) };
+}
+
+fn clock() -> String {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond)
+}
+
+// ---------------------------------------------------------------- config
+
+struct Cfg {
+    mtime: Option<SystemTime>,
+    data: Value,
+}
+static CFG: Mutex<Cfg> = Mutex::new(Cfg { mtime: None, data: Value::Null });
+/// Held while deck.json is being written, so a reader never sees half a file.
+pub static CFG_WRITE: Mutex<()> = Mutex::new(());
+
+/// (config, version). Reloads deck.json when it changes on disk; a broken file keeps the last good one.
+pub fn load_config() -> Res<(Value, String)> {
+    let p = path("deck.json");
+    let mtime = fs::metadata(&p).and_then(|m| m.modified()).msg()?;
+    let mut c = CFG.lock().unwrap();
+    if c.mtime != Some(mtime) {
+        let _w = CFG_WRITE.lock();
+        match fs::read_to_string(&p).msg().and_then(|t| serde_json::from_str::<Value>(&t).msg()) {
+            Ok(v) => {
+                crate::i18n::set_from(&v);
+                c.data = v;
+                c.mtime = Some(mtime);
+                log("deck.json loaded");
+            }
+            Err(e) => {
+                log(&format!("deck.json error, keeping previous: {e}"));
+                if c.data.is_null() {
+                    return Err(e);
+                }
+            }
+        }
+    }
+    let ver = c.mtime.map(secs).unwrap_or(0);
+    Ok((c.data.clone(), ver.to_string()))
+}
+
+pub fn secs(t: SystemTime) -> u64 {
+    t.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+pub fn now_secs() -> u64 {
+    secs(SystemTime::now())
+}
+
+/// Newest change time of web/; the tablet reloads itself when it changes.
+pub fn web_build() -> String {
+    let mut newest = 0;
+    if let Ok(rd) = fs::read_dir(web_dir()) {
+        for e in rd.flatten() {
+            if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
+                newest = newest.max(secs(m));
+            }
+        }
+    }
+    newest.to_string()
+}
+
+pub fn get_token() -> String {
+    let p = path("token.txt");
+    if let Ok(t) = fs::read_to_string(&p) {
+        let t = t.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    new_token()
+}
+
+/// A fresh random key, saved to token.txt (replacing any old one).
+pub fn new_token() -> String {
+    let p = path("token.txt");
+    let mut raw = [0u8; 9];
+    let _ = getrandom::fill(&mut raw);
+    use base64::Engine;
+    let t = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
+    let _ = fs::write(&p, &t);
+    t
+}
+
+pub fn lan_ip() -> String {
+    UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| {
+            s.connect("10.255.255.255:1")?; // no packet is sent; picks the LAN route
+            s.local_addr()
+        })
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".into())
+}
+
+// ---------------------------------------------------------------- json helpers
+
+pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+/// Reads a number that may also arrive as a string ("40").
+pub fn num(v: Option<&Value>) -> Option<f64> {
+    match v? {
+        Value::Number(n) => n.as_f64(),
+        Value::String(t) => t.trim().parse().ok(),
+        Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
+        _ => None,
+    }
+}
+
+pub fn round2(x: f64) -> f64 {
+    (x * 100.0).round() / 100.0
+}
+
+pub fn md5_hex(data: &[u8]) -> String {
+    format!("{:x}", md5::compute(data))
+}
+
+// ---------------------------------------------------------------- windows strings
+
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// %LOCALAPPDATA% style variables, like os.path.expandvars.
+pub fn expand_env(s: &str) -> String {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
+    let w = wide(s);
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { ExpandEnvironmentStringsW(PCWSTR(w.as_ptr()), Some(&mut buf)) } as usize;
+    if n == 0 || n > buf.len() {
+        return s.to_string();
+    }
+    String::from_utf16_lossy(&buf[..n.saturating_sub(1)])
+}
+
+/// WinRT DateTime (100 ns ticks since 1601) to Unix seconds.
+pub fn winrt_unix(ticks: i64) -> f64 {
+    (ticks - 116_444_736_000_000_000) as f64 / 10_000_000.0
+}
+
+/// Every thread that touches COM / WinRT calls this once.
+pub fn com_init() {
+    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    }
+}
+
+// ---------------------------------------------------------------- query strings
+
+pub fn query_param(query: &str, key: &str) -> Option<String> {
+    for part in query.split('&') {
+        let mut kv = part.splitn(2, '=');
+        if kv.next() == Some(key) {
+            return Some(percent_decode(kv.next().unwrap_or("")));
+        }
+    }
+    None
+}
+
+pub fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                let hex = std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or("zz");
+                match u8::from_str_radix(hex, 16) {
+                    Ok(x) => {
+                        out.push(x);
+                        i += 3;
+                        continue;
+                    }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+pub fn same_secret(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Hand memory that is no longer used back to Windows: compact the heap (freed blocks are
+/// otherwise kept for reuse) and trim the working set. Call after a tab's readers are dropped.
+pub fn trim_memory() {
+    use windows::Win32::System::Memory::{GetProcessHeap, HeapCompact, HEAP_FLAGS};
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    unsafe {
+        if let Ok(heap) = GetProcessHeap() {
+            HeapCompact(heap, HEAP_FLAGS(0));
+        }
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+// ---------------------------------------------------------------- tablet activity
+
+/// After this long without a request the tablet is taken to be off or asleep, and the
+/// background readers (lights, media, notifications) pause until it asks again.
+const ASLEEP_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
+
+static LAST_SEEN: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static WOKEN: std::sync::Condvar = std::sync::Condvar::new();
+
+/// A request came in: someone is looking.
+pub fn touch() {
+    let mut last = LAST_SEEN.lock().unwrap();
+    let was_asleep = last.is_none_or(|t| t.elapsed() >= ASLEEP_AFTER);
+    *last = Some(std::time::Instant::now());
+    if was_asleep {
+        WOKEN.notify_all();
+    }
+}
+
+pub fn tablet_awake() -> bool {
+    LAST_SEEN.lock().unwrap().is_some_and(|t| t.elapsed() < ASLEEP_AFTER)
+}
+
+/// Blocks a background loop while nobody is looking. Returns true if it had to wait.
+pub fn wait_awake() -> bool {
+    let mut last = LAST_SEEN.lock().unwrap();
+    let mut waited = false;
+    while last.is_none_or(|t| t.elapsed() >= ASLEEP_AFTER) {
+        waited = true;
+        last = WOKEN.wait(last).unwrap();
+    }
+    waited
+}
+
+/// Hands memory back to Windows once the tablet goes quiet.
+pub fn watch_sleep() {
+    std::thread::spawn(|| {
+        let mut awake = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            let now = tablet_awake();
+            if awake && !now {
+                crate::log!("tablet idle: background readers paused");
+                std::thread::sleep(std::time::Duration::from_secs(5)); // let the loops reach their wait
+                trim_memory();
+            }
+            awake = now;
+        }
+    });
+}

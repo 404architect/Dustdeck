@@ -1,0 +1,358 @@
+//! HTTP routes. The tablet authenticates with ?k=<token> (or X-Deck-Key), which it gets by pairing; the editor only answers the PC itself.
+
+use crate::actions::{public_deck, run_action};
+use crate::editor;
+use crate::input;
+use crate::lights::LIGHTS;
+use crate::media::{self, MEDIA, MEDIA_CMDS};
+use crate::notify::NOTIFY;
+use crate::util::{self, query_param, Res};
+use crate::{sound, status};
+use serde_json::{json, Value};
+use std::fs;
+use std::io::Read;
+use std::sync::RwLock;
+use tiny_http::{Header, Method, Request, Response};
+
+/// The tablet's key. Tablets get it by pairing (pair.rs) and keep it; it can be replaced.
+static TOKEN: RwLock<String> = RwLock::new(String::new());
+
+pub fn token() -> String {
+    TOKEN.read().unwrap().clone()
+}
+
+pub fn set_token(t: String) {
+    *TOKEN.write().unwrap() = t;
+}
+
+struct Reply {
+    code: u16,
+    body: Vec<u8>,
+    ctype: &'static str,
+    cache: &'static str,
+}
+
+fn json_reply(code: u16, v: Value) -> Reply {
+    Reply { code, body: v.to_string().into_bytes(), ctype: "application/json; charset=utf-8", cache: "no-store" }
+}
+
+fn ok(v: Value) -> Reply {
+    json_reply(200, v)
+}
+
+fn err(code: u16, msg: &str) -> Reply {
+    json_reply(code, json!({"ok": false, "error": msg}))
+}
+
+fn file(name: &str, ctype: &'static str) -> Reply {
+    match fs::read(util::web_dir().join(name)) {
+        Ok(body) => Reply { code: 200, body, ctype, cache: "no-store" },
+        Err(_) => err(404, "not found"),
+    }
+}
+
+fn html(name: &str) -> Reply {
+    let _ = util::load_config(); // picks up a language just changed in deck.json
+    match fs::read_to_string(util::web_dir().join(name)) {
+        Ok(t) => Reply { code: 200, body: t.replace("{{v}}", &util::web_build()).replace("{{lang}}", crate::i18n::code()).into_bytes(),
+                         ctype: "text/html; charset=utf-8", cache: "no-store" },
+        Err(_) => err(404, "not found"),
+    }
+}
+
+fn static_type(path: &str) -> Option<&'static str> {
+    Some(match path {
+        "/app.js" | "/icons.js" | "/edit.js" | "/i18n.js" => "application/javascript; charset=utf-8",
+        "/style.css" | "/edit.css" => "text/css; charset=utf-8",
+        _ => return None,
+    })
+}
+
+pub fn handle(mut req: Request) {
+    let url = req.url().to_string();
+    let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+    let (path, query) = (path.to_string(), query.to_string());
+    let remote = req.remote_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    let header = |name: &str| {
+        req.headers().iter().find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name)).map(|h| h.value.to_string())
+    };
+    let key = query_param(&query, "k").filter(|k| !k.is_empty()).or_else(|| header("X-Deck-Key")).unwrap_or_default();
+    let authed = {
+        let t = TOKEN.read().unwrap();
+        !t.is_empty() && util::same_secret(&key, &t)
+    };
+    if authed && path.starts_with("/api/") {
+        util::touch();
+    }
+    // The editor can change what buttons run, so only the PC itself may use it.
+    let local = remote == "127.0.0.1" || remote == "::1" || remote == util::lan_ip();
+    if matches!(path.as_str(), "/" | "/index.html" | "/app.js") {
+        let ua: String = header("User-Agent").unwrap_or_default().chars().take(90).collect();
+        crate::log!("load {path} from {remote} ({ua})");
+    }
+
+    let reply = if *req.method() == Method::Post {
+        let mut body = String::new();
+        let _ = req.as_reader().take(4_000_000).read_to_string(&mut body);
+        match serde_json::from_str::<Value>(if body.trim().is_empty() { "{}" } else { &body }) {
+            Err(_) => err(400, &crate::tr!("잘못된 요청", "Bad request")),
+            Ok(data) => post(&path, &data, authed, local, &remote),
+        }
+    } else {
+        get(&path, &query, authed, local)
+    };
+
+    let mut resp = Response::from_data(reply.body).with_status_code(reply.code);
+    for (k, v) in [("Content-Type", reply.ctype), ("Cache-Control", reply.cache)] {
+        if let Ok(h) = Header::from_bytes(k.as_bytes(), v.as_bytes()) {
+            resp.add_header(h);
+        }
+    }
+    let _ = req.respond(resp);
+}
+
+fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
+    match path {
+        "/" | "/index.html" => return html("index.html"),
+        "/icon.png" | "/apple-touch-icon.png" | "/apple-touch-icon-precomposed.png" => return file("icon.png", "image/png"),
+        _ => {}
+    }
+    if let Some(ct) = static_type(path) {
+        return file(&path[1..], ct);
+    }
+    if let Some(name) = path.strip_prefix("/icons/") {
+        let valid = name.len() == 16 && name.ends_with(".png") && name[..12].chars().all(|c| c.is_ascii_hexdigit());
+        return match valid.then(|| fs::read(util::path("icons").join(name)).ok()).flatten() {
+            Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=86400" },
+            None => err(404, "not found"),
+        };
+    }
+    if path == "/edit" || path == "/edit.html" || path.starts_with("/api/edit/") {
+        if !local {
+            return err(403, &crate::tr!("편집은 PC에서만 할 수 있어요", "The editor only opens on the PC itself"));
+        }
+        return match path {
+            "/edit" | "/edit.html" => html("edit.html"),
+            "/api/edit/deck" => match util::load_config() {
+                Ok((cfg, _)) => {
+                    let names: Vec<String> = cfg.get("lights").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
+                    ok(json!({"ok": true, "deck": cfg, "lights": names, "icons": editor::icon_names()}))
+                }
+                Err(e) => ok(json!({"ok": false, "error": e})),
+            },
+            "/api/edit/apps" => match editor::start_apps() {
+                Ok(apps) => ok(json!({"ok": true, "apps": apps})),
+                Err(e) => ok(json!({"ok": false, "error": e})),
+            },
+            "/api/edit/bookmarks" => ok(json!({"ok": true, "bookmarks": editor::bookmarks_json()})),
+            "/api/edit/browsers" => ok(json!({"ok": true, "browsers": editor::profiles_json()})),
+            "/api/edit/sound" => ok(sound::state()),
+            "/api/edit/obs" => ok(util::load_config().map(|(c, _)| crate::obs::lists(&c)).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
+            _ => err(404, "not found"),
+        };
+    }
+    if !path.starts_with("/api/") {
+        return err(404, "not found");
+    }
+    if !authed {
+        return err(401, &crate::tr!("PC와 연결이 필요해요", "Connect to the PC first"));
+    }
+    let (cfg, version) = match util::load_config() {
+        Ok(c) => c,
+        Err(e) => return ok(json!({"ok": false, "error": e})),
+    };
+    match path {
+        "/api/deck" => ok(public_deck(&cfg, &version)),
+        "/api/state" => ok(json!({
+            "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
+            "lights": LIGHTS.snapshot(), "media": MEDIA.snapshot(), "obs": crate::obs::snapshot(&cfg),
+            "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
+        })),
+        "/api/notify" => ok(NOTIFY.snapshot()),
+        "/api/sound" => ok(sound::state()),
+        "/api/status" => {
+            let mut v = status::snapshot();
+            if let Some(o) = v.as_object_mut() {
+                o.insert("shutdown_in".into(), json!(power_left()));
+            }
+            ok(v)
+        }
+        // ?apps=a.exe,b.exe -> which of them was in front most recently
+        "/api/running" => {
+            let apps: Vec<String> = query_param(query, "apps")
+                .unwrap_or_default()
+                .split(',')
+                .map(|a| a.trim().to_lowercase())
+                .filter(|a| !a.is_empty())
+                .collect();
+            ok(json!({"ok": true, "app": crate::actions::most_recent_app(&apps)}))
+        }
+        "/api/bookmarks" => {
+            let v = editor::bookmarks_for_tablet(&cfg);
+            util::trim_memory(); // reading the browsers' files leaves a few MB of freed heap behind
+            ok(v)
+        }
+        "/api/favicon" => match editor::favicon(&query_param(query, "id").unwrap_or_default()) {
+            Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=86400" },
+            None => err(404, "no icon"),
+        },
+        "/api/art" => {
+            let art = MEDIA.art.lock().unwrap();
+            if art.1.is_empty() || query_param(query, "id").as_deref() != Some(art.0.as_str()) {
+                return err(404, "no art");
+            }
+            let ctype: &'static str = if art.2.contains("jpeg") || art.2.contains("jpg") { "image/jpeg" } else { "image/png" };
+            Reply { code: 200, body: art.1.clone(), ctype, cache: "max-age=86400" }
+        }
+        "/api/discover" => ok(json!({"ok": true, "found": LIGHTS.discover(2.0)})),
+        _ => err(404, "not found"),
+    }
+}
+
+fn result(r: Res<Value>) -> Reply {
+    match r {
+        Ok(v) => ok(v),
+        Err(e) => ok(json!({"ok": false, "error": e})),
+    }
+}
+
+fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Reply {
+    // Pairing needs no key: that is how a tablet gets one.
+    match path {
+        "/api/pair/start" => return result(crate::pair::start(remote).map(|_| json!({"ok": true}))),
+        "/api/pair" => return result(crate::pair::finish(util::s(req, "code"), remote).map(|k| json!({"ok": true, "key": k}))),
+        _ => {}
+    }
+    if let Some(what) = path.strip_prefix("/api/edit/") {
+        if !local {
+            return err(403, &crate::tr!("편집은 PC에서만 할 수 있어요", "The editor only opens on the PC itself"));
+        }
+        return result(match what {
+            "save" => editor::save_deck(req.get("deck").unwrap_or(&Value::Null)).map(|_| json!({"ok": true})),
+            "icon" => editor::save_icon(util::s(req, "data")).map(|n| json!({"ok": true, "name": n})),
+            "test" => util::load_config().and_then(|(cfg, _)| run_action(req.get("action").unwrap_or(&Value::Null), &cfg)).map(|_| json!({"ok": true})),
+            _ => return err(404, "not found"),
+        });
+    }
+    if !authed {
+        return err(401, &crate::tr!("PC와 연결이 필요해요", "Connect to the PC first"));
+    }
+    match path {
+        "/api/media" => media_post(req),
+        "/api/notify" => result(NOTIFY.command(util::s(req, "cmd"), req.get("id")).map(|_| NOTIFY.snapshot())),
+        "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
+        "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
+        "/api/clientlog" => {
+            let msg: String = util::s(req, "msg").chars().take(300).collect();
+            crate::log!("tablet error: {msg} line {} page {}", req.get("line").unwrap_or(&Value::Null), req.get("page").unwrap_or(&Value::Null));
+            ok(json!({"ok": true}))
+        }
+        "/api/open-editor" => {
+            // Opens the editor in the PC's default browser; the editor itself stays PC-only.
+            let port = util::load_config().ok().and_then(|(c, _)| c.get("port").and_then(Value::as_i64)).unwrap_or(8090);
+            crate::log!("editor opened from tablet");
+            let r = crate::actions::shell_open(&format!("http://127.0.0.1:{port}/edit"), None);
+            if r.is_ok() {
+                // Windows won't let a background program raise a window (the browser only blinks
+                // on the taskbar), so find the editor once its tab has loaded and bring it forward.
+                std::thread::spawn(|| {
+                    for _ in 0..20 {
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        if let Some((hwnd, _)) = input::list_windows(None).into_iter().find(|(_, t)| t.contains("Dustdeck") && (t.contains("버튼 편집") || t.contains("button editor"))) {
+                            let _ = input::focus_window(hwnd);
+                            return;
+                        }
+                    }
+                });
+            }
+            result(r.map(|_| json!({"ok": true})))
+        }
+        "/api/press" => press(req),
+        "/api/power" => result(power(req)),
+        _ => err(404, "not found"),
+    }
+}
+
+fn press(req: &Value) -> Reply {
+    let Ok((cfg, _)) = util::load_config() else { return err(500, &crate::tr!("deck.json을 읽지 못했어요", "Couldn't read deck.json")) };
+    let idx = |k: &str| req.get(k).and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok())).map(|v| v as usize);
+    let button = (|| {
+        let mut pg = cfg.get("pages")?.get(idx("page")?)?;
+        if req.get("section").is_some_and(|s| !s.is_null()) {
+            pg = pg.get("sections")?.get(idx("section")?)?;
+        }
+        pg.get("buttons")?.get(idx("button")?).filter(|b| !b.is_null()).cloned()
+    })();
+    let Some(button) = button else { return err(400, &crate::tr!("잘못된 버튼", "Unknown button")) };
+    let label = util::s(&button, "label").to_string();
+    match run_action(button.get("action").unwrap_or(&Value::Null), &cfg) {
+        Ok(()) => {
+            crate::log!("press: {label}");
+            ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg)}))
+        }
+        Err(e) => {
+            crate::log!("press failed: {label} {e}");
+            ok(json!({"ok": false, "error": e, "lights": LIGHTS.snapshot()}))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- PC shutdown
+
+/// When a shutdown asked for from the tablet will happen (cleared by cancel).
+static SHUTDOWN_AT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+fn power_left() -> Option<u64> {
+    let at = (*SHUTDOWN_AT.lock().unwrap())?;
+    Some(at.saturating_duration_since(std::time::Instant::now()).as_secs())
+}
+
+/// {cmd: "shutdown", delay: 0|30|60|300} or {cmd: "cancel"}, through Windows' own shutdown.exe.
+fn power(req: &Value) -> Res<Value> {
+    use std::os::windows::process::CommandExt;
+    let run = |args: &[&str]| -> Res<()> {
+        let out = std::process::Command::new("shutdown").args(args).creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
+        if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+    };
+    match util::s(req, "cmd") {
+        "shutdown" => {
+            let delay = util::num(req.get("delay")).unwrap_or(-1.0) as i64;
+            if ![0, 30, 60, 300].contains(&delay) {
+                return Err(crate::tr!("잘못된 시간", "Bad delay"));
+            }
+            let _ = run(&["/a"]); // replace an earlier timer
+            run(&["/s", "/t", &delay.to_string()])?;
+            *SHUTDOWN_AT.lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_secs(delay as u64));
+            crate::log!("shutdown in {delay}s (from tablet)");
+        }
+        "cancel" => {
+            let r = run(&["/a"]);
+            *SHUTDOWN_AT.lock().unwrap() = None;
+            crate::log!("shutdown cancelled");
+            r.map_err(|_| crate::tr!("예약된 종료가 없어요", "No shutdown is scheduled"))?;
+        }
+        _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
+    }
+    Ok(json!({"ok": true, "shutdown_in": power_left()}))
+}
+
+/// Fixed player controls: only the commands listed here can be sent.
+fn media_post(req: &Value) -> Reply {
+    let cmd = util::s(req, "cmd");
+    let r = match cmd {
+        "volup" => input::send_hotkey("volumeup", 1),
+        "voldown" => input::send_hotkey("volumedown", 1),
+        "mute" => input::send_hotkey("volumemute", 1),
+        c if media::browser_key_combo(c).is_some() => media::browser_key(c),
+        c if MEDIA_CMDS.contains(&c) => MEDIA.command(c, req.get("value")),
+        _ => return err(400, &crate::tr!("잘못된 명령", "Unknown command")),
+    };
+    match r {
+        Ok(()) => ok(json!({"ok": true, "media": MEDIA.snapshot()})),
+        Err(e) => {
+            crate::log!("media failed: {cmd} {e}");
+            let e = if e.is_empty() { crate::tr!("음악 앱 응답 없음", "The music app didn't answer") } else { e };
+            ok(json!({"ok": false, "error": e, "media": MEDIA.snapshot()}))
+        }
+    }
+}

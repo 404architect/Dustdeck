@@ -1,0 +1,12 @@
+# personal / generated
+token.txt
+address.txt
+deck.json
+deck.json.*
+deck.log*
+icons/
+__pycache__/
+deck-rs/target/
+nas.json
+
+dist/

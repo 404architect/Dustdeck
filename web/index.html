@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Dustdeck">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Dustdeck</title>
+<link rel="stylesheet" href="/style.css?v={{v}}">
+</head>
+<body>
+<div id="grid"></div>
+<!-- now-playing strip above the tab bar (hidden on the media page and when nothing plays) -->
+<div id="nowbar">
+  <div id="nb-art"></div>
+  <div id="nb-text"><div id="nb-title"></div><div id="nb-artist"></div></div>
+  <div id="nb-ctl"><div class="ctl nb" id="nb-prev"></div><div class="ctl nb main" id="nb-play"></div><div class="ctl nb" id="nb-next"></div><div class="ctl nb vol" id="nb-vol"></div></div>
+</div>
+<div id="bar">
+  <div id="tabs"></div>
+  <!-- floated right in this order: connection dot at the edge, gear left of it
+       (no clock: the iPad's own status bar already shows the time) -->
+  <div id="status"><span id="dot"></span></div>
+  <div id="editbtn"></div>
+</div>
+<div id="toast"></div>
+<!-- new Windows notification; tapping it opens the sending app on the PC -->
+<div id="banner"><div id="bn-app"></div><div id="bn-title"></div><div id="bn-body"></div><div id="bn-x" data-t>닫기</div></div>
+<div id="night"><div id="n-clock"></div><div id="n-now"></div></div>
+<script>var LANG = '{{lang}}';</script>
+<script src="/i18n.js?v={{v}}"></script>
+<script src="/icons.js?v={{v}}"></script>
+<script src="/app.js?v={{v}}"></script>
+</body>
+</html>

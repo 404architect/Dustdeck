@@ -1,0 +1,302 @@
+{
+  "title": "Dustdeck",
+  "lang": "ko",
+  "port": 8090,
+  "pages": [
+    {
+      "name": "컨트롤",
+      "icon": "grid",
+      "sections": [
+        {
+          "name": "창·화면",
+          "icon": "window",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "화면 캡처",
+              "icon": "screenshot",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+shift+s"
+              }
+            },
+            {
+              "label": "바탕화면",
+              "icon": "monitor",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+d"
+              }
+            },
+            {
+              "label": "작업 보기",
+              "icon": "grid",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+tab"
+              }
+            },
+            {
+              "label": "클립보드 기록",
+              "icon": "clipboard",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+v"
+              }
+            },
+            {
+              "label": "창 왼쪽",
+              "icon": "left",
+              "action": {
+                "type": "window",
+                "cmd": "left"
+              }
+            },
+            {
+              "label": "창 오른쪽",
+              "icon": "right",
+              "action": {
+                "type": "window",
+                "cmd": "right"
+              }
+            },
+            {
+              "label": "최대화 · 복원",
+              "icon": "up",
+              "action": {
+                "type": "window",
+                "cmd": "maximize"
+              }
+            },
+            {
+              "label": "최소화",
+              "icon": "down",
+              "action": {
+                "type": "window",
+                "cmd": "minimize"
+              }
+            },
+            {
+              "label": "작업 관리자",
+              "icon": "chart",
+              "action": {
+                "type": "hotkey",
+                "keys": "ctrl+shift+esc"
+              }
+            },
+            null,
+            null,
+            {
+              "label": "PC 잠금",
+              "icon": "lock",
+              "action": {
+                "type": "run",
+                "path": "rundll32.exe",
+                "args": [
+                  "user32.dll,LockWorkStation"
+                ]
+              },
+              "color": "#3a2a2a",
+              "confirm": true
+            }
+          ]
+        },
+        {
+          "name": "프로그램",
+          "icon": "folder",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "탐색기",
+              "icon": "folder",
+              "action": {
+                "type": "hotkey",
+                "keys": "win+e"
+              }
+            },
+            {
+              "label": "다운로드",
+              "icon": "download",
+              "action": {
+                "type": "open",
+                "target": "%USERPROFILE%\\Downloads"
+              }
+            },
+            {
+              "label": "문서",
+              "icon": "file",
+              "action": {
+                "type": "open",
+                "target": "%USERPROFILE%\\Documents"
+              }
+            },
+            {
+              "label": "웹 브라우저",
+              "icon": "globe",
+              "action": {
+                "type": "open",
+                "target": "https://www.google.com"
+              }
+            },
+            {
+              "label": "계산기",
+              "icon": "calc",
+              "action": {
+                "type": "run",
+                "path": "calc.exe",
+                "args": []
+              }
+            },
+            {
+              "label": "메모장",
+              "icon": "note",
+              "action": {
+                "type": "run",
+                "path": "notepad.exe",
+                "args": []
+              }
+            },
+            {
+              "label": "설정",
+              "icon": "gear",
+              "action": {
+                "type": "open",
+                "target": "ms-settings:"
+              }
+            }
+          ]
+        },
+        {
+          "name": "미디어",
+          "icon": "music",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "재생 / 정지",
+              "icon": "play",
+              "action": {
+                "type": "media",
+                "cmd": "playpause"
+              }
+            },
+            {
+              "label": "이전 곡",
+              "icon": "prev",
+              "action": {
+                "type": "media",
+                "cmd": "prev"
+              }
+            },
+            {
+              "label": "다음 곡",
+              "icon": "next",
+              "action": {
+                "type": "media",
+                "cmd": "next"
+              }
+            },
+            {
+              "label": "소리",
+              "icon": "soundset",
+              "action": {
+                "type": "sound",
+                "cmd": "panel"
+              }
+            },
+            {
+              "label": "음소거",
+              "icon": "mute",
+              "action": {
+                "type": "sound",
+                "cmd": "mute"
+              }
+            },
+            {
+              "label": "출력 장치 바꾸기",
+              "icon": "speaker",
+              "action": {
+                "type": "sound",
+                "cmd": "cycle"
+              }
+            }
+          ]
+        },
+        {
+          "name": "OBS",
+          "icon": "record",
+          "columns": 4,
+          "rows": 3,
+          "buttons": [
+            {
+              "label": "녹화",
+              "icon": "record",
+              "action": {
+                "type": "obs",
+                "cmd": "record"
+              }
+            },
+            {
+              "label": "일시정지",
+              "icon": "pause",
+              "action": {
+                "type": "obs",
+                "cmd": "record_pause"
+              }
+            },
+            {
+              "label": "방송",
+              "icon": "broadcast",
+              "action": {
+                "type": "obs",
+                "cmd": "stream"
+              },
+              "confirm": true
+            },
+            {
+              "label": "가상 카메라",
+              "icon": "video",
+              "action": {
+                "type": "obs",
+                "cmd": "virtualcam"
+              }
+            },
+            {
+              "label": "리플레이 저장",
+              "icon": "save",
+              "action": {
+                "type": "obs",
+                "cmd": "replay_save"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "재생",
+      "type": "player",
+      "group": "미디어"
+    },
+    {
+      "name": "소리",
+      "type": "sound",
+      "group": "미디어"
+    },
+    {
+      "name": "알림",
+      "type": "notify"
+    },
+    {
+      "name": "북마크",
+      "type": "bookmarks"
+    },
+    {
+      "name": "PC 상태",
+      "type": "status"
+    }
+  ],
+  "lights": {}
+}
