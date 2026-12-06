@@ -122,7 +122,32 @@ fn sample(r: &mut Readers) -> Value {
         down += n.received();
         up += n.transmitted();
     }
-    let disks: Vec<Value> = Disks::new_with_refreshed_list()
+    let (disks, disks_age) = disks();
+    let (used, total) = (r.sys.used_memory(), r.sys.total_memory());
+    json!({
+        "ok": true, "error": null,
+        "cpu": (r.sys.global_cpu_usage() as f64 * 10.0).round() / 10.0, "cores": r.sys.cpus().len(),
+        "mem_used": used, "mem_total": total,
+        "mem_percent": if total > 0 { (used as f64 / total as f64 * 1000.0).round() / 10.0 } else { 0.0 },
+        "gpu": r.gpu.as_ref().map(|g| g.latest.lock().unwrap().clone()).unwrap_or(Value::Null), "down": down as f64 / dt, "up": up as f64 / dt,
+        "disks": disks, "disks_age": disks_age,
+        "uptime": System::uptime(),
+    })
+}
+
+/// Disk space hardly moves, and asking every drive (some asleep) every 2 s is wasted work:
+/// read when the tab opens, then at most every 10 minutes. Returns the list and its age in seconds.
+static DISKS: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
+const DISKS_EVERY: Duration = Duration::from_secs(600);
+
+fn disks() -> (Value, u64) {
+    let mut cache = DISKS.lock().unwrap();
+    if let Some((at, v)) = cache.as_ref() {
+        if at.elapsed() < DISKS_EVERY {
+            return (v.clone(), at.elapsed().as_secs());
+        }
+    }
+    let list: Vec<Value> = Disks::new_with_refreshed_list()
         .iter()
         .filter(|d| !d.is_removable())
         .map(|d| {
@@ -133,15 +158,9 @@ fn sample(r: &mut Readers) -> Value {
                    "percent": if total > 0 { (used as f64 / total as f64 * 1000.0).round() / 10.0 } else { 0.0 }})
         })
         .collect();
-    let (used, total) = (r.sys.used_memory(), r.sys.total_memory());
-    json!({
-        "ok": true, "error": null,
-        "cpu": (r.sys.global_cpu_usage() as f64 * 10.0).round() / 10.0, "cores": r.sys.cpus().len(),
-        "mem_used": used, "mem_total": total,
-        "mem_percent": if total > 0 { (used as f64 / total as f64 * 1000.0).round() / 10.0 } else { 0.0 },
-        "gpu": r.gpu.as_ref().map(|g| g.latest.lock().unwrap().clone()).unwrap_or(Value::Null), "down": down as f64 / dt, "up": up as f64 / dt, "disks": disks,
-        "uptime": System::uptime(),
-    })
+    let v = json!(list);
+    *cache = Some((Instant::now(), v.clone()));
+    (v, 0)
 }
 
 /// Called by the tablet's status tab every 2 s.

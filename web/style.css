@@ -503,3 +503,37 @@ html, body {
 /* a newer version is out: a small mark on the gear's other corner */
 #editbtn #update-badge { left: auto; right: 8px; top: 6px; margin: 0; min-width: 0; height: 22px; line-height: 22px; padding: 0 6px;
   border-radius: 11px; background: #4a8fe0; font-size: 13px; }
+
+/* landscape: the tab bar stands along one edge (layoutBar), with a hairline toward the pages */
+#bar.rail.left { box-shadow: inset -1px 0 0 #222429; }
+#bar.rail.right { box-shadow: inset 1px 0 0 #222429; }
+
+/* PC shutdown: a button in the status header, and the choice of when in a box over the page */
+.pill.pwhead { background: rgba(224, 102, 102, 0.18); color: #ffc9c9; }
+.pill.pwhead.down { background: rgba(224, 102, 102, 0.32); }
+.pill.pwhead.on { background: #c0392b; color: #fff; }
+.sback.pwback { bottom: 0; z-index: 8; }
+.pwpick { position: absolute; left: 50%; top: 50%; width: 600px; max-width: 90%; box-sizing: border-box; z-index: 9;
+  -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%);
+  background: #1d1f23; border-radius: 20px; padding: 22px 22px 24px; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.7); }
+.pwq { font-size: 24px; font-weight: 700; color: #fff; line-height: 62px; margin-top: -4px; }
+.pwpick .pwrow { margin-top: 10px; }
+.pwpick .pwbtn { width: 31.5%; margin: 0 2.75% 12px 0; }
+.pwpick .pwbtn:nth-child(3n) { margin-right: 0; }
+.pwnote { font-size: 16px; color: #8b9099; margin-top: 4px; line-height: 1.4; }
+.pwpick .pwclose { position: absolute; right: 20px; top: 18px; margin: 0; }
+.sage { float: right; font-weight: 400; font-size: 14px; color: #6f747b; }
+
+/* PC status, tidier: a disk is one line (name, bar, space); wide screens get three cards a row */
+.sdisk { position: relative; height: 26px; margin-top: 12px; }
+.sdisk .sdname { position: absolute; left: 0; top: 0; line-height: 26px; }
+.sdisk .smeter { position: absolute; left: 52px; right: 200px; top: 7px; margin: 0; }
+.sdisk .sdval { position: absolute; right: 0; top: 0; width: 186px; text-align: right; white-space: nowrap; }
+.scols3 .scard { width: 31.3%; margin: 0 3% 12px 0; padding: 14px 16px 16px; }
+.scols3 .scard:nth-child(2n) { margin-right: 3%; }
+.scols3 .scard:nth-child(3n) { margin-right: 0; }
+.scols3 .scard.wide { width: 100%; margin-right: 0; }
+.scols3 .sbig { font-size: 38px; line-height: 48px; }
+.scols3 .snet { font-size: 26px; }
+.scols3 .sside { font-size: 20px; margin-left: 10px; }
+.panel.status .scroll { padding-bottom: 4px; }

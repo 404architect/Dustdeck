@@ -52,7 +52,8 @@ CHANGE BUTTONS
   button remove --page P [--menu M] --slot N
   button move   --page P [--menu M] --slot N --to N2           swap two slots
     button fields: --label TEXT --action JSON [--sub TEXT] [--icon NAME] [--color #RRGGBB]
-                   [--confirm] (needs a second tap) [--done TEXT] (message when it worked)
+                   [--confirm] (needs a second tap) [--long] (runs only when held down)
+                   [--done TEXT] (message when it worked)
                    [--hold JSON] (what holding it down for half a second does; "" removes it)
     --action and --hold may also be @file.json
 
@@ -70,6 +71,7 @@ CHANGE PAGES AND MENUS
                                          the PC (its --apps, or else the "app" of its hotkey buttons)
   theme NAME                             colors of the tablet and the editor: black (the original), nord,
                                          gruvbox, everforest, mocha, tokyo, solarized, latte, paper
+  tabs left|right|bottom                 where the tab bar goes when the tablet lies on its side (default left)
   updates on|off                         once a day, ask GitHub for a newer release and say so (default on;
                                          nothing is downloaded)
 
@@ -245,6 +247,10 @@ fn button_from(a: &Args, old: Option<&Value>) -> Res<Value> {
     if a.flag("confirm") {
         b["confirm"] = json!(true);
     }
+    if a.flag("long") {
+        b["holdToRun"] = json!(true);
+        if let Some(o) = b.as_object_mut() { o.remove("confirm"); }
+    }
     // --hold JSON: what holding the button down does; --hold "" removes it
     if let Some(v) = a.get("hold") {
         if v.is_empty() {
@@ -311,6 +317,14 @@ fn run(args: &[String]) -> Res<Value> {
         ["idle", m] => {
             let m: i64 = m.parse().map_err(|_| "idle takes a number of minutes (0 = never)")?;
             deck["idle"] = json!(m.max(0));
+            save(&deck)
+        }
+        ["tabs", v @ ("left" | "right" | "bottom")] => {
+            match deck.as_object_mut() {
+                Some(o) if *v == "left" => { o.remove("tabSide"); }
+                Some(o) => { o.insert("tabSide".into(), json!(v)); }
+                None => return Err("deck.json is not an object".into()),
+            }
             save(&deck)
         }
         ["updates", v @ ("on" | "off")] => {

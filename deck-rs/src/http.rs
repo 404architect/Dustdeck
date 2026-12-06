@@ -335,7 +335,7 @@ fn power_left() -> Option<u64> {
     Some(at.saturating_duration_since(std::time::Instant::now()).as_secs())
 }
 
-/// {cmd: "shutdown", delay: 0|30|60|300} or {cmd: "cancel"}, through Windows' own shutdown.exe.
+/// {cmd: "shutdown", delay: 0|30|60|300|600|1800|3600} or {cmd: "cancel"}, through Windows' own shutdown.exe.
 fn power(req: &Value) -> Res<Value> {
     use std::os::windows::process::CommandExt;
     let run = |args: &[&str]| -> Res<()> {
@@ -345,7 +345,7 @@ fn power(req: &Value) -> Res<Value> {
     match util::s(req, "cmd") {
         "shutdown" => {
             let delay = util::num(req.get("delay")).unwrap_or(-1.0) as i64;
-            if ![0, 30, 60, 300].contains(&delay) {
+            if ![0, 30, 60, 300, 600, 1800, 3600].contains(&delay) {
                 return Err(crate::tr!("잘못된 시간", "Bad delay"));
             }
             let _ = run(&["/a"]); // replace an earlier timer

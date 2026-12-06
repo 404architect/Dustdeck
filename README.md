@@ -191,8 +191,14 @@ already open instead of a new one.
   **+ Split this menu into tabs** adds tabs above a menu's buttons.
 - **When held**: a button can do a second thing when you hold it for half a second (short tap: next
   track, hold: previous track). Buttons with one show a small mark in their top right corner.
+- **How to press**: Once, Twice (a second tap within 3 seconds) or Hold (runs only when held for half
+  a second; a short tap just shows a hint). Good for buttons that shut something down.
+  `"confirm": true` or `"holdToRun": true` in `deck.json`.
 - **⚙ Settings** at the top right holds the colors, the language, the idle screen, the update
   notice and the tablet connection.
+- **Tab bar when lying on its side** (in Settings): turned sideways the screen is short, so the tab
+  bar stands along the left edge (or the right) and the buttons get the height. Pick **Bottom** to
+  keep it under the buttons. `"tabSide": "right" | "bottom"` in `deck.json`.
 - **Follow the program in use on the PC** (in Settings): when you switch programs on the PC, the
   tablet opens the page or menu for it. Each page lists the programs that open it under **More**,
   such as `photoshop.exe`. It never switches while you are touching the tablet. Off by default.

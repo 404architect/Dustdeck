@@ -352,7 +352,7 @@ function keyGrid(g) {
       const ic = buttonIcon(b);
       if (ic) cell.append(h('div', { class: 'ic' }, ic));
       cell.append(h('div', { class: 'lb' }, b.label || ''));
-      if (b.hold) cell.classList.add('has-hold');
+      if (b.hold || b.holdToRun) cell.classList.add('has-hold');
     } else {
       cell.append(h('div', { class: 'plus' }, '+'));
     }
@@ -665,6 +665,12 @@ function settingsPanel() {
   const idleNow = typeof state.deck.idle === 'number' ? state.deck.idle : 10;
   const idleSel = h('select', { onchange: (e) => { state.deck.idle = +e.target.value; changed(); } },
     [0, 1, 3, 5, 10, 30, 60].map((m) => h('option', { value: m, selected: m === idleNow }, m ? T('{n}분 뒤', { n: m }) : T('쓰지 않기'))));
+  const sideNow = state.deck.tabSide || 'left';
+  const tabSide = h('div', { class: 'seg' }, [['left', T('왼쪽')], ['right', T('오른쪽')], ['bottom', T('아래')]].map(([v, label]) =>
+    h('button', { class: v === sideNow ? 'on' : '', onclick: () => {
+      if (v === 'left') delete state.deck.tabSide; else state.deck.tabSide = v;
+      changed(); renderPanel();
+    } }, label)));
   const updates = h('input', { type: 'checkbox', checked: state.deck.updateCheck !== false });
   updates.addEventListener('change', () => {
     if (updates.checked) delete state.deck.updateCheck; else state.deck.updateCheck = false;
@@ -704,6 +710,8 @@ function settingsPanel() {
     h('p', { class: 'note' }, T('아이패드와 이 편집 화면에 함께 적용돼요. 대기 화면 시계는 화면 보호를 위해 늘 검은색이에요.')),
     h('p', { class: 'note' }, T('OLED 태블릿(최신 아이패드 프로, 갤럭시 탭 S)은 어두운 색이 배터리와 번인에 좋아요. LCD 아이패드는 어느 색이든 같아요.')),
     h('label', {}, T('언어')), lang,
+    h('label', {}, T('가로로 눕혔을 때 탭 자리')), tabSide,
+    h('p', { class: 'note' }, T('아이패드를 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
     h('label', {}, T('대기 화면 (시계)')), idleSel,
     h('p', { class: 'note' }, T('아이패드를 이만큼 안 만지면 검은 화면에 시계와 지금 곡만 보여요. 글자가 조금씩 움직여서 화면에 자국이 남지 않아요. 누르면 돌아와요.')),
     h('label', { class: 'check' }, follow, T('PC에서 쓰는 프로그램에 맞춰 페이지 넘기기')),
@@ -939,6 +947,18 @@ function buttonPanel() {
     setStatus(r.ok ? T('시험 실행 완료') : T('시험 실행 실패: ') + r.error, r.ok ? '' : 'error');
   } }, T('길게 누르기 시험 실행')) : null;
 
+  // how it is pressed: once, twice (a second tap within 3 s), or held down (half a second)
+  const pressNow = b.holdToRun ? 'long' : b.confirm ? 'twice' : 'once';
+  const pressSeg = h('div', { class: 'seg' }, [['once', T('한 번')], ['twice', T('두 번')], ['long', T('길게')]].map(([v, label]) =>
+    h('button', { class: v === pressNow ? 'on' : '', onclick: () => {
+      delete b.confirm; delete b.holdToRun;
+      if (v === 'twice') b.confirm = true;
+      if (v === 'long') b.holdToRun = true;
+      changed(); renderPanel();
+    } }, label)));
+  const pressNote = { once: T('누르면 바로 해요.'), twice: T('실수로 누르지 않게, 한 번 더 눌러야 해요.'),
+    long: T('실수로 누르지 않게, 0.5초 넘게 누르고 있어야 해요. 짧게 누르면 안내만 떠요.') }[pressNow];
+
   return [
     h('div', { class: 'b-head' }, preview, h('div', {}, kicker(T('버튼')), titleEl(b.label || T('이름 없음')))),
     h('div', { class: 'step' }, h('span', { class: 'num' }, '1'), T('누르면')),
@@ -946,6 +966,8 @@ function buttonPanel() {
       h('button', { onclick: () => { state.picking = true; renderPanel(); } }, T('바꾸기'))),
     actionBox,
     test,
+    h('label', {}, T('누르는 방식')), pressSeg,
+    h('p', { class: 'note' }, pressNote),
     h('div', { class: 'step' }, h('span', { class: 'num' }, '2'), T('모양')),
     h('label', {}, T('이름')), label,
     h('label', {}, T('아이콘')), icons,
@@ -954,9 +976,9 @@ function buttonPanel() {
     more(
       h('label', {}, T('작은 글씨 (이름 아래)')),
       h('input', { value: b.sub || '', placeholder: T('비워 둬도 돼요'), oninput: (e) => { b.sub = e.target.value; refresh(); } }),
-      h('label', {}, T('길게 누르면')),
-      h('p', { class: 'note' }, T('0.5초 넘게 누르고 있으면 이 동작을 해요. 아이패드 버튼 오른쪽 위에 작은 표시가 생겨요.')),
-      holdSel, holdBox, holdTest),
+      b.holdToRun ? null : h('label', {}, T('길게 누르면')),
+      b.holdToRun ? null : h('p', { class: 'note' }, T('0.5초 넘게 누르고 있으면 이 동작을 해요. 아이패드 버튼 오른쪽 위에 작은 표시가 생겨요.')),
+      b.holdToRun ? null : holdSel, b.holdToRun ? null : holdBox, b.holdToRun ? null : holdTest),
     h('p', { class: 'note' }, T('자리를 바꾸려면 아이패드 화면에서 버튼을 끌어다 놓으세요.')),
     h('button', { class: 'danger wide', onclick: () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); } }, T('이 버튼 지우기')),
   ];

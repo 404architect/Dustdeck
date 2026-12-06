@@ -3,6 +3,9 @@
   'use strict';
 
   var BAR = 116, NOWBAR = 80, GAP = 12, TABGAP = 8;  // BAR: set by layoutBar()
+  // On its side the screen is short, so the tab bar stands up along one edge (deck "tabSide":
+  // "left" by default, "right", or "bottom" to keep it under the keys). RAIL is its width then.
+  var RAIL = 0, RAILSIDE = '';
   var TOP = 0;  // height of the page-tab row above grouped pages (set in render)
   // The key comes from pairing (kept in this browser); an old ?k= address still works once.
   var key = param('k') || recall('deck.key') || '';
@@ -368,24 +371,53 @@
   // tiles stay small and sit in the middle. The bar is one tile high.
   var LANDSCAPE_TILE = 110;
 
+  function railSide() {
+    if (!deck || window.innerWidth <= window.innerHeight) return '';
+    return deck.tabSide === 'bottom' ? '' : deck.tabSide === 'right' ? 'right' : 'left';
+  }
+
+  // the width the pages get (the whole screen, less a standing tab bar)
+  function viewW() { return window.innerWidth - RAIL; }
+
   function tileSize() {
     var n = pageEntries().length + 1;
+    if (railSide()) return Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
     return window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
   }
 
   function layoutBar() {
-    BAR = tileSize() + TABGAP * 2;
-    $('bar').style.height = BAR + 'px';
-    $('nowbar').style.bottom = BAR + 'px';
-    $('grid').style.bottom = (BAR + (nowShown ? NOWBAR : 0)) + 'px';
+    var side = railSide(), s = tileSize(), bar = $('bar').style, nb = $('nowbar').style, g = $('grid').style;
+    RAILSIDE = side;
+    if (side) {
+      RAIL = s + TABGAP * 2;
+      BAR = 0;
+      bar.top = '0'; bar.height = 'auto'; bar.width = RAIL + 'px';
+      bar.left = side === 'left' ? '0' : 'auto';
+      bar.right = side === 'right' ? '0' : 'auto';
+    } else {
+      RAIL = 0;
+      BAR = s + TABGAP * 2;
+      bar.top = 'auto'; bar.height = BAR + 'px'; bar.width = 'auto'; bar.left = '0'; bar.right = '0';
+    }
+    $('bar').className = side ? 'rail ' + side : '';
+    var l = side === 'left' ? RAIL + 'px' : '0', r = side === 'right' ? RAIL + 'px' : '0';
+    g.left = l; g.right = r; nb.left = l; nb.right = r;
+    nb.bottom = BAR + 'px';
+    g.bottom = (BAR + (nowShown ? NOWBAR : 0)) + 'px';
     placeSheet();
   }
 
+  // Lying down: tabs from the top, the gear at the bottom. Upright: a centered row.
   function placeTile(el, i, n, s) {
-    var left = Math.floor((window.innerWidth - (n * s + (n - 1) * TABGAP)) / 2);
-    el.style.left = (left + i * (s + TABGAP)) + 'px';
-    el.style.top = TABGAP + 'px';
+    if (RAILSIDE) {
+      el.style.left = TABGAP + 'px';
+      el.style.top = (i === n - 1 ? window.innerHeight - TABGAP - s : TABGAP + i * (s + TABGAP)) + 'px';
+    } else {
+      var left = Math.floor((window.innerWidth - (n * s + (n - 1) * TABGAP)) / 2);
+      el.style.left = (left + i * (s + TABGAP)) + 'px';
+      el.style.top = TABGAP + 'px';
+    }
     el.style.width = s + 'px';
     el.style.height = s + 'px';
   }
@@ -449,6 +481,9 @@
     for (var i = 0; i < e.members.length; i++) { names.push(deck.pages[e.members[i]].name); icons.push(pageIcon(deck.pages[e.members[i]])); }
     var row = tabRow(names, icons, e.members.indexOf(page), function (i) { return goTo(e.members[i]); }, 0);
     row.id = 'pagetabs';
+    // above the grid (which starts below it), clear of a standing tab bar
+    row.style.left = ((RAILSIDE === 'left' ? RAIL : 0) + GAP) + 'px';
+    row.style.right = ((RAILSIDE === 'right' ? RAIL : 0) + GAP) + 'px';
     document.body.appendChild(row);
   }
 
@@ -498,7 +533,7 @@
   }
 
   function buildMenu(p) {
-    var W = window.innerWidth, H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
+    var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
     var navW = W > H ? 190 : 156, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
     // Items keep a comfortable height; when they don't all fit, the menu scrolls. On its side
@@ -640,8 +675,18 @@
       el.firstChild.firstChild.textContent = T('알림');
       btn.textContent = T('모두 지우기');
       onTap(btn, function () { notifyCmd({ cmd: 'clear' }, btn); });
+    } else if (type === 'status') {
+      // shutdown sits in the header: a tap picks when; while one is set it shows the time left and cancels
+      el.firstChild.firstChild.textContent = T('PC 상태');
+      btn.id = 'pw-head';
+      addClass(btn, 'pwhead');
+      btn.textContent = T('PC 종료');
+      onTap(btn, function () {
+        if (powerLeft !== null) powerCmd({ cmd: 'cancel' }, btn, T('종료를 취소했어요'));
+        else openPowerPicker();
+      });
     } else {
-      el.firstChild.firstChild.textContent = { sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기') }[type];
+      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기') }[type];
       btn.style.display = 'none';
       if (type === 'sound') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
     }
@@ -1132,13 +1177,13 @@
   function showStatus(d) {
     var list = $('st-cards');
     if (!list) {
-      // the shutdown card stays put while the readings around it refresh every 2 s
       list = div('');
       list.id = 'st-cards';
       panel.list.appendChild(list);
-      panel.list.appendChild(powerCard());
     }
     showPower(d.shutdown_in);
+    // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
+    list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
     if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
     var html = card('CPU', Math.round(d.cpu) + '%', T('코어 {n}개', { n: d.cores }), meter(d.cpu));
     html += card(T('메모리'), Math.round(d.mem_percent) + '%', fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
@@ -1157,18 +1202,22 @@
       disks += '<div class="sdisk"><span class="sdname">' + esc(k.name) + '</span><span class="sdval">' +
         fmtBytes(k.used) + ' / ' + fmtBytes(k.total) + '</span>' + meter(k.percent) + '</div>';
     }
-    if (disks) html += '<div class="scard wide"><div class="stitle">' + T('디스크') + '</div>' + disks + '</div>';
+    if (disks) {
+      var age = Math.floor((d.disks_age || 0) / 60);
+      html += '<div class="scard wide"><div class="stitle">' + T('디스크') + '<span class="sage">' +
+        (age ? T('{n}분 전에 읽음', { n: age }) : T('방금 읽음')) + ' · ' + T('10분마다 새로 읽어요') + '</span></div>' + disks + '</div>';
+    }
     list.innerHTML = html;
   }
 
-  // ---- PC shutdown: now, or after 30 s / 1 min / 5 min. Each needs a second tap; a timer can be cancelled.
-  var POWER = [[0, T('즉시')], [30, T('30초')], [60, T('1분')], [300, T('5분')]];
-  var armed = null, armTimer = null;
+  // ---- PC shutdown, from the header of the status tab: pick when, then tap it once more.
+  var POWER = [[0, T('지금')], [60, T('1분 뒤')], [300, T('5분 뒤')], [600, T('10분 뒤')], [1800, T('30분 뒤')], [3600, T('1시간 뒤')]];
+  var armed = null, armTimer = null, powerLeft = null, picker = null;
 
-  function powerCard() {
-    var c = div('scard wide spower');
-    c.id = 'st-power';
-    c.appendChild(div('stitle', T('PC 종료')));
+  function openPowerPicker() {
+    closePowerPicker();
+    var back = div('sback pwback'), box = div('pwpick');
+    box.appendChild(div('pwq', T('PC를 언제 끌까요?')));
     var row = div('pwrow');
     for (var i = 0; i < POWER.length; i++) {
       var b = div('pwbtn', POWER[i][1]);
@@ -1176,15 +1225,23 @@
       row.appendChild(b);
       onTap(b, powerTap(POWER[i][0]));
     }
-    c.appendChild(row);
-    var left = div('pwleft');
-    left.id = 'pw-left';
-    left.innerHTML = '<span></span>';
-    var cancel = div('pill pbtn', T('종료 취소'));
-    left.appendChild(cancel);
-    onTap(cancel, function () { powerCmd({ cmd: 'cancel' }, cancel, T('종료를 취소했어요')); });
-    c.appendChild(left);
-    return c;
+    box.appendChild(row);
+    box.appendChild(div('pwnote', T('고른 버튼을 한 번 더 누르면 정해져요. 예약한 종료는 위쪽 버튼으로 취소해요.')));
+    var close = div('pill pbtn pwclose', T('닫기'));
+    box.appendChild(close);
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    picker = { back: back, box: box };
+    onTap(back, closePowerPicker);
+    onTap(close, closePowerPicker);
+  }
+
+  function closePowerPicker() {
+    disarm();
+    if (!picker) return;
+    document.body.removeChild(picker.back);
+    document.body.removeChild(picker.box);
+    picker = null;
   }
 
   function powerTap(sec) {
@@ -1198,8 +1255,8 @@
         armTimer = setTimeout(disarm, 3000);
         return;
       }
-      disarm();
-      powerCmd({ cmd: 'shutdown', delay: sec }, b, sec ? T('종료를 예약했어요') : T('PC를 끄는 중이에요'));
+      closePowerPicker();
+      powerCmd({ cmd: 'shutdown', delay: sec }, $('pw-head'), sec ? T('종료를 예약했어요') : T('PC를 끄는 중이에요'));
     };
   }
 
@@ -1220,11 +1277,14 @@
   }
 
   function showPower(left) {
-    var el = $('pw-left');
+    powerLeft = left === null || left === undefined ? null : left;
+    var el = $('pw-head');
     if (!el) return;
-    var on = left !== null && left !== undefined;
-    el.style.display = on ? 'block' : 'none';
-    if (on) el.firstChild.textContent = left >= 60 ? T('{m}분 {s}초 뒤 꺼져요', { m: Math.floor(left / 60), s: left % 60 }) : T('{s}초 뒤 꺼져요', { s: left });
+    if (powerLeft === null) { removeClass(el, 'on'); el.textContent = T('PC 종료'); return; }
+    addClass(el, 'on');
+    var t = left >= 3600 ? T('{h}시간 {m}분 뒤 꺼져요', { h: Math.floor(left / 3600), m: Math.floor(left % 3600 / 60) })
+      : left >= 60 ? T('{m}분 {s}초 뒤 꺼져요', { m: Math.floor(left / 60), s: left % 60 }) : T('{s}초 뒤 꺼져요', { s: left });
+    el.textContent = t + ' · ' + T('취소');
   }
 
   // ---- sound: master volume, output devices as tiles, app volumes. Drawn into the sound page
@@ -1425,8 +1485,11 @@
 
   function placeSheet() {
     if (!sheet) return;
+    var l = RAILSIDE === 'left' ? RAIL + 'px' : '0', r = RAILSIDE === 'right' ? RAIL + 'px' : '0';
     sheet.back.style.bottom = BAR + 'px';
     sheet.el.style.bottom = BAR + 'px';
+    sheet.back.style.left = l; sheet.back.style.right = r;
+    sheet.el.style.left = l; sheet.el.style.right = r;
     // nearly full height: the device row plus a mixer with faders long enough to drag
     sheet.el.style.top = Math.round(window.innerHeight * (window.innerWidth > window.innerHeight ? 0.05 : 0.14)) + 'px';
   }
@@ -1445,7 +1508,7 @@
   // y0: height taken by a tab row above the keys.
   function buildGrid(p, x0, sec, y0) {
     y0 = y0 || 0;
-    var W = window.innerWidth - x0, H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0) - y0;
+    var W = viewW() - x0, H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0) - y0;
     var cols = p.columns || 4, rows = p.rows || 5;
     if (W > H) { var t = cols; cols = rows; rows = t; }
     var s = Math.floor(Math.min((W - GAP * (cols + 1)) / cols, (H - GAP * (rows + 1)) / rows));
@@ -1462,7 +1525,7 @@
       d.style.height = s + 'px';
       grid.appendChild(d);
       if (!b) { d.className = 'key empty'; continue; }
-      d.className = 'key' + (b.icon ? ' has-icon' : '') + (b.hold ? ' has-hold' : '') + (b.cat ? ' cat-' + b.cat : '');
+      d.className = 'key' + (b.icon ? ' has-icon' : '') + (b.hold || b.holdrun ? ' has-hold' : '') + (b.cat ? ' cat-' + b.cat : '');
       if (b.color) d.style.backgroundColor = b.color;
       var html = '';
       if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
@@ -1474,7 +1537,8 @@
       var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];
       label.textContent = b.label || '';
       sub.textContent = b.sub || '';
-      if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
+      if (b.holdrun) onHold(d, holdHint(b), pressButton(i, d, b, sec, false, true));
+      else if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
       else onTap(d, pressButton(i, d, b, sec));
       nodes.push({ el: d, sub: sub, b: b });
     }
@@ -1491,7 +1555,13 @@
 
   // hold: the button's second action, run by holding it down (no second-tap check: holding
   // already takes intent).
-  function pressButton(i, d, b, sec, hold) {
+  // a button that runs only when held: a tap just says how
+  function holdHint(b) {
+    return function () { toast(T('길게 누르면 실행해요: ') + b.label); };
+  }
+
+  // now: run without the second-tap check (it was held down)
+  function pressButton(i, d, b, sec, hold, now) {
     return function () {
       if (hold) {
         clearConfirm();
@@ -1506,7 +1576,7 @@
       }
       if (typeof b.goto === 'number') { go(b.goto); return; }
       if (b.sound) { openSheet(); return; }
-      if (b.confirm && confirmEl !== d) {
+      if (b.confirm && !now && confirmEl !== d) {
         clearConfirm();
         confirmEl = d;
         addClass(d, 'confirm');
@@ -1661,11 +1731,12 @@
   }
 
   function layoutPlayer() {
-    var W = window.innerWidth, H = window.innerHeight - BAR - TOP;
+    var W = viewW(), H = window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
     var box = $('pl-artbox'), info = $('pl-info'), art;
     if (W >= H) {
-      art = Math.min(H - pad * 2, Math.floor(W * 0.44));
+      // the controls beside the cover need about 470 px (shuffle, repeat and three volume buttons in one row)
+      art = Math.max(160, Math.min(H - pad * 2, Math.floor(W * 0.44), W - pad * 3 - 470));
       box.style.left = pad + 'px';
       box.style.top = Math.floor((H - art) / 2) + 'px';
       info.style.left = (pad * 2 + art) + 'px';

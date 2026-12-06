@@ -156,7 +156,10 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
             item["cat"] = json!(crate::appicon::category(&a));
         }
         // "confirm": needs a second tap on the tablet; "done": message shown when it worked
-        if b.get("confirm").and_then(Value::as_bool).unwrap_or(false) {
+        // "holdToRun": runs only when held down (a tap just says so), for buttons not to press by accident
+        if b.get("holdToRun").and_then(Value::as_bool).unwrap_or(false) {
+            item["holdrun"] = json!(true);
+        } else if b.get("confirm").and_then(Value::as_bool).unwrap_or(false) {
             item["confirm"] = json!(true);
         }
         if !util::s(b, "done").is_empty() {
@@ -234,6 +237,8 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
     json!({"title": cfg.get("title").and_then(Value::as_str).unwrap_or("Dustdeck"),
            "night": cfg.get("night").cloned().unwrap_or(Value::Null),
            "autopage": cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false),
+           // where the tab bar goes when the tablet lies on its side: left (absent), right or bottom
+           "tabSide": cfg.get("tabSide").and_then(Value::as_str).unwrap_or("left"),
            // minutes untouched before the idle screen (clock) comes up; 0 = never, absent = 10
            "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
            "version": version, "pages": out})
