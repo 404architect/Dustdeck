@@ -81,12 +81,10 @@ var EN = {
   '탐색기': 'Folders',
   '자주 연 것': 'Often opened',
   '빈 폴더예요': 'This folder is empty',
-  'PC형': 'PC',
   '기타 북마크': 'Other bookmarks',
   '모바일 북마크': 'Mobile bookmarks',
   '이 브라우저에는 즐겨찾기가 없어요': 'This browser has no bookmarks',
   '찾는 즐겨찾기가 없어요': 'No matching bookmarks',
-  '북마크바 말고 다른 즐겨찾기는 없어요': 'No bookmarks outside the bookmarks bar',
   'PC에서 열었어요': 'Opened on your PC',
 
   // tablet: status
@@ -441,6 +439,7 @@ var EN = {
   '누르면 바로 해요.': 'Runs on a tap.',
   '실수로 누르지 않게, 한 번 더 눌러야 해요.': 'So it is not pressed by accident, it needs a second tap.',
   '실수로 누르지 않게, 0.5초 넘게 누르고 있어야 해요. 짧게 누르면 안내만 떠요.': 'So it is not pressed by accident, it runs only when held for half a second. A short tap just shows a hint.',
+  '여기엔 폴더만 있어요. 왼쪽에서 폴더를 고르세요': 'Only folders here. Pick one on the left',
   // editor: OBS
   '장면 바꾸기': 'Switch scene',
   '녹화 시작 / 끝': 'Start / stop recording',

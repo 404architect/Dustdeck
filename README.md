@@ -30,8 +30,8 @@ Everything stays on your home network.
 - **Sound mixer**: switch output devices with one tap and set each app's volume with mixer-style faders.
 - **Notifications**: your Windows notifications on the tablet; tap one to open the app on the PC.
 - **Browser bookmarks**: Chrome, Edge, Brave and Whale bookmarks, opened on the PC. Folders on the
-  left and sites on the right, with the ones you open most at the top (or laid out like the PC's
-  bookmark bar).
+  left (only the bookmarks bar unfolded; tap a folder to unfold it), its sites on the right, and the
+  ones you open most at the top.
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
 - **Smart lights**: Yeelight lamps on your network.
 - **Set up by AI**: ask Claude Code, Gemini CLI or Codex to build your buttons in plain words

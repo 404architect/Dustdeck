@@ -201,18 +201,15 @@ html, body {
 .bmicon svg { width: 26px; height: 26px; margin-top: 9px; fill: none; stroke: #e8a33d; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .btname { font-size: 18px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bthost { font-size: 13px; color: #8b9099; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bchips { position: absolute; left: 20px; right: 370px; top: 14px; height: 50px; white-space: nowrap;
+.bchips { position: absolute; left: 20px; right: 250px; top: 14px; height: 50px; white-space: nowrap;
   overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
 .bchips .ptitle { line-height: 48px; }
 .bchip { display: inline-block; height: 48px; line-height: 48px; padding: 0 18px; margin-right: 8px; border-radius: 24px;
   background: #1a1d22; color: #8b9099; font-size: 17px; font-weight: 600; }
 .bchip.on { background: #e8a33d; color: #1e1406; }
 .bchip.down { background: #2c313a; }
-#bm-search { position: absolute; right: 140px; top: 14px; width: 210px; height: 48px; box-sizing: border-box; padding: 0 16px;
+#bm-search { position: absolute; right: 20px; top: 14px; width: 210px; height: 48px; box-sizing: border-box; padding: 0 16px;
   border: 0; border-radius: 24px; background: #1a1d22; color: #fff; font-size: 18px; -webkit-appearance: none; }
-.bmsheet { position: absolute; left: 0; right: 0; top: 0; bottom: 0; background: #050607; z-index: 3; }
-.bmsheet-head { position: absolute; left: 0; right: 0; top: 0; height: 76px; padding: 0 20px; }
-.bmsheet .scroll { top: 76px; }
 
 /* PC status cards: two per row */
 .scard { box-sizing: border-box; display: inline-block; vertical-align: top; width: 48.5%; margin: 0 3% 14px 0; padding: 16px 18px 18px;
@@ -405,10 +402,6 @@ html, body {
   border-bottom: 1px solid #12151a; }
 .bmrow.down { background: #1a1d22; }
 .bmrow.err { box-shadow: inset 0 0 0 2px #e06666; }
-.bmchev { display: inline-block; vertical-align: middle; position: relative; width: 22px; height: 22px; margin-right: 6px; }
-.bmchev.c:after { content: ''; position: absolute; left: 4px; top: 6px; width: 8px; height: 8px;
-  border-right: 2px solid #8b9099; border-bottom: 2px solid #8b9099; -webkit-transform: rotate(-45deg); transform: rotate(-45deg); }
-.bmchev.c.open:after { left: 6px; top: 3px; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
 .bmfav { display: inline-block; vertical-align: middle; width: 26px; height: 26px; margin-right: 14px; border-radius: 5px; }
 .bmfav.none { background: #2b3038; color: #8b9099; font-size: 14px; font-weight: 700; line-height: 26px; text-align: center; }
 .bmfav.fold { line-height: 0; }
@@ -418,23 +411,6 @@ html, body {
 .bmsub { position: absolute; right: 16px; top: 0; max-width: 40%; font-size: 14px; color: #6f747d; overflow: hidden; text-overflow: ellipsis; }
 
 /* bookmark bar: one sideways row under the header */
-.bmbar { position: absolute; left: 0; right: 0; top: 76px; height: 72px; padding: 0 12px; box-sizing: border-box;
-  white-space: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; border-bottom: 1px solid #1f232a; }
-.bbm { display: inline-block; vertical-align: top; height: 52px; line-height: 52px; margin: 10px 6px 0 0; padding: 0 16px 0 12px;
-  border-radius: 12px; background: #15181d; white-space: nowrap; }
-.bbm.down { background: #262a31; }
-.bbm.on { background: #2c2e33; box-shadow: inset 0 0 0 2px #6a6e76; }
-.bbm.err { box-shadow: inset 0 0 0 2px #e06666; }
-.bbm .bmfav { width: 22px; height: 22px; margin-right: 10px; line-height: 22px; font-size: 12px; }
-.bbm .bmfav.fold svg { width: 22px; height: 22px; }
-.bbname { display: inline-block; vertical-align: middle; max-width: 170px; overflow: hidden; text-overflow: ellipsis;
-  font-size: 17px; color: #e9ebee; line-height: 22px; }
-.bmdrop { position: absolute; left: 0; right: 0; top: 148px; bottom: 0; background: #0b0d10; z-index: 3;
-  border-top: 2px solid #e8a33d; }
-.bmdrop-head { position: absolute; left: 0; right: 0; top: 0; height: 64px; line-height: 64px; padding: 0 20px; }
-.bmdrop-head .pbtn { position: absolute; right: 20px; top: 10px; }
-.bmdrop .scroll { top: 64px; }
-.bmdrop-head .ptitle { line-height: 64px; font-size: 22px; }
 
 /* PC shutdown card on the status tab */
 .pwrow { margin-top: 12px; }
@@ -482,11 +458,6 @@ html, body {
 #pair .pkey.down { background: #3a404b; }
 
 /* bookmarks: view switch in the header, and the tile view */
-.bmview { position: absolute; right: 20px; top: 14px; width: 108px; height: 48px; box-sizing: border-box; padding-left: 44px;
-  border-radius: 24px; background: #1a1d22; color: #c9cdd3; font-size: 16px; font-weight: 600; line-height: 48px; }
-.bmview svg { position: absolute; left: 14px; top: 12px; width: 24px; height: 24px; fill: none; stroke: #e8a33d;
-  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.bmview.down { background: #2c313a; }
 .bmx { position: absolute; left: 0; right: 0; top: 76px; bottom: 0; border-top: 1px solid #1f232a; }
 .bmx .scroll { top: 0; padding: 8px 0 20px; }
 .bmx-left { right: auto !important; border-right: 1px solid #1f232a; background: #0b0d10; }
@@ -537,3 +508,6 @@ html, body {
 .scols3 .snet { font-size: 26px; }
 .scols3 .sside { font-size: 20px; margin-left: 10px; }
 .panel.status .scroll { padding-bottom: 4px; }
+
+/* explorer tree: an arrow before folders that hold folders (fold / unfold) */
+.bmx-ch { display: inline-block; vertical-align: middle; width: 22px; margin-right: 2px; text-align: center; font-size: 20px; color: #9aa0a8; }

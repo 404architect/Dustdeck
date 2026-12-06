@@ -816,10 +816,7 @@
     for (i = 0; i < browsers.length; i++) { keys.push(browsers[i].key); seen[browsers[i].key] = 1; }
     var saved = null;
     try { saved = localStorage.getItem('deck.bm.browser'); } catch (e) { /* private mode */ }
-    var view = null;
-    try { view = localStorage.getItem('deck.bm.view'); } catch (e) { /* private mode */ }
-    bm = { items: d.items || [], browsers: keys, browser: seen[saved] ? saved : keys[0], query: '', open: {}, drop: null,
-      view: view === 'pc' ? 'pc' : 'explorer', folder: null };
+    bm = { items: d.items || [], browsers: keys, browser: seen[saved] ? saved : keys[0], query: '', folder: null };
 
     // header: browser chips on the left (only when there is more than one), search box on the right
     head.innerHTML = '';
@@ -842,31 +839,19 @@
     input.setAttribute('autocapitalize', 'off');
     input.addEventListener('input', function () { bm.query = input.value; drawBookmarks(); }, false);
     head.appendChild(input);
-    // view switch: PC style (bar on top, list below) or explorer (folders left, sites right)
-    var sw = div('bmview');
-    sw.id = 'bm-view';
-    head.appendChild(sw);
-    onTap(sw, function () {
-      bm.view = bm.view === 'explorer' ? 'pc' : 'explorer';
-      bm.drop = null;
-      try { localStorage.setItem('deck.bm.view', bm.view); } catch (e) { /* private mode */ }
-      drawBookmarks();
-    });
     drawBookmarks();
   }
 
   function pickBrowser(name) {
     return function () {
       bm.browser = name;
-      bm.drop = null;
       bm.folder = null;
       try { localStorage.setItem('deck.bm.browser', name); } catch (e) { /* private mode */ }
       drawBookmarks();
     };
   }
 
-  // A tree like the browser's side bookmark panel: the bookmark bar first, then other and mobile
-  // bookmarks, each as a heading; folders open in place (tap the row), as deep as they go.
+  // The bookmarks as a tree of folders: the bookmark bar, other and mobile bookmarks.
   function bmTree(mine) {
     var roots = [{ name: T('북마크바'), kids: [], map: {} }, { name: T('기타 북마크'), kids: [], map: {} },
       { name: T('모바일 북마크'), kids: [], map: {} }];
@@ -905,7 +890,6 @@
   function bmRow(depth, chev, icon, name, sub) {
     var r = div('bmrow');
     r.style.paddingLeft = (12 + depth * 26) + 'px';
-    r.appendChild(div('bmchev' + chev));
     r.appendChild(icon);
     r.appendChild(div('bmname', name));
     if (sub) r.appendChild(div('bmsub', sub));
@@ -918,74 +902,11 @@
     return r;
   }
 
-  function drawTree(list, node, depth, path) {
-    for (var i = 0; i < node.kids.length; i++) {
-      var k = node.kids[i];
-      if (!k.kids) { list.appendChild(linkRow(k, depth)); continue; }
-      var key = path + '/' + k.name, open = !!bm.open[key];
-      var ic = div('bmfav fold');
-      ic.innerHTML = window.deckIconSvg ? window.deckIconSvg('folder') : '';
-      var r = bmRow(depth, ' c' + (open ? ' open' : ''), ic, k.name, String(k.n));
-      list.appendChild(r);
-      onTap(r, toggleFolder(key));
-      if (open) drawTree(list, k, depth + 1, key);
-    }
-  }
-
-  function toggleFolder(key) {
-    return function () {
-      bm.open[key] = !bm.open[key];
-      var top = panel.list.scrollTop, d = $('bm-drop'), dtop = d ? d.lastChild.scrollTop : 0;
-      drawBookmarks();
-      panel.list.scrollTop = top;
-      d = $('bm-drop');
-      if (d) d.lastChild.scrollTop = dtop;
-    };
-  }
-
-  // The bookmark bar, sideways like in the browser: sites and folders in one row that scrolls
-  // left and right. A folder drops its contents down over the list below.
-  function drawBar(bar, root) {
-    var el = div('bmbar hscroll');
-    el.id = 'bm-bar';
-    for (var i = 0; i < bar.kids.length; i++) {
-      var k = bar.kids[i], c;
-      if (k.kids) {
-        c = div('bbm fold' + (bm.drop === k.name ? ' on' : ''));
-        var ic = div('bmfav fold');
-        ic.innerHTML = window.deckIconSvg ? window.deckIconSvg('folder') : '';
-        c.appendChild(ic);
-        c.appendChild(div('bbname', k.name));
-        onTap(c, dropFolder(k.name));
-      } else {
-        c = div('bbm');
-        c.appendChild(favIcon(k));
-        c.appendChild(div('bbname', k.name));
-        onTap(c, openBookmark(k.id, c));
-      }
-      el.appendChild(c);
-    }
-    root.appendChild(el);
-    return el;
-  }
-
-  function dropFolder(name) {
-    return function () {
-      var x = $('bm-bar') ? $('bm-bar').scrollLeft : 0;
-      bm.drop = bm.drop === name ? null : name;
-      drawBookmarks();
-      if ($('bm-bar')) $('bm-bar').scrollLeft = x;
-    };
-  }
-
   function drawBookmarks() {
     var chips = panel.el.firstChild.firstChild.childNodes, i, b;
     if (bm.browsers.length > 1) {
       for (i = 0; i < chips.length; i++) chips[i].className = 'bchip' + (bm.browsers[i] === bm.browser ? ' on' : '');
     }
-    var old = $('bm-bar'), x = old ? old.scrollLeft : 0;
-    if (old) old.parentNode.removeChild(old);
-    if ($('bm-drop')) $('bm-drop').parentNode.removeChild($('bm-drop'));
     var list = panel.list;
     list.style.display = '';
     list.innerHTML = '';
@@ -993,57 +914,18 @@
     var mine = [];
     for (i = 0; i < bm.items.length; i++) if (bm.items[i].browser === bm.browser) mine.push(bm.items[i]);
     if (!mine.length) { list.appendChild(div('pempty', T('이 브라우저에는 즐겨찾기가 없어요'))); return; }
-    var roots = bmTree(mine), base = bm.browser + '|';
-    var sw = $('bm-view');
-    if (sw) {
-      sw.className = 'bmview ' + bm.view;
-      sw.innerHTML = window.deckIconSvg ? window.deckIconSvg(bm.view === 'explorer' ? 'folder' : 'bookmark') : '';
-      sw.appendChild(div('bmview-l', bm.view === 'explorer' ? T('탐색기') : T('PC형')));
-    }
-
+    // explorer: folders on the left, sites on the right; while searching, the matches as a list
     var q = bm.query.replace(/^\s+|\s+$/g, '').toLowerCase();
-    if (bm.view === 'explorer' && !q) { list.style.display = 'none'; drawExplorer(roots, mine); return; }
+    if (!q) { list.style.display = 'none'; drawExplorer(bmTree(mine), mine); return; }
     if ($('bm-x')) $('bm-x').parentNode.removeChild($('bm-x'));
-
-    // bookmark bar on top (stays put), everything else as a list under it
-    if (bm.view !== 'explorer' && roots[0].kids.length) {
-      drawBar(roots[0], panel.el).scrollLeft = x;
-      list.style.top = (76 + 72) + 'px';
+    var found = 0;
+    for (i = 0; i < mine.length && found < 80; i++) {
+      b = mine[i];
+      if ((b.name + ' ' + b.host).toLowerCase().indexOf(q) < 0) continue;
+      list.appendChild(linkRow(b, 0, b.path || b.host));
+      found++;
     }
-
-    if (q) {
-      var found = 0;
-      for (i = 0; i < mine.length && found < 80; i++) {
-        b = mine[i];
-        if ((b.name + ' ' + b.host).toLowerCase().indexOf(q) < 0) continue;
-        list.appendChild(linkRow(b, 0, b.path || b.host));
-        found++;
-      }
-      if (!found) list.appendChild(div('pempty', T('찾는 즐겨찾기가 없어요')));
-    } else {
-      for (i = 1; i < roots.length; i++) {
-        if (!roots[i].n) continue;
-        list.appendChild(div('psub', roots[i].name + ' · ' + roots[i].n));
-        drawTree(list, roots[i], 0, base + i);
-      }
-      if (!list.firstChild) list.appendChild(div('pempty', T('북마크바 말고 다른 즐겨찾기는 없어요')));
-    }
-
-    // an open bar folder: its contents drop down over the list
-    var f = bm.drop && roots[0].map['#' + bm.drop];
-    if (!f) { bm.drop = null; return; }
-    var drop = div('bmdrop');
-    drop.id = 'bm-drop';
-    var head = div('bmdrop-head');
-    head.appendChild(div('ptitle', f.name));
-    var close = div('pill pbtn', T('닫기'));
-    head.appendChild(close);
-    drop.appendChild(head);
-    var body = div('scroll');
-    drop.appendChild(body);
-    panel.el.appendChild(drop);
-    onTap(close, dropFolder(f.name));
-    drawTree(body, f, 0, base + '0/' + f.name);
+    if (!found) list.appendChild(div('pempty', T('찾는 즐겨찾기가 없어요')));
   }
 
   // Explorer: folders down the left (the bookmark bar and every folder in it, then other and
@@ -1063,6 +945,10 @@
     try { localStorage.setItem('deck.bm.freq', JSON.stringify(f)); } catch (e) { /* private mode */ }
   }
 
+  // Which folders of the explorer's tree are unfolded (kept while the app is open). Only the
+  // bookmark bar is at first; the rest unfold when tapped.
+  var bmUnfold = { r0: true };
+
   function bmFolders(roots, mine) {
     var out = [], freq = bmFreq(), often = [], i;
     for (i = 0; i < mine.length; i++) if (freq[bmKey(mine[i])]) often.push(mine[i]);
@@ -1072,22 +958,47 @@
       for (var j = 0; j < node.kids.length; j++) {
         var k = node.kids[j];
         if (!k.kids) continue;
-        out.push({ key: key + '/' + k.name, name: k.name, icon: 'folder', depth: depth, node: k });
+        out.push({ key: key + '/' + k.name, name: k.name, icon: 'folder', depth: depth, node: k, parent: key, subs: hasSubs(k) });
         walk(k, depth + 1, key + '/' + k.name);
       }
     }
     for (i = 0; i < roots.length; i++) {
       if (!roots[i].n) continue;
-      out.push({ key: 'r' + i, name: roots[i].name, icon: i ? 'folder' : 'bookmark', depth: 0, node: roots[i], root: true });
+      out.push({ key: 'r' + i, name: roots[i].name, icon: i ? 'folder' : 'bookmark', depth: 0, node: roots[i], root: true, subs: hasSubs(roots[i]) });
       walk(roots[i], 1, 'r' + i);
     }
     return out;
+  }
+
+  function hasSubs(node) {
+    for (var i = 0; i < node.kids.length; i++) if (node.kids[i].kids) return true;
+    return false;
+  }
+
+  // shown when every folder above it is unfolded ("r0/a/b" sits under "r0" and "r0/a")
+  function treeShown(f) {
+    if (!f.parent) return true;
+    var p = f.parent.split('/');
+    for (var i = 1; i <= p.length; i++) if (!bmUnfold[p.slice(0, i).join('/')]) return false;
+    return true;
+  }
+
+  // Tapping a folder opens it on the right and unfolds it; tapping the open one again folds it.
+  function tapFolder(f) {
+    return function () {
+      if (bm.folder === f.key) { if (f.subs) bmUnfold[f.key] = !bmUnfold[f.key]; drawBookmarks(); return; }
+      if (f.subs) bmUnfold[f.key] = true;
+      pickFolder(f.key)();
+    };
   }
 
   function drawExplorer(roots, mine) {
     var folders = bmFolders(roots, mine), cur = null, i;
     for (i = 0; i < folders.length; i++) if (folders[i].key === bm.folder) cur = folders[i];
     if (!cur) { cur = folders[0]; bm.folder = cur.key; }
+    // the folder on the right is always visible in the tree
+    var up = cur.key.split('/');
+    for (i = 1; i < up.length; i++) bmUnfold[up.slice(0, i).join('/')] = true;
     var old = $('bm-x'), lx = old ? old.firstChild.scrollTop : 0;
     if (old) old.parentNode.removeChild(old);
     var x = div('bmx');
@@ -1095,32 +1006,24 @@
     var left = div('bmx-left scroll'), right = div('bmx-right scroll');
     for (i = 0; i < folders.length; i++) {
       var f = folders[i];
+      if (!treeShown(f)) continue;
       var r = div('bmx-f' + (f === cur ? ' on' : '') + (f.root ? ' root' : ''));
-      r.style.paddingLeft = (12 + f.depth * 18) + 'px';
+      r.style.paddingLeft = (8 + f.depth * 18) + 'px';
+      r.appendChild(div('bmx-ch', f.subs ? (bmUnfold[f.key] ? '▾' : '▸') : ''));
       var ic = div('bmfav fold');
       ic.innerHTML = window.deckIconSvg ? window.deckIconSvg(f.icon) : '';
       r.appendChild(ic);
       r.appendChild(div('bmx-fn', f.name));
       left.appendChild(r);
-      onTap(r, pickFolder(f.key));
+      onTap(r, tapFolder(f));
     }
-    // the folder: its sub-folders first (tap one to go there), then its sites
-    var node = cur.node, subs = 0;
-    for (i = 0; i < node.kids.length; i++) {
-      var k = node.kids[i];
-      if (!k.kids) continue;
-      var ic2 = div('bmfav fold');
-      ic2.innerHTML = window.deckIconSvg ? window.deckIconSvg('folder') : '';
-      var row = bmRow(0, ' c', ic2, k.name, String(k.n));
-      right.appendChild(row);
-      onTap(row, pickFolder(cur.key + '/' + k.name));
-      subs++;
-    }
+    // the folder's sites only: its folders are in the tree on the left (unfolded by now)
+    var node = cur.node;
     for (i = 0; i < node.kids.length; i++) {
       if (node.kids[i].kids) continue;
       right.appendChild(linkRow(node.kids[i], 0, cur.key === 'often' ? (node.kids[i].path || node.kids[i].host) : node.kids[i].host));
     }
-    if (!right.firstChild) right.appendChild(div('pempty', T('빈 폴더예요')));
+    if (!right.firstChild) right.appendChild(div('pempty', cur.subs ? T('여기엔 폴더만 있어요. 왼쪽에서 폴더를 고르세요') : T('빈 폴더예요')));
     // folder column: about a third of the width, never wider than it needs
     var lw = Math.min(330, Math.round((panel.el.offsetWidth || 700) * 0.38));
     left.style.width = lw + 'px';
