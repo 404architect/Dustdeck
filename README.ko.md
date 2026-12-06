@@ -8,6 +8,7 @@ PC에서 작은 서버가 돌고, 태블릿은 Safari로 화면을 연다. 같�
 - 서버: Rust 실행 파일 하나 (`deck-rs/`, Windows 전용).
 - 화면: Safari 9에서 돌도록 ES5 + XHR로 작성 (`web/`, 서버가 디스크에서 읽어 보내므로 고치면 바로 반영)
 - 조명: Yeelight LAN 제어 (포트 55443)
+- AI 설정: Claude Code·Gemini CLI 같은 AI에게 말로 부탁하면 버튼을 만들어 준다 ([방법](#cli-ai에게-버튼-맡기기)).
 
 ## 실행
 
@@ -58,9 +59,20 @@ exe 2개(dustdeck, dustdeck-cli)·web·README·LICENSE·fullscreen.ps1만 들어
 
 ## CLI (AI에게 버튼 맡기기)
 
-`dustdeck-cli.exe`로 터미널에서 버튼판을 바꿀 수 있다. 명령을 실행할 수 있는 AI(Claude Code, Gemini CLI, Codex 등)에게
-"`dustdeck-cli --help` 보고 OBS 페이지에 녹화·방송·장면 버튼 만들어줘"라고 하면 된다.
-결과는 JSON으로 나오고, 저장 전에 편집 화면과 같은 검사를 하며, 이전 판은 `deck.json.bak`에 남는다. 서버가 켜져 있으면 태블릿에 2초 안에 반영된다.
+버튼 형식을 몰라도 된다. zip에 든 `dustdeck-cli.exe`로 터미널에서 버튼판을 바꿀 수 있어서,
+PC에서 명령을 실행하는 AI에게 말로 맡기면 된다.
+
+1. 압축을 풀고 `dustdeck.exe`를 한 번 실행한다(기본 버튼판이 만들어진다).
+2. Dustdeck 폴더에서 터미널을 연다(탐색기 주소창에 `cmd` 입력 후 Enter).
+3. 거기서 AI를 실행한다: Claude Code, Gemini CLI, Codex 등.
+4. 원하는 걸 말로 부탁한다.
+   > `dustdeck-cli --help` 보고 OBS 페이지에 녹화·방송 버튼이랑 장면마다 버튼 하나씩 만들어줘
+
+   > 이 PC에 깔린 게임으로 "게임" 메뉴 만들어줘
+5. 태블릿에 2초 안에 반영된다.
+
+AI는 설치된 프로그램·OBS 장면·소리 장치·아이콘을 직접 찾아본다. 결과는 JSON으로 나오고, 저장 전에 편집 화면과 같은 검사를 하며,
+이전 판은 `deck.json.bak`에 남는다. 웹 채팅(claude.ai, 제미나이 웹 등)은 PC에서 명령을 실행할 수 없어서 안 된다.
 
 ```
 dustdeck-cli page list                                  페이지·메뉴·탭 목록

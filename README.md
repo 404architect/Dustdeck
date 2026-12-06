@@ -21,6 +21,8 @@ account, no cloud. Everything stays on your home network.
 - **Browser bookmarks**: Chrome, Edge, Brave and Whale bookmarks, opened on the PC.
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
 - **Smart lights**: Yeelight lamps on your network.
+- **Set up by AI**: ask Claude Code, Gemini CLI or Codex to build your buttons in plain words
+  ([how](#let-an-ai-assistant-set-up-your-buttons)).
 - Korean and English interface.
 
 ## Install
@@ -64,10 +66,21 @@ hand; the tablet picks up changes within 2 seconds.
 
 ## Let an AI assistant set up your buttons
 
-`dustdeck-cli.exe` changes the deck from a terminal, so any AI assistant that can run commands on
-your PC (Claude Code, Gemini CLI, Codex…) can build buttons for you. Tell it something like:
+No need to learn the button format. `dustdeck-cli.exe` (in the zip) changes the deck from a terminal,
+so an AI assistant that can run commands on your PC can build the whole panel for you.
 
-> Run `dustdeck-cli --help`, then add an OBS page with record and stream buttons and one button per scene.
+1. Unzip Dustdeck and run `dustdeck.exe` once, so it creates your starter deck.
+2. Open a terminal in the Dustdeck folder (type `cmd` in the File Explorer address bar and press Enter).
+3. Start your AI assistant there: Claude Code, Gemini CLI, Codex or similar.
+4. Ask for what you want, in your own words:
+
+   > Run `dustdeck-cli --help`, then add an OBS page with record and stream buttons and one button per scene.
+
+   > Make a "Games" menu with a button for each game installed on this PC.
+
+5. The tablet shows the change within 2 seconds.
+
+Web chat (claude.ai, gemini.google.com and the like) can't do this: the assistant has to run on your PC.
 
 It can look up your installed programs, OBS scenes, sound devices and icons. Every change is checked
 before it's saved, and the previous deck stays in `deck.json.bak`. A few commands:
