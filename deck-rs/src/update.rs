@@ -90,57 +90,11 @@ fn check() -> Result<Option<(String, String)>, String> {
     Ok((parts(&latest) > parts(env!("CARGO_PKG_VERSION"))).then_some((latest, url)))
 }
 
-/// HTTPS GET through WinHTTP (Windows' own; uses the system proxy settings).
 fn get(host: &str, path: &str) -> Result<Vec<u8>, String> {
-    use windows::core::PCWSTR;
-    use windows::Win32::Networking::WinHttp::*;
-    let agent = util::wide(&format!("Dustdeck/{}", env!("CARGO_PKG_VERSION")));
-    let host = util::wide(host);
-    let path = util::wide(path);
-    let verb = util::wide("GET");
-    let headers: Vec<u16> = "Accept: application/vnd.github+json\r\n".encode_utf16().collect();
-    unsafe {
-        let session = WinHttpOpen(PCWSTR(agent.as_ptr()), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
-        if session.is_null() {
-            return Err("WinHttpOpen failed".into());
-        }
-        let _ = WinHttpSetTimeouts(session, 10_000, 10_000, 10_000, 15_000);
-        let mut handles = vec![session];
-        let result = (|| {
-            let conn = WinHttpConnect(session, PCWSTR(host.as_ptr()), 443, 0);
-            if conn.is_null() {
-                return Err("cannot reach GitHub".to_string());
-            }
-            handles.push(conn);
-            let req = WinHttpOpenRequest(conn, PCWSTR(verb.as_ptr()), PCWSTR(path.as_ptr()), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE);
-            if req.is_null() {
-                return Err("cannot make the request".to_string());
-            }
-            handles.push(req);
-            WinHttpSendRequest(req, Some(&headers), None, 0, 0, 0).map_err(|e| e.message())?;
-            WinHttpReceiveResponse(req, std::ptr::null_mut()).map_err(|e| e.message())?;
-            let mut status = 0u32;
-            let mut len = 4u32;
-            WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some((&mut status as *mut u32).cast()), &mut len, std::ptr::null_mut())
-                .map_err(|e| e.message())?;
-            if status != 200 {
-                return Err(format!("GitHub answered {status}"));
-            }
-            let mut body = Vec::new();
-            let mut buf = vec![0u8; 16 * 1024];
-            loop {
-                let mut n = 0u32;
-                WinHttpReadData(req, buf.as_mut_ptr().cast(), buf.len() as u32, &mut n).map_err(|e| e.message())?;
-                if n == 0 || body.len() > 4 << 20 {
-                    break;
-                }
-                body.extend_from_slice(&buf[..n as usize]);
-            }
-            Ok(body)
-        })();
-        for h in handles.into_iter().rev() {
-            let _ = WinHttpCloseHandle(h);
-        }
-        result
+    let headers = [("Accept".to_string(), "application/vnd.github+json".to_string())];
+    let r = crate::net::request("GET", &format!("https://{host}{path}"), &headers, None, 15)?;
+    if r.status != 200 {
+        return Err(format!("GitHub answered {}", r.status));
     }
+    Ok(r.body)
 }

@@ -8,13 +8,20 @@
 </head>
 <body>
 <header>
-  <h1>Dustdeck <span data-t>버튼 편집</span></h1>
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    <h1>Dustdeck</h1>
+    <span class="mode" data-t>버튼 편집</span>
+  </div>
   <div id="status" data-t>불러오는 중</div>
 </header>
 <main>
   <section id="stage">
     <div id="ipad"></div>
-    <p class="hint" data-t>아이패드 화면에서 바꾸고 싶은 곳을 누르세요. 바꾸면 바로 저장돼요.</p>
+    <div class="under">
+      <p class="hint" data-t>태블릿 화면에서 바꾸고 싶은 곳을 누르세요. 바꾸면 바로 저장돼요.</p>
+      <div id="orient" class="seg"></div>
+    </div>
   </section>
   <aside id="panel"></aside>
 </main>

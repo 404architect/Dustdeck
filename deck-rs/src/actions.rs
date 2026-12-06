@@ -90,6 +90,38 @@ fn focus_app(action: &Value) -> Res<()> {
     Ok(())
 }
 
+/// {"type": "http", "url": "...", "method": "POST", "headers": {"Authorization": "Bearer ..."},
+/// "body": "text" or {json}}: a web request (Home Assistant, n8n, a webhook). Any 2xx answer is success.
+fn http_action(action: &Value) -> Res<()> {
+    let url = util::expand_env(util::s(action, "url"));
+    let method = match util::s(action, "method").to_uppercase().as_str() {
+        "" => "GET".to_string(),
+        m @ ("GET" | "POST" | "PUT" | "PATCH" | "DELETE") => m.to_string(),
+        m => return Err(crate::tr!("지원하지 않는 방식: {m}", "Unsupported method: {m}")),
+    };
+    let mut headers: Vec<(String, String)> = action
+        .get("headers")
+        .and_then(Value::as_object)
+        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().map(String::from).unwrap_or_else(|| v.to_string()))).collect())
+        .unwrap_or_default();
+    let body = match action.get("body") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(t)) => Some(t.clone().into_bytes()),
+        Some(v) => {
+            if !headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("content-type")) {
+                headers.push(("Content-Type".into(), "application/json".into()));
+            }
+            Some(v.to_string().into_bytes())
+        }
+    };
+    let r = crate::net::request(&method, &url, &headers, body.as_deref(), 10)?;
+    if (200..300).contains(&r.status) {
+        Ok(())
+    } else {
+        Err(crate::tr!("서버가 {}(으)로 답했어요", "The server answered {}", r.status))
+    }
+}
+
 pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
     match util::s(action, "type") {
         "hotkey" => {
@@ -127,6 +159,7 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         "page" => Ok(()), // handled by the tablet
         "sound" => crate::sound::run(action),
         "obs" => crate::obs::run(action, cfg),
+        "http" => http_action(action),
         other => Err(format!("unknown action type: {other}")),
     }
 }

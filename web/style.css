@@ -383,17 +383,21 @@ html, body {
 #tabs { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 #tabs .tab, #editbtn { position: absolute; float: none; display: block; padding: 0 2px; box-sizing: border-box; line-height: normal;
   text-align: center; color: #6f747b; background: transparent; border-radius: 14px; box-shadow: none; }
-/* the open tab: brighter, with a small dot under its name (no colored line) */
+/* the open tab: brighter, on a lighter tile */
 #tabs .tab.active { color: #eceef1; background: #25272b; }
-#tabs .tab.active:after { content: ''; position: absolute; left: 50%; bottom: 7px; width: 6px; height: 6px; margin-left: -3px;
-  border-radius: 3px; background: #eceef1; }
 #tabs .tab.down { background: #30343b; }
 .ticon { position: relative; width: 46px; height: 46px; margin: 20px auto 0; }
 .ticon svg { width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tlabel { margin-top: 8px; font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #editbtn.down { background: #2c313a; color: #fff; }
 #status { display: none; }
-#editbtn #dot { position: absolute; right: -6px; top: -2px; margin: 0; width: 13px; height: 13px; border-radius: 8px; border: 2px solid #22252b; }
+/* no connection dot: when the PC can't be reached the gear tile turns into a big red X */
+#editbtn #dot { display: none; }
+#editbtn .ticon.offline { display: none; }
+#editbtn.off { color: #ff8a80; background: #3a1f1f; }
+#editbtn.off .ticon.online { display: none; }
+#editbtn.off .ticon.offline { display: block; }
+#editbtn.off .ticon.offline svg { stroke-width: 2.6; }
 #editbtn.err { box-shadow: inset 0 0 0 2px #e06666; }
 #toast.good { background: #213a2a; color: #d3f0dc; }
 
@@ -511,3 +515,116 @@ html, body {
 
 /* explorer tree: an arrow before folders that hold folders (fold / unfold) */
 .bmx-ch { display: inline-block; vertical-align: middle; width: 22px; margin-right: 2px; text-align: center; font-size: 20px; color: #9aa0a8; }
+
+/* open windows: a row per window (icon, title, program), with minimize and close beside it */
+.witem { position: relative; height: 76px; margin-bottom: 8px; }
+.wrow { position: absolute; left: 0; top: 0; bottom: 0; right: 148px; border-radius: 14px; background: #1c1e22; overflow: hidden; }
+.wrow.front { background: #262a31; }
+.wrow.down { background: #30343b; }
+.wico { position: absolute; left: 16px; top: 18px; width: 40px; height: 40px; color: #c9cdd3; }
+.wico img, .wico svg { width: 40px; height: 40px; }
+.wico svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wtitle { position: absolute; left: 72px; right: 14px; top: 13px; font-size: 20px; font-weight: 600; color: #eceef1;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wapp { position: absolute; left: 72px; right: 14px; top: 43px; font-size: 15px; color: #8b9099; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wbtn { position: absolute; top: 0; bottom: 0; width: 68px; border-radius: 14px; background: #1c1e22; text-align: center;
+  line-height: 76px; font-size: 32px; color: #c9cdd3; }
+.wbtn.wmin { right: 74px; }
+.wbtn.wclose { right: 0; color: #f0b4b4; }
+.wbtn.down { background: #30343b; }
+.wbtn.wclose.armed { background: #c0392b; color: #fff; }
+
+/* a window that finished something (its taskbar button flashed): an amber edge and note */
+.wrow.done { background: #2a2620; box-shadow: inset 5px 0 0 #e8a33d; }
+.wrow.done .wapp { color: #e8a33d; }
+
+/* timer and stopwatch: two cards, side by side when the page is wide, else one above the other */
+.panel.timer { left: 0; padding: 0; }
+.tmcard { position: absolute; left: 20px; right: 20px; border-radius: 18px; background: #1c1e22; overflow: hidden; }
+.tmcard.tmt { top: 20px; height: -webkit-calc(50% - 30px); height: calc(50% - 30px); }
+.tmcard.tms { bottom: 20px; height: -webkit-calc(50% - 30px); height: calc(50% - 30px); }
+.panel.timer.wide .tmcard { top: 20px; bottom: 20px; height: auto; }
+.panel.timer.wide .tmt { right: 50%; margin-right: 10px; }
+.panel.timer.wide .tms { left: 50%; margin-left: 10px; }
+.tmlabel { position: absolute; left: 22px; top: 16px; font-size: 18px; font-weight: 600; color: #8b9099; }
+.tmtime { position: absolute; left: 0; right: 0; top: 40px; text-align: center; font-size: 84px; font-weight: 300; line-height: 100px;
+  color: #eceef1; -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum"; }
+.panel.timer.wide .tmtime { top: 70px; font-size: 96px; line-height: 110px; }
+.tmt.run .tmtime { color: #f2c46d; }
+.tmt.paused .tmtime { color: #8b9099; }
+.tmchips { position: absolute; left: 16px; right: 16px; top: 150px; font-size: 0; }
+.panel.timer.wide .tmchips { top: 200px; }
+.tmchip { display: inline-block; width: 23%; margin: 0 1% 8px; height: 48px; line-height: 48px; border-radius: 12px; background: #262a31;
+  text-align: center; font-size: 18px; color: #c9cdd3; }
+.tmchip.down, .tmbtn.down { background: #3a3f48; }
+.tmrow { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 72px; font-size: 0; }
+.tmbtn { display: inline-block; vertical-align: top; width: 23%; margin: 0 1%; height: 72px; line-height: 72px; border-radius: 14px;
+  background: #262a31; text-align: center; font-size: 20px; font-weight: 600; color: #c9cdd3; }
+.tmbtn.main { width: 48%; background: #e8a33d; color: #1a1410; }
+.tmbtn.main.down { background: #f0b85e; }
+.tmrow.two .tmbtn { width: 48%; }
+.tmlaps { position: absolute; left: 16px; right: 16px; top: 146px; bottom: 100px; }
+.panel.timer.wide .tmlaps { top: 196px; }
+.tmlap { position: relative; height: 40px; line-height: 40px; border-bottom: 1px solid #2a2d33; font-size: 18px; color: #c9cdd3;
+  -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum"; }
+.tln { position: absolute; left: 8px; color: #8b9099; }
+.tlt { position: absolute; left: 30%; }
+.tld { position: absolute; right: 8px; color: #8b9099; }
+
+/* the timer's end */
+#ring { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 30; display: none; background: #7a1f16; text-align: center; }
+#ring.on { background: #c0392b; }
+#r-box { position: absolute; left: 0; right: 0; top: 50%; margin-top: -140px; }
+#r-title { font-size: 64px; font-weight: 700; color: #fff; }
+#r-sub { margin-top: 10px; font-size: 26px; color: #ffd9d4; }
+#r-ok { display: inline-block; margin-top: 40px; padding: 0 70px; height: 84px; line-height: 84px; border-radius: 42px;
+  background: #fff; color: #7a1f16; font-size: 28px; font-weight: 700; }
+#n-timer { position: absolute; left: 0; right: 0; top: 124px; font-size: 26px; color: #6b5a3a; }
+#night.day #n-timer { color: #a08350; }
+
+/* remote: touchpad, mouse buttons, keyboard */
+.panel.remote { left: 0; }
+.rpad, .rrow, .rkb { position: absolute; }
+.rpad { border-radius: 20px; background: #1c1e22; box-shadow: inset 0 0 0 1px #2a2d33; }
+.rpad.down { background: #20232a; }
+.rhint { position: absolute; left: 0; right: 0; top: 50%; margin-top: -36px; text-align: center; font-size: 17px; line-height: 24px;
+  color: #5d626b; white-space: pre-line; }
+.rrow { font-size: 0; }
+.rbtn { display: inline-block; vertical-align: top; width: 49%; margin-right: 2%; height: 72px; line-height: 72px; border-radius: 14px;
+  background: #262a31; text-align: center; font-size: 19px; font-weight: 600; color: #c9cdd3; }
+.rbtn:last-child { margin-right: 0; }
+.rbtn.down { background: #3a3f48; }
+.rbtn.on { background: #e8a33d; color: #1a1410; }
+.rform { position: relative; height: 60px; margin-bottom: 12px; }
+.rtext { position: absolute; left: 0; top: 0; bottom: 0; right: 112px; width: auto; box-sizing: border-box; padding: 0 16px;
+  border: 0; border-radius: 14px; background: #1c1e22; color: #eceef1; font-size: 20px; -webkit-appearance: none; outline: none;
+  box-shadow: inset 0 0 0 1px #2a2d33; }
+.rsend { position: absolute; right: 0; top: 0; bottom: 0; width: 100px; border-radius: 14px; background: #e8a33d; color: #1a1410;
+  text-align: center; line-height: 60px; font-size: 19px; font-weight: 700; }
+.rsend.down { background: #f0b85e; }
+.rkeys { font-size: 0; }
+.rkey { display: inline-block; vertical-align: top; width: 23.5%; margin: 0 2% 8px 0; height: 56px; line-height: 56px; border-radius: 12px;
+  background: #262a31; text-align: center; font-size: 17px; color: #c9cdd3; overflow: hidden; white-space: nowrap; }
+.rkey:nth-child(4n) { margin-right: 0; }
+.rkey.down { background: #3a3f48; }
+
+/* live-stream chat */
+.panel.chat { left: 0; }
+.chst { float: right; line-height: 76px; }
+.chpill { display: inline-block; margin-left: 8px; padding: 0 14px; height: 34px; line-height: 34px; border-radius: 17px;
+  background: #1c1e22; font-size: 15px; color: #8b9099; vertical-align: middle; }
+.chpill i { display: inline-block; width: 9px; height: 9px; border-radius: 5px; margin-right: 7px; background: #5d626b; vertical-align: 1px; }
+.chpill.ok i { background: #5bd17d; }
+.chpill.ok { color: #c9cdd3; }
+.chlist { font-size: 20px; line-height: 29px; }
+.chm { padding: 7px 4px 7px 22px; position: relative; border-bottom: 1px solid #1f2126; color: #e3e5e8; word-wrap: break-word; }
+.chsrc { position: absolute; left: 4px; top: 16px; width: 8px; height: 8px; border-radius: 2px; }
+.chsrc.twitch { background: #9146ff; }
+.chsrc.youtube { background: #ff3040; }
+.chn { font-weight: 700; color: #a9b4c8; margin-right: 10px; }
+.chn.owner { color: #f2c46d; }
+.chn.mod { color: #6fd08c; }
+.chm.paid { background: #2c2416; border-radius: 10px; border-bottom: 0; margin: 4px 0; }
+.chpaid { display: inline-block; margin-right: 10px; padding: 0 10px; border-radius: 8px; background: #e8a33d; color: #1a1410;
+  font-size: 16px; font-weight: 700; line-height: 26px; }
+

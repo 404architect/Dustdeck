@@ -68,6 +68,12 @@
   function removeClass(el, c) {
     el.className = (' ' + el.className + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, '');
   }
+  function setOnline(ok) {
+    var b = $('editbtn');
+    if (!b) return;
+    if (ok) { removeClass(b, 'off'); removeClass($('dot'), 'bad'); } else { addClass(b, 'off'); addClass($('dot'), 'bad'); }
+    setText('edit-label', ok ? T('편집') : T('연결 끊김'));
+  }
   function setText(id, text) { var el = $(id); if (el && el.textContent !== text) el.textContent = text; }
   function pad(n) { return n < 10 ? '0' + n : String(n); }
   function fmtTime(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + pad(s % 60); }
@@ -349,11 +355,17 @@
     nodes = [];
     player = null;
     panel = null;
+    tmEls = null;
+    if (rm && rm.drag) rmSend({ up: 'left' });  // never leave the PC's button held
+    rm = null;
     var p = deck.pages[page];
     layoutBar();
     renderPageTabs();
     if (p.type === 'player') buildPlayer();
-    else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks') buildPanel(p.type, 0);
+    else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks' || p.type === 'windows') buildPanel(p.type, 0);
+    else if (p.type === 'timer') buildTimer();
+    else if (p.type === 'remote') buildRemote();
+    else if (p.type === 'chat') buildChat();
     else if (p.sections && p.sections.length) buildMenu(p);
     else buildGrid(p, 0, null);
     renderTabs();
@@ -362,7 +374,7 @@
     updateMedia();
   }
 
-  var PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus' };
+  var PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat' };
 
   function pageIcon(p) { return p.icon || PAGE_ICONS[p.type] || 'grid'; }
 
@@ -436,10 +448,11 @@
       t.innerHTML = '<div class="ticon">' + iconHtml(pageIcon(first)) + '</div><div class="tlabel"></div>';
       t.lastChild.textContent = e.name;
       for (var j = 0; j < e.members.length; j++) {
-        if (deck.pages[e.members[j]].type !== 'notify') continue;
+        var mt = deck.pages[e.members[j]].type;
+        if (mt !== 'notify' && mt !== 'windows') continue;
         var bd = document.createElement('span');
         bd.className = 'tbadge';
-        bd.id = 'notify-badge';
+        bd.id = mt === 'notify' ? 'notify-badge' : 'win-badge';
         t.appendChild(bd);
       }
       placeTile(t, i, n, s);
@@ -572,6 +585,7 @@
     var top = 0;
     if (active.members.length > 1) top = buildSubTabs(active, secs, cur, navW);
     if (secs[cur].type === 'bookmarks') buildPanel('bookmarks', navW);
+    else if (secs[cur].type === 'chat') buildChat(navW, top);
     else buildGrid(secs[cur], navW, cur, top);
   }
 
@@ -655,9 +669,41 @@
 
   function setBadge() {
     var b = $('notify-badge');
-    if (!b) return;
-    b.textContent = notifyCount > 99 ? '99+' : String(notifyCount);
-    b.style.display = notifyCount > 0 ? 'block' : 'none';
+    if (b) {
+      b.textContent = notifyCount > 99 ? '99+' : String(notifyCount);
+      b.style.display = notifyCount > 0 ? 'block' : 'none';
+    }
+    b = $('win-badge');
+    if (b) {
+      b.textContent = String(winDone.length);
+      b.style.display = winDone.length > 0 ? 'block' : 'none';
+    }
+  }
+
+  // Windows that finished something on the PC (their taskbar button flashed): a count on the
+  // "open windows" tab, and a short note the first time each one shows up.
+  var winDone = [], winDoneSeen = {};
+
+  function checkWinDone(list) {
+    list = list || [];
+    var key = '', fresh = null, now = {};
+    for (var i = 0; i < list.length; i++) {
+      key += list[i].id + ',';
+      now[list[i].id] = true;
+      if (!winDoneSeen[list[i].id]) fresh = list[i];
+    }
+    var old = '';
+    for (var j = 0; j < winDone.length; j++) old += winDone[j].id + ',';
+    winDone = list;
+    winDoneSeen = now;
+    if (key === old) return;
+    setBadge();
+    if (fresh && hasWindowsPage()) toast(T('작업이 끝났어요: ') + (fresh.title || fresh.app), true);
+  }
+
+  function hasWindowsPage() {
+    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'windows') return true;
+    return false;
   }
 
   // ------------------------------------------------------------ notification board and sound panels
@@ -686,7 +732,7 @@
         else openPowerPicker();
       });
     } else {
-      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기') }[type];
+      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('열린 창') }[type];
       btn.style.display = 'none';
       if (type === 'sound') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
     }
@@ -708,6 +754,7 @@
     if (panel.type === 'notify') showNotify(data);
     else if (panel.type === 'status') showStatus(data);
     else if (panel.type === 'bookmarks') showBookmarks(data);
+    else if (panel.type === 'windows') showWindows(data);
     else if (Date.now() - panel.touched > 1500) drawSound(panel, data);
   }
 
@@ -1053,6 +1100,569 @@
         else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
       });
     };
+  }
+
+  // ---- open windows (like Alt+Tab): tap one to bring it to the front; − minimizes, × closes
+  // (a second tap). Redrawn only when the list changes, so a tap is never lost to a redraw.
+  var winArmed = null, winTimer = null;
+
+  function showWindows(d) {
+    if (!d || !d.ok) return;
+    var key = JSON.stringify(d.windows);
+    if (panel.key === key && !panel.forced) return;
+    panel.key = key;
+    panel.forced = false;
+    var list = panel.list;
+    list.innerHTML = '';
+    if (!d.windows.length) { list.appendChild(div('pempty', T('열린 창이 없어요'))); return; }
+    for (var i = 0; i < d.windows.length; i++) list.appendChild(winItem(d.windows[i]));
+  }
+
+  function winItem(w) {
+    var item = div('witem'), row = div('wrow' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
+    var ic = div('wico');
+    ic.innerHTML = iconHtml(w.icon || 'window');
+    row.appendChild(ic);
+    row.appendChild(div('wtitle', w.title));
+    var app = w.app.replace(/\.exe$/i, '');
+    row.appendChild(div('wapp', app + (w.done ? ' · ' + T('끝났어요') : w.front ? ' · ' + T('지금 앞') : w.min ? ' · ' + T('최소화됨') : '')));
+    var min = div('wbtn wmin', '−'), close = div('wbtn wclose', '×');
+    close.id = 'wc-' + w.id;
+    item.appendChild(row);
+    item.appendChild(min);
+    item.appendChild(close);
+    onTap(row, winCmd(w.id, 'focus', row));
+    onTap(min, winCmd(w.id, 'minimize', min));
+    onTap(close, function () {
+      if (winArmed !== w.id) {
+        winDisarm();
+        winArmed = w.id;
+        addClass(close, 'armed');
+        toast(T('한 번 더 누르면 창을 닫아요: ') + w.title);
+        winTimer = setTimeout(winDisarm, 3000);
+        return;
+      }
+      winDisarm();
+      winCmd(w.id, 'close', close)();
+    });
+    return item;
+  }
+
+  function winDisarm() {
+    clearTimeout(winTimer);
+    var el = winArmed !== null && $('wc-' + winArmed);
+    if (el) removeClass(el, 'armed');
+    winArmed = null;
+  }
+
+  function winCmd(id, cmd, el) {
+    return function () {
+      request('POST', '/api/windows', { id: id, cmd: cmd }, function (st, data) {
+        var ok = st === 200 && data && data.ok;
+        flash(el, ok);
+        if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
+        if (panel && panel.type === 'windows' && data && data.windows) { panel.forced = true; showWindows(data); }
+      });
+    };
+  }
+
+
+  // ---- timer and stopwatch. Both run on the tablet by the clock (Date.now), kept in localStorage,
+  // so they go on while another page is open and survive a reload. When the timer ends, the whole
+  // screen says so (and beeps) whatever page is up, until it is tapped.
+  var TM_PRESETS = [1, 3, 5, 10, 15, 25, 30, 60];
+  var tm = { dur: 300000, end: 0, left: 0 };        // end: running until then; left: paused with this much
+  var sw = { start: 0, acc: 0, laps: [] };            // start: running since then; acc: time before that
+  var tmEls = null, ringing = false, ringTimer = null, audio = null;
+
+  (function () {
+    try {
+      var a = JSON.parse(localStorage.getItem('deck.timer') || 'null');
+      if (a && typeof a.dur === 'number') tm = a;
+      var b = JSON.parse(localStorage.getItem('deck.stopwatch') || 'null');
+      if (b && typeof b.acc === 'number') sw = b;
+    } catch (e) { /* private mode or bad data: start fresh */ }
+  })();
+
+  function tmSave() { remember('deck.timer', JSON.stringify(tm)); remember('deck.stopwatch', JSON.stringify(sw)); }
+
+  function tmLeft() { return tm.end ? Math.max(0, tm.end - Date.now()) : tm.left || tm.dur; }
+  function swTime() { return sw.acc + (sw.start ? Date.now() - sw.start : 0); }
+
+  function clockText(ms, tenths) {
+    var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, t = h ? h + ':' + pad(m) + ':' + pad(s % 60) : pad(m) + ':' + pad(s % 60);
+    return tenths ? t + '.' + Math.floor(ms % 1000 / 100) : t;
+  }
+
+  // a countdown shows whole seconds rounded up, so it reads 00:01 until the very end
+  function countText(ms) { return clockText(Math.ceil(ms / 1000) * 1000, false); }
+
+  function minsText(m) { return m >= 60 ? (m / 60) + T('시간') : m + T('분'); }
+
+  // iOS only lets a page make sound after a touch: the first tap on the timer opens the audio
+  function audioUnlock() {
+    if (audio) return;
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    try {
+      audio = new C();
+      var b = audio.createBuffer(1, 1, 22050), s = audio.createBufferSource();
+      s.buffer = b;
+      s.connect(audio.destination);
+      (s.start || s.noteOn).call(s, 0);
+    } catch (e) { audio = null; }
+  }
+
+  function beep() {
+    if (!audio) return;
+    try {
+      for (var i = 0; i < 3; i++) {
+        var o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * 0.22;
+        o.frequency.value = 880;
+        g.gain.value = 0.35;
+        o.connect(g);
+        g.connect(audio.destination);
+        (o.start || o.noteOn).call(o, t0);
+        (o.stop || o.noteOff).call(o, t0 + 0.14);
+      }
+    } catch (e) { /* no sound then; the screen still says it */ }
+  }
+
+  function tmStart(ms) {
+    audioUnlock();
+    if (ms) tm.dur = ms;
+    tm.end = Date.now() + (ms || tm.left || tm.dur);
+    tm.left = 0;
+    tmSave();
+    tmDraw();
+  }
+
+  function tmPause() { tm.left = tmLeft(); tm.end = 0; tmSave(); tmDraw(); }
+  function tmReset() { tm.end = 0; tm.left = 0; tmSave(); tmDraw(); }
+
+  function tmAdd(ms) {
+    audioUnlock();
+    if (tm.end) tm.end += ms;
+    else if (tm.left) tm.left += ms;
+    else tm.dur += ms;
+    tmSave();
+    tmDraw();
+  }
+
+  function swToggle() {
+    if (sw.start) { sw.acc += Date.now() - sw.start; sw.start = 0; } else sw.start = Date.now();
+    tmSave();
+    tmDraw();
+  }
+
+  function swLapOrReset() {
+    if (sw.start) {
+      sw.laps.unshift(swTime());
+      if (sw.laps.length > 99) sw.laps.pop();
+    } else {
+      sw.acc = 0;
+      sw.laps = [];
+    }
+    tmSave();
+    tmDraw(true);
+  }
+
+  // Runs twice a second whatever page is up: rings the timer when it is due.
+  function tmCheck() {
+    if (tm.end && Date.now() >= tm.end && !ringing) {
+      tm.end = 0;
+      tm.left = 0;
+      tmSave();
+      ring();
+    }
+    if (tmEls) tmDraw();
+    if (nightOn) setText('n-timer', tm.end ? T('타이머') + ' ' + countText(tmLeft()) : '');
+  }
+
+  function ring() {
+    ringing = true;
+    lastActivity = Date.now();
+    if (nightOn) tick();  // wake the idle screen
+    var el = $('ring');
+    $('r-sub').textContent = minsText(Math.round(tm.dur / 60000));
+    el.style.display = 'block';
+    var n = 0;
+    beep();
+    ringTimer = setInterval(function () {
+      el.className = ++n % 2 ? 'on' : '';
+      if (n % 2 === 0 && n < 120) beep();  // a minute of beeps, then only the light
+    }, 500);
+  }
+
+  function ringStop() {
+    ringing = false;
+    clearInterval(ringTimer);
+    $('ring').style.display = 'none';
+    $('ring').className = '';
+    if (tmEls) tmDraw();
+  }
+
+  function buildTimer() {
+    var el = div('panel timer');
+    $('grid').appendChild(el);
+    panel = { type: 'timer', el: el };
+    var wide = el.offsetWidth >= 680;
+    if (wide) addClass(el, 'wide');
+
+    var a = div('tmcard tmt'), b = div('tmcard tms');
+    a.appendChild(div('tmlabel', T('타이머')));
+    var tt = div('tmtime');
+    a.appendChild(tt);
+    var chips = div('tmchips');
+    for (var i = 0; i < TM_PRESETS.length; i++) {
+      var c = div('tmchip', minsText(TM_PRESETS[i]));
+      onTap(c, (function (m) { return function () { tmStart(m * 60000); }; })(TM_PRESETS[i]));
+      chips.appendChild(c);
+    }
+    a.appendChild(chips);
+    var go = div('tmbtn main'), plus = div('tmbtn plus', T('+1분')), reset = div('tmbtn', T('초기화'));
+    onTap(go, function () { if (tm.end) tmPause(); else tmStart(0); });
+    onTap(plus, function () { tmAdd(60000); });
+    onTap(reset, tmReset);
+    var row = div('tmrow');
+    row.appendChild(go);
+    row.appendChild(plus);
+    row.appendChild(reset);
+    a.appendChild(row);
+
+    b.appendChild(div('tmlabel', T('스톱워치')));
+    var st = div('tmtime');
+    b.appendChild(st);
+    var laps = div('tmlaps scroll');
+    b.appendChild(laps);
+    var sgo = div('tmbtn main'), lap = div('tmbtn');
+    onTap(sgo, swToggle);
+    onTap(lap, swLapOrReset);
+    var row2 = div('tmrow two');
+    row2.appendChild(sgo);
+    row2.appendChild(lap);
+    b.appendChild(row2);
+
+    el.appendChild(a);
+    el.appendChild(b);
+    tmEls = { tt: tt, go: go, st: st, sgo: sgo, lap: lap, laps: laps, card: a };
+    tmDraw(true);
+  }
+
+  var tmLapKey = '';
+
+  function tmDraw(force) {
+    var e = tmEls;
+    if (!e || !panel || panel.type !== 'timer') { tmEls = null; return; }
+    var left = tmLeft();
+    setTextEl(e.tt, countText(left));
+    setTextEl(e.go, tm.end ? T('일시정지') : tm.left ? T('계속') : T('시작'));
+    e.card.className = 'tmcard tmt' + (tm.end ? ' run' : tm.left ? ' paused' : '');
+    setTextEl(e.st, clockText(swTime(), true));
+    setTextEl(e.sgo, sw.start ? T('정지') : sw.acc ? T('계속') : T('시작'));
+    setTextEl(e.lap, sw.start ? T('랩') : T('초기화'));
+    var key = sw.laps.join(',');
+    if (force || key !== tmLapKey) {
+      tmLapKey = key;
+      e.laps.innerHTML = '';
+      for (var i = 0; i < sw.laps.length; i++) {
+        var r = div('tmlap'), n = sw.laps.length - i, d = sw.laps[i] - (sw.laps[i + 1] || 0);
+        r.appendChild(div('tln', T('랩') + ' ' + n));
+        r.appendChild(div('tlt', clockText(sw.laps[i], true)));
+        r.appendChild(div('tld', '+' + clockText(d, true)));
+        e.laps.appendChild(r);
+      }
+    }
+  }
+
+  function setTextEl(el, t) { if (el.textContent !== t) el.textContent = t; }
+
+
+  // ---- remote: a touchpad and keyboard for the PC. One finger moves the pointer (faster moves go
+  // further), a tap clicks, two fingers scroll, a two-finger tap right-clicks. Moves are added up
+  // and sent one request at a time, so a slow network sends fewer, bigger steps instead of a queue.
+  var RM_KEYS = [['Esc', 'esc'], ['Tab', 'tab'], ['⌫', 'backspace'], ['Enter', 'enter'],
+    ['←︎', 'left'], ['↑︎', 'up'], ['↓︎', 'down'], ['→︎', 'right'],
+    ['copy', 'ctrl+c'], ['paste', 'ctrl+v'], ['undo', 'ctrl+z'], ['all', 'ctrl+a'],
+    ['Alt+Tab', 'alt+tab'], ['Win', 'win'], ['lang', 'hangul'], ['Space', 'space']];
+  var rm = null;
+
+  function buildRemote() {
+    var el = div('panel remote');
+    $('grid').appendChild(el);
+    panel = { type: 'remote', el: el };
+    var W = el.offsetWidth, H = el.offsetHeight, g = 16, wide = W > H, rowH = 72;
+    var pad = div('rpad'), row = div('rrow'), kb = div('rkb');
+    pad.appendChild(div('rhint', T('한 손가락: 움직이기 · 톡: 클릭') + '\n' + T('두 손가락: 스크롤 · 두 손가락 톡: 오른쪽 클릭') + '\n' + T('톡 하고 다시 대고 끌기: 누른 채로 옮기기')));
+    var pw, ph, kbBox;
+    if (wide) {
+      var kw = Math.round(W * 0.38);
+      pw = W - kw - 3 * g;
+      ph = H - 3 * g - rowH;
+      kbBox = [2 * g + pw, g, kw, H - 2 * g];
+    } else {
+      var kh = 330;
+      pw = W - 2 * g;
+      ph = H - kh - rowH - 4 * g;
+      kbBox = [g, H - g - kh, pw, kh];
+    }
+    place(pad, g, g, pw, ph);
+    place(row, g, 2 * g + ph, pw, rowH);
+    place(kb, kbBox[0], kbBox[1], kbBox[2], kbBox[3]);
+
+    // the left button is held while the finger stays on it (move with another finger on the pad);
+    // a short press is a click
+    var lb = div('rbtn', T('왼쪽 클릭')), rb = div('rbtn', T('오른쪽 클릭'));
+    var lbDown = function (e) { if (e) e.preventDefault(); addClass(lb, 'on'); rmHold('btn', true); };
+    var lbUp = function (e) { if (e) e.preventDefault(); lastTouch = Date.now(); removeClass(lb, 'on'); rmHold('btn', false); };
+    lb.addEventListener('touchstart', lbDown, false);
+    lb.addEventListener('touchend', lbUp, false);
+    lb.addEventListener('touchcancel', lbUp, false);
+    lb.addEventListener('mousedown', function () { if (Date.now() - lastTouch > 800) lbDown(); }, false);
+    lb.addEventListener('mouseup', function () { if (Date.now() - lastTouch > 800) lbUp(); }, false);
+    onTap(rb, function () { rmSend({ click: 'right' }); });
+    row.appendChild(lb);
+    row.appendChild(rb);
+
+    var form = document.createElement('form'), input = document.createElement('input'), send = div('rsend', 'Enter');
+    form.className = 'rform';
+    input.className = 'rtext';
+    input.setAttribute('placeholder', T('치는 대로 PC에 바로 들어가요'));
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('autocapitalize', 'off');
+    // Typing goes to the PC as it happens: every change to the box is sent as "delete what changed,
+    // type the new end". That also follows Hangul being put together (ㅎ -> 하 -> 한 is one letter
+    // replaced each time).
+    var sent = '';
+    var sync = function () {
+      var v = input.value, p = 0;
+      if (v === sent) return;
+      while (p < v.length && p < sent.length && v.charAt(p) === sent.charAt(p)) p++;
+      var body = {};
+      if (sent.length > p) body.back = sent.length - p;
+      if (v.length > p) body.text = v.slice(p);
+      sent = v;
+      rmSend(body);
+    };
+    var sendText = function () {
+      sync();
+      rmSend({ keys: 'enter' });
+      input.value = '';
+      sent = '';
+    };
+    var events = ['input', 'keyup', 'compositionend', 'change'];
+    for (var ev = 0; ev < events.length; ev++) input.addEventListener(events[ev], sync, false);
+    // backspace on an empty box still deletes on the PC
+    input.addEventListener('keydown', function (e) {
+      if ((e.keyCode === 8 || e.key === 'Backspace') && !input.value) rmSend({ back: 1 });
+    }, false);
+    // some keyboards change the box without telling (Hangul being composed): look now and then
+    var poll = setInterval(function () {
+      if (!rm || rm.panel !== panel || panel.el !== el) { clearInterval(poll); return; }
+      if (document.activeElement === input) sync();
+    }, 250);
+    form.onsubmit = function (e) { e.preventDefault(); sendText(); return false; };
+    onTap(send, sendText);
+    form.appendChild(input);
+    form.appendChild(send);
+    kb.appendChild(form);
+    var keys = div('rkeys'), names = { copy: T('복사'), paste: T('붙여넣기'), undo: T('되돌리기'), all: T('전체 선택'), lang: T('한/영') };
+    for (var i = 0; i < RM_KEYS.length; i++) {
+      var k = div('rkey', names[RM_KEYS[i][0]] || RM_KEYS[i][0]);
+      onTap(k, (function (combo) { return function () { rmSend({ keys: combo }); }; })(RM_KEYS[i][1]));
+      keys.appendChild(k);
+    }
+    kb.appendChild(keys);
+
+    el.appendChild(pad);
+    el.appendChild(row);
+    el.appendChild(kb);
+    rm = { panel: panel, busy: false, mx: 0, my: 0, sx: 0, sy: 0, queue: [], drag: false, hold: {}, warned: false };
+    padTouch(pad);
+  }
+
+  function place(el, x, y, w, h) {
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.width = w + 'px';
+    el.style.height = h + 'px';
+  }
+
+  // The PC's left button is down while the on-screen button is held or the pad is dragging
+  // (tap, then touch again and move: like a laptop touchpad); up when neither is.
+  function rmHold(who, on) {
+    if (!rm) return;
+    rm.hold[who] = on;
+    var want = !!(rm.hold.btn || rm.hold.pad);
+    if (want === rm.drag) return;
+    rm.drag = want;
+    rmSend(want ? { down: 'left' } : { up: 'left' });
+  }
+
+  function padTouch(pad) {
+    var lx = 0, ly = 0, t0 = 0, moved = false, most = 0, travel = 0, lastTap = 0, armed = false;
+    // only fingers on the pad count: a thumb holding the left button is not a second finger here
+    var at = function (e) {
+      var x = 0, y = 0, n = e.targetTouches.length;
+      for (var i = 0; i < n; i++) { x += e.targetTouches[i].pageX; y += e.targetTouches[i].pageY; }
+      if (n) { lx = x / n; ly = y / n; }
+    };
+    pad.addEventListener('touchstart', function (e) {
+      e.preventDefault();
+      if (e.targetTouches.length === e.changedTouches.length) {
+        t0 = Date.now(); moved = false; most = 0; travel = 0;
+        armed = t0 - lastTap < 300;  // touched again right after a tap: a drag may follow
+      }
+      most = Math.max(most, e.targetTouches.length);
+      at(e);
+      addClass(pad, 'down');
+    }, false);
+    pad.addEventListener('touchmove', function (e) {
+      e.preventDefault();
+      var px = lx, py = ly;
+      at(e);
+      var dx = lx - px, dy = ly - py, d = Math.sqrt(dx * dx + dy * dy);
+      travel += d;
+      if (travel > 8) moved = true;
+      if (e.targetTouches.length >= 2) {
+        // two fingers: the page follows the fingers, like scrolling on the tablet itself
+        rm.sy -= dy * 3;
+        rm.sx -= dx * 3;
+      } else {
+        if (armed && moved && !rm.hold.pad) rmHold('pad', true);
+        var f = 1.2 + Math.min(d, 30) * 0.12;
+        rm.mx += dx * f;
+        rm.my += dy * f;
+      }
+      rmFlush();
+    }, false);
+    var end = function (e) {
+      e.preventDefault();
+      lastTouch = Date.now();
+      if (e.targetTouches.length) { at(e); return; }
+      removeClass(pad, 'down');
+      if (rm && rm.hold.pad) { rmHold('pad', false); armed = false; lastTap = 0; return; }
+      armed = false;
+      if (e.type === 'touchend' && !moved && Date.now() - t0 < 350) {
+        rmSend({ click: most >= 2 ? 'right' : 'left' });
+        lastTap = most >= 2 ? 0 : Date.now();
+      }
+    };
+    pad.addEventListener('touchend', end, false);
+    pad.addEventListener('touchcancel', end, false);
+  }
+
+  function rmSend(extra) {
+    if (!rm) return;
+    rm.queue.push(extra);
+    rmFlush();
+  }
+
+  function rmFlush() {
+    if (!rm || rm.busy) return;
+    var mx = Math.round(rm.mx), my = Math.round(rm.my), sx = Math.round(rm.sx), sy = Math.round(rm.sy);
+    var body = rm.queue.length ? rm.queue.shift() : {};
+    if (mx || my) { body.move = [mx, my]; rm.mx -= mx; rm.my -= my; }
+    if (sx || sy) { body.scroll = [sx, sy]; rm.sx -= sx; rm.sy -= sy; }
+    var empty = true;
+    for (var k in body) if (body.hasOwnProperty(k)) empty = false;
+    if (empty) return;
+    var mine = rm;
+    mine.busy = true;
+    request('POST', '/api/remote', body, function (st, data) {
+      mine.busy = false;
+      if (!(st === 200 && data && data.ok) && !mine.warned) {
+        mine.warned = true;
+        toast((data && data.error) || T('PC에 연결할 수 없어요'));
+      }
+      if (rm === mine) rmFlush();
+    });
+  }
+
+
+  // ---- live-stream chat (Twitch, YouTube), read on the PC: newest at the bottom; the list follows
+  // new messages unless it was scrolled up to read.
+  var CHAT_NAMES = { twitch: 'Twitch', youtube: 'YouTube' };
+
+  function buildChat(x0, top) {
+    var el = div('panel chat');
+    if (x0) el.style.left = x0 + 'px';
+    if (top) el.style.top = top + 'px';
+    el.innerHTML = '<div class="phead"><span class="ptitle"></span><div class="chst"></div></div><div class="scroll chlist"></div>';
+    el.firstChild.firstChild.textContent = T('채팅');
+    $('grid').appendChild(el);
+    var p = { type: 'chat', el: el, list: el.lastChild, st: el.firstChild.lastChild, after: 0, stick: true, count: 0 };
+    panel = p;
+    p.list.addEventListener('scroll', function () {
+      p.stick = p.list.scrollTop + p.list.clientHeight >= p.list.scrollHeight - 60;
+    }, false);
+    chatPoll(p);
+  }
+
+  function chatPoll(p) {
+    if (panel !== p) return;
+    request('GET', '/api/chat?after=' + p.after, null, function (st, data) {
+      if (panel !== p) return;
+      if (st === 200 && data) showChat(p, data);
+      setTimeout(function () { chatPoll(p); }, 1500);
+    });
+  }
+
+  function showChat(p, d) {
+    if (!d.ok) {
+      if (!p.count) { p.list.innerHTML = ''; p.list.appendChild(div('pempty', d.error || '')); }
+      return;
+    }
+    var html = '';
+    for (var s in d.status) {
+      if (!d.status.hasOwnProperty(s)) continue;
+      html += '<span class="chpill ' + s + (d.status[s][0] ? ' ok' : '') + '"><i></i>' + CHAT_NAMES[s] + '<b></b></span>';
+    }
+    if (p.st.getAttribute('data-k') !== html + JSON.stringify(d.status)) {
+      p.st.setAttribute('data-k', html + JSON.stringify(d.status));
+      p.st.innerHTML = html;
+      var bs = p.st.getElementsByTagName('b'), j = 0;
+      for (var s2 in d.status) if (d.status.hasOwnProperty(s2)) bs[j++].textContent = d.status[s2][0] ? '' : ' · ' + d.status[s2][1];
+    }
+    if (!d.msgs.length) {
+      if (!p.count && !p.list.firstChild) p.list.appendChild(div('pempty', T('아직 채팅이 없어요')));
+      return;
+    }
+    if (!p.count) p.list.innerHTML = '';
+    for (var i = 0; i < d.msgs.length; i++) {
+      var m = d.msgs[i];
+      p.after = Math.max(p.after, m.id);
+      p.list.appendChild(chatRow(m));
+      p.count++;
+    }
+    while (p.list.childNodes.length > 200) p.list.removeChild(p.list.firstChild);
+    if (p.stick) p.list.scrollTop = p.list.scrollHeight;
+  }
+
+  function chatRow(m) {
+    var r = div('chm' + (m.paid ? ' paid' : '')), name = document.createElement('span');
+    r.appendChild(document.createElement('i')).className = 'chsrc ' + m.src;
+    name.className = 'chn' + (m.role ? ' ' + m.role : '');
+    name.textContent = m.name;
+    if (m.color && !m.role) name.style.color = readable(m.color);
+    r.appendChild(name);
+    if (m.paid) r.appendChild(div('chpaid', m.paid));
+    var t = document.createElement('span');
+    t.className = 'cht';
+    t.textContent = m.text;
+    r.appendChild(t);
+    return r;
+  }
+
+  // a chat name color that can be read on the dark background: dark colors are mixed with white
+  function readable(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return '';
+    var n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    var l = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (l < 0.55) { var k = (0.55 - l) / (1 - l) + 0.15; r += (255 - r) * k; g += (255 - g) * k; b += (255 - b) * k; }
+    return 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')';
   }
 
   // ---- PC status
@@ -1877,7 +2487,7 @@
         // the key works again (the PC was briefly another Dustdeck, or restarted): leave pairing
         if (pairing) { location.reload(); return; }
         failures = 0;
-        removeClass($('dot'), 'bad');
+        setOnline(true);
         if (build === null) build = data.build;
         else if (data.build && data.build !== build) { location.reload(); return; }
         if (data.lang && data.lang !== LANG) { location.reload(); return; }
@@ -1889,10 +2499,11 @@
           checkBanner(data.notify.latest);
         }
         showUpdate(data.update);
+        if (deck) checkWinDone(data.windone);
         if (deck && data.version !== deck.version) loadDeck(); else applyLights();
         if (deck && deck.autopage && data.front) followFront(data.front);
       } else if (++failures >= 2) {
-        addClass($('dot'), 'bad');
+        setOnline(false);
       }
       setTimeout(poll, player ? 1000 : 2000);
     });
@@ -2015,13 +2626,19 @@
   $('nb-vol').innerHTML = window.deckIconSvg ? window.deckIconSvg('soundset') : '';
   onTap($('nb-vol'), openSheet);
   // the gear slot: icon, name, and the connection dot on the icon's corner
-  $('editbtn').innerHTML = '<div class="ticon">' + (window.deckIconSvg ? window.deckIconSvg('gear') : '') + '</div><div class="tlabel">' + T('편집') + '</div>';
-  $('editbtn').firstChild.appendChild($('dot'));
+  // the gear slot: the editor; while the PC can't be reached, a big red X that says so
+  var svg = function (n) { return window.deckIconSvg ? window.deckIconSvg(n) : ''; };
+  $('editbtn').innerHTML = '<div class="ticon online">' + svg('gear') + '</div><div class="ticon offline">' + svg('x') +
+    '</div><div class="tlabel" id="edit-label"></div>';
+  $('editbtn').appendChild($('dot'));
+  setOnline(true);
   onTap($('editbtn'), openEditor);
   window.addEventListener('resize', render, false);
   window.addEventListener('orientationchange', function () { setTimeout(render, 300); }, false);
   setInterval(function () { if (player && media && media.playing) progress(); }, 500);
   setInterval(tick, 5000);
+  setInterval(tmCheck, 250);
+  onTap($('ring'), ringStop);
   if (param('k')) {
     // an old bookmark with the key in it: keep the key, drop it from the address
     remember('deck.key', key);

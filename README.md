@@ -33,6 +33,22 @@ Everything stays on your home network.
   left (only the bookmarks bar unfolded; tap a folder to unfold it), its sites on the right, and the
   ones you open most at the top.
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
+- **Open windows**: the PC's windows like Alt+Tab, each with its program's icon. Tap one to bring
+  it to the front; minimize or close it from the tablet. When a window behind others finishes
+  something and flashes its taskbar button (a terminal's bell, a build, an AI coding agent that is
+  done), the tablet says so and marks that window until you look at it.
+- **Timer and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a stopwatch with
+  laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
+- **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap
+  clicks, two fingers scroll, a two-finger tap right-clicks; tap, then touch again and move to drag (or hold the Left click button while moving); what you type on the tablet goes straight to the PC (Hangul too), plus
+  keys like Esc, Enter, arrows, copy and paste. The tablet can only move the mouse and type while the
+  deck has a remote page.
+- **Stream chat**: Twitch and YouTube live chat on the tablet, newest at the bottom, with paid
+  messages highlighted. Twitch needs only the channel name (read-only, no sign-in). YouTube needs only
+  a channel or stream address: it is read the way youtube.com's own chat window reads it, with no key
+  and no quota. That is not an official API, so a change on YouTube's side can break it until an
+  update; if you add a YouTube Data API key (`"youtubeKey"` in `deck.json`, kept on the PC only), it
+  is used as a fallback then. Chat is read only while the chat page is open.
 - **Smart lights**: Yeelight lamps on your network.
 - **Set up by AI**: ask Claude Code, Gemini CLI or Codex to build your buttons in plain words
   ([how](#let-an-ai-assistant-set-up-your-buttons)).
@@ -202,6 +218,11 @@ already open instead of a new one.
 - **Follow the program in use on the PC** (in Settings): when you switch programs on the PC, the
   tablet opens the page or menu for it. Each page lists the programs that open it under **More**,
   such as `photoshop.exe`. It never switches while you are touching the tablet. Off by default.
+- **Page files**: **Export this page to a file** (in a page's settings) or **Export all pages** (in
+  Settings, under Backup) saves the buttons and their pictures in one `.json` file. **Import pages
+  from a file** (when adding a page, or in Settings) adds the pages from such a file, or from another
+  PC's `deck.json`, after yours; nothing is replaced, and a name already taken gets a number. Header
+  values that look like tokens or passwords (Authorization, API keys, cookies) are left out of the file.
 
 The first run creates a starter deck: a Control page with Windows, Apps, Media and OBS menus, plus Now playing, Sound, Notifications, Bookmarks and PC status. It is saved as `%APPDATA%\Dustdeck\deck.json`. You can also edit that file by
 hand; the tablet picks up changes within 2 seconds.
@@ -268,6 +289,7 @@ For OBS on another PC, add this to `deck.json`:
 | `light` | `{"type":"light","light":"lamp","cmd":"toggle"}` (find lamps with `dustdeck.exe --discover`) |
 | `page` | `{"type":"page","page":"OBS"}` |
 | `multi` | `{"type":"multi","actions":[...]}` |
+| `http` | `{"type":"http","method":"POST","url":"http://homeassistant.local:8123/api/services/light/toggle","headers":{"Authorization":"Bearer TOKEN"},"body":{"entity_id":"light.desk"}}`: a web request for Home Assistant, n8n, IFTTT or any webhook. `GET` `POST` `PUT` `PATCH` `DELETE`; a JSON body goes out as `application/json`, a text body as is; any 2xx answer counts as success. In the editor: **Web request** |
 
 Any button can have `"confirm": true` (needs a second tap), `"done": "message"` (shown when it worked)
 and `"hold": {action}` (run when the button is held down).

@@ -9,6 +9,7 @@
 
 #[path = "actions.rs"] mod actions;
 #[path = "appicon.rs"] mod appicon;
+#[path = "chat.rs"] mod chat;
 #[path = "editor.rs"] mod editor;
 #[path = "http.rs"] mod http;
 #[path = "i18n.rs"] mod i18n;
@@ -16,6 +17,8 @@
 #[path = "lights.rs"] mod lights;
 #[path = "media.rs"] mod media;
 #[path = "nas.rs"] mod nas;
+#[path = "remote.rs"] mod remote;
+#[path = "net.rs"] mod net;
 #[path = "notify.rs"] mod notify;
 #[path = "obs.rs"] mod obs;
 #[path = "pair.rs"] mod pair;
@@ -25,6 +28,7 @@
 #[path = "tray.rs"] mod tray;
 #[path = "update.rs"] mod update;
 #[path = "util.rs"] mod util;
+#[path = "winlist.rs"] mod winlist;
 
 use serde_json::{json, Map, Value};
 use util::Res;
@@ -94,6 +98,7 @@ const ACTIONS: &str = r#"{
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},
   "wol":     {"type": "wol", "mac": "00:11:22:33:44:55"},
+  "http":    {"type": "http", "method": "GET | POST | PUT | PATCH | DELETE", "url": "http://homeassistant.local:8123/api/services/light/toggle", "headers": {"Authorization": "Bearer TOKEN"}, "body": {"entity_id": "light.desk"}, "note": "a web request (Home Assistant, n8n, webhooks); body: text, or JSON (sent as application/json); any 2xx answer is success"},
   "multi":   {"type": "multi", "actions": [{"type": "hotkey", "keys": "ctrl+c"}, {"type": "hotkey", "keys": "ctrl+v"}], "delay": 80}
 }"#;
 
@@ -389,7 +394,7 @@ fn run(args: &[String]) -> Res<Value> {
         ["page", "add"] => {
             let name = a.need("name")?;
             let ty = a.get("type").unwrap_or("buttons");
-            if !["buttons", "player", "sound", "notify", "status", "bookmarks"].contains(&ty) {
+            if !["buttons", "player", "sound", "notify", "status", "bookmarks", "windows", "timer", "remote", "chat"].contains(&ty) {
                 return Err(format!("unknown page type '{ty}'"));
             }
             let mut p = json!({"name": name});

@@ -144,12 +144,14 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         }
         return match path {
             "/edit" | "/edit.html" => html("edit.html"),
+            // the file's version (its change time): the editor reloads when it changes elsewhere
+            "/api/edit/version" => ok(util::load_config().map(|(_, v)| json!({"ok": true, "version": v})).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
             "/api/edit/deck" => match util::load_config() {
-                Ok((cfg, _)) => {
+                Ok((cfg, version)) => {
                     let names: Vec<String> = cfg.get("lights").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
                     let update = crate::update::available(&cfg);
                     ok(json!({"ok": true, "deck": cfg, "lights": names, "icons": editor::icon_names(), "themes": crate::theme::list_json(),
-                        "update": update, "running": env!("CARGO_PKG_VERSION")}))
+                        "update": update, "running": env!("CARGO_PKG_VERSION"), "version": version}))
                 }
                 Err(e) => ok(json!({"ok": false, "error": e})),
             },
@@ -203,10 +205,13 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
             "update": crate::update::available(&cfg),
+            "windone": crate::winlist::done(),
             // the program in front, for pages that follow it ("autopage")
             "front": if cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false) { json!(input::process_name(input::foreground())) } else { Value::Null },
         })),
         "/api/notify" => ok(NOTIFY.snapshot()),
+        "/api/windows" => ok(crate::winlist::list()),
+        "/api/chat" => ok(crate::chat::poll(&cfg, query_param(query, "after").and_then(|a| a.parse().ok()).unwrap_or(0))),
         "/api/sound" => ok(sound::state()),
         "/api/status" => {
             let mut v = status::snapshot();
@@ -266,8 +271,19 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
             return err(403, &crate::tr!("편집은 PC에서만 할 수 있어요", "The editor only opens on the PC itself"));
         }
         return result(match what {
-            "save" => editor::save_deck(req.get("deck").unwrap_or(&Value::Null)).map(|_| json!({"ok": true})),
+            // "base": the version the editor last read; if the file changed since (the CLI, a hand
+            // edit), nothing is written and the editor reloads instead of overwriting it
+            "save" => match (req.get("base").and_then(Value::as_str), util::load_config()) {
+                (Some(base), Ok((_, now))) if base != now => Ok(json!({"ok": false, "conflict": true})),
+                // an editor page from before this check: it can't tell, so it must reload first
+                (None, _) => Err(crate::tr!("편집 화면을 새로고침(F5)해 주세요", "Please reload the editor (F5)")),
+                _ => editor::save_deck(req.get("deck").unwrap_or(&Value::Null))
+                    .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()})),
+            },
             "icon" => editor::save_icon(util::s(req, "data")).map(|n| json!({"ok": true, "name": n})),
+            // page files: the pictures go along as base64 and get new names on the other PC
+            "export" => Ok(json!({"ok": true, "images": editor::export_images(req.get("pages").unwrap_or(&Value::Null))})),
+            "import" => editor::import_images(req.get("images").unwrap_or(&Value::Null)).map(|m| json!({"ok": true, "names": m})),
             // "Make a pairing number" in the editor, for when the tablet's number screen has none to show.
             "pair" => crate::pair::start("the editor").map(|_| json!({"ok": true})),
             "test" => util::load_config().and_then(|(cfg, _)| run_action(req.get("action").unwrap_or(&Value::Null), &cfg)).map(|_| json!({"ok": true})),
@@ -280,6 +296,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
     match path {
         "/api/media" => media_post(req),
         "/api/notify" => result(NOTIFY.command(util::s(req, "cmd"), req.get("id")).map(|_| NOTIFY.snapshot())),
+        "/api/windows" => result(crate::winlist::command(req.get("id"), util::s(req, "cmd"))),
         "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
         "/api/clientlog" => {
@@ -296,6 +313,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         }
         "/api/press" => press(req),
         "/api/power" => result(power(req)),
+        "/api/remote" => result(util::load_config().and_then(|(cfg, _)| crate::remote::command(req, &cfg))),
         _ => err(404, "not found"),
     }
 }

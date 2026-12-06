@@ -318,3 +318,51 @@ pub fn icon_names() -> Vec<String> {
     v.sort();
     v
 }
+
+/// The pictures a set of pages uses ("icon": "img:abc.png" anywhere in them), as base64, for a
+/// page export that works on another PC.
+pub fn export_images(pages: &Value) -> Value {
+    use base64::Engine;
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    if let (true, Some(n)) = (k == "icon", x.as_str().and_then(|s| s.strip_prefix("img:"))) {
+                        if !out.iter().any(|o| o == n) {
+                            out.push(n.to_string());
+                        }
+                    }
+                    walk(x, out);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, out)),
+            _ => {}
+        }
+    }
+    let mut names = vec![];
+    walk(pages, &mut names);
+    let mut out = serde_json::Map::new();
+    for n in names {
+        let ok = n.len() == 16 && n.ends_with(".png") && n[..12].chars().all(|c| c.is_ascii_hexdigit());
+        let data = ok.then(|| fs::read(util::path("icons").join(&n)).or_else(|_| fs::read(util::path("appicons").join(&n))).ok()).flatten();
+        if let Some(d) = data {
+            out.insert(n, Value::String(base64::engine::general_purpose::STANDARD.encode(d)));
+        }
+    }
+    Value::Object(out)
+}
+
+/// Saves the pictures of an imported page file; answers {old name: new name}.
+pub fn import_images(images: &Value) -> Res<Value> {
+    let mut map = serde_json::Map::new();
+    if let Some(m) = images.as_object() {
+        if m.len() > 500 {
+            return Err(crate::tr!("그림이 너무 많아요", "Too many pictures"));
+        }
+        for (old, b64) in m {
+            let name = save_icon(b64.as_str().unwrap_or(""))?;
+            map.insert(old.clone(), Value::String(name));
+        }
+    }
+    Ok(Value::Object(map))
+}

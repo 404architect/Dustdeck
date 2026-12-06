@@ -38,6 +38,8 @@ struct Tray {
     icon: isize, // HICON, kept as a number so the struct can live in a static
     /// Explorer broadcasts this after it restarts; the icon has to be added again.
     taskbar_created: u32,
+    /// The shell's window events (RegisterShellHookWindow): which window flashed, came forward, closed.
+    shell_hook: u32,
 }
 
 static TRAY: OnceLock<Tray> = OnceLock::new();
@@ -340,6 +342,18 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_TIMER => {
             let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &icon_data(hwnd)) };
         }
+        m if m == t.shell_hook && m != 0 => {
+            const HSHELL_WINDOWDESTROYED: usize = 2;
+            const HSHELL_WINDOWACTIVATED: usize = 4;
+            const HSHELL_RUDEAPPACTIVATED: usize = 0x8004;
+            const HSHELL_FLASH: usize = 0x8006;
+            let w = lp.0;
+            match wp.0 {
+                HSHELL_FLASH => crate::winlist::flashed(w),
+                HSHELL_WINDOWACTIVATED | HSHELL_RUDEAPPACTIVATED | HSHELL_WINDOWDESTROYED => crate::winlist::seen(w),
+                _ => {}
+            }
+        }
         m if m == t.taskbar_created => {
             let _ = unsafe { Shell_NotifyIconW(NIM_ADD, &icon_data(hwnd)) };
         }
@@ -353,7 +367,7 @@ pub fn run(port: u64, url: String) {
     unsafe {
         util::com_init(); // the Startup shortcut is made through COM
         rename_old_autostart();
-        let _ = TRAY.set(Tray { port, url, icon: make_icon().0 as isize, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")) });
+        let _ = TRAY.set(Tray { port, url, icon: make_icon().0 as isize, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")), shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")) });
         let Ok(inst) = GetModuleHandleW(None) else { return };
         let class = wide("DustdeckTray");
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: PCWSTR(class.as_ptr()), ..Default::default() };
@@ -376,6 +390,9 @@ pub fn run(port: u64, url: String) {
             }
         };
         HWND_NUM.store(hwnd.0 as isize, Ordering::Relaxed);
+        if !windows::Win32::UI::WindowsAndMessaging::RegisterShellHookWindow(hwnd).as_bool() {
+            crate::log!("shell hook not available: finished windows won't be marked");
+        }
         let _ = Shell_NotifyIconW(NIM_ADD, &icon_data(hwnd));
         SetTimer(Some(hwnd), 1, 5000, None); // keep the tooltip's tablet status current
         // Say once at start if the network keeps the tablet out (after the icon is there to show it).

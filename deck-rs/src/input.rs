@@ -158,6 +158,56 @@ pub fn type_text(text: &str) -> Res<()> {
     send(&seq)
 }
 
+// ---------------------------------------------------------------- mouse (the remote page)
+
+fn mouse_input(dx: i32, dy: i32, data: i32, flags: windows::Win32::UI::Input::KeyboardAndMouse::MOUSE_EVENT_FLAGS) -> INPUT {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT_MOUSE, MOUSEINPUT};
+    INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    }
+}
+
+/// Moves the pointer by this many pixels (Windows' pointer speed settings apply).
+pub fn mouse_move(dx: i32, dy: i32) -> Res<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::MOUSEEVENTF_MOVE;
+    if dx == 0 && dy == 0 {
+        return Ok(());
+    }
+    send(&[mouse_input(dx, dy, 0, MOUSEEVENTF_MOVE)])
+}
+
+/// Scrolls: dy > 0 scrolls down (the content moves up), dx > 0 right; 120 is one wheel notch.
+pub fn mouse_wheel(dx: i32, dy: i32) -> Res<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MOUSEEVENTF_HWHEEL, MOUSEEVENTF_WHEEL};
+    let mut v = vec![];
+    if dy != 0 {
+        v.push(mouse_input(0, 0, -dy, MOUSEEVENTF_WHEEL));
+    }
+    if dx != 0 {
+        v.push(mouse_input(0, 0, dx, MOUSEEVENTF_HWHEEL));
+    }
+    if v.is_empty() { Ok(()) } else { send(&v) }
+}
+
+/// Presses and/or lets go of "left", "right" or "middle".
+pub fn mouse_button(button: &str, down: bool, up: bool) -> Res<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    let (d, u) = match button {
+        "right" => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+        "middle" => (MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP),
+        _ => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+    };
+    let mut v = vec![];
+    if down {
+        v.push(mouse_input(0, 0, 0, d));
+    }
+    if up {
+        v.push(mouse_input(0, 0, 0, u));
+    }
+    send(&v)
+}
+
 fn ime_window() -> Option<HWND> {
     unsafe {
         let mut info = GUITHREADINFO { cbSize: std::mem::size_of::<GUITHREADINFO>() as u32, ..Default::default() };
@@ -214,6 +264,20 @@ pub fn process_name(hwnd: Hwnd) -> String {
 
 /// Lower-case file name of a process's exe ("brave.exe"), or "".
 pub fn exe_name(pid: u32) -> String {
+    exe_path(pid).rsplit('\\').next().unwrap_or("").to_lowercase()
+}
+
+/// The window's program, as a full path ("C:\\...\\brave.exe"), or "".
+pub fn exe_path_of(hwnd: Hwnd) -> String {
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h(hwnd), Some(&mut pid));
+        exe_path(pid)
+    }
+}
+
+/// Full path of a process's exe, or "".
+pub fn exe_path(pid: u32) -> String {
     unsafe {
         let Ok(proc_) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
             return String::new();
@@ -225,8 +289,7 @@ pub fn exe_name(pid: u32) -> String {
         if !ok {
             return String::new();
         }
-        let full = String::from_utf16_lossy(&buf[..size as usize]);
-        full.rsplit('\\').next().unwrap_or("").to_lowercase()
+        String::from_utf16_lossy(&buf[..size as usize])
     }
 }
 
@@ -259,6 +322,63 @@ pub fn list_windows(process: Option<&str>) -> Vec<(Hwnd, String)> {
         .filter(|&w| process.map_or(true, |p| process_name(w) == p))
         .map(|w| (w, window_title(w)))
         .collect()
+}
+
+/// The windows Alt+Tab would offer, most recently used first: visible, titled, not owned by
+/// another window, not a tool window, and not hidden by Windows ("cloaked": store apps that are
+/// suspended, windows on other virtual desktops).
+pub fn alt_tab_windows() -> Vec<Hwnd> {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindow, GetWindowLongW, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW};
+    unsafe extern "system" fn cb(hwnd: HWND, lp: LPARAM) -> BOOL {
+        let out = &mut *(lp.0 as *mut Vec<Hwnd>);
+        if !IsWindowVisible(hwnd).as_bool() || GetWindowTextLengthW(hwnd) == 0 {
+            return BOOL(1);
+        }
+        if GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid()) {
+            return BOOL(1);
+        }
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
+            return BOOL(1);
+        }
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&mut cloaked as *mut u32).cast(), 4);
+        if cloaked != 0 {
+            return BOOL(1);
+        }
+        let mut class = [0u16; 32];
+        let n = GetClassNameW(hwnd, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..n]);
+        if class == "Progman" || class == "Shell_TrayWnd" {
+            return BOOL(1);
+        }
+        out.push(hwnd.0 as isize);
+        BOOL(1)
+    }
+    let mut all: Vec<Hwnd> = vec![];
+    unsafe {
+        let _ = EnumWindows(Some(cb), LPARAM(&mut all as *mut _ as isize));
+    }
+    all
+}
+
+pub fn is_minimized(hwnd: Hwnd) -> bool {
+    unsafe { IsIconic(h(hwnd)).as_bool() }
+}
+
+pub fn minimize_window(hwnd: Hwnd) {
+    use windows::Win32::UI::WindowsAndMessaging::SW_MINIMIZE;
+    unsafe {
+        let _ = ShowWindow(h(hwnd), SW_MINIMIZE);
+    }
+}
+
+/// Asks the window to close, as its X button does (it may still ask to save first).
+pub fn close_window(hwnd: Hwnd) {
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    unsafe {
+        let _ = PostMessageW(Some(h(hwnd)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
 }
 
 pub fn foreground() -> Hwnd {

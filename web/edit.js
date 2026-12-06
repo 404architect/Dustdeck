@@ -21,6 +21,7 @@ const TYPES = [
   ['window', T('창 배치')],
   ['light', T('조명')],
   ['page', T('다른 페이지로 이동')],
+  ['http', T('웹 요청 (자동화)')],
   ['json', T('직접 입력 (JSON)')],
 ];
 const COLORS = ['', '#3a2a2a', '#4a2c18', '#4a4130', '#2c3a2e', '#24384a', '#2e2a48', '#44283f', '#3d4652'];
@@ -68,6 +69,7 @@ function buttonCat(a) {
   if (a.type === 'open') return /^https?:/i.test(t) ? 'web' : /^shell:AppsFolder|\.(exe|lnk)$/i.test(t) ? 'app' : 'file';
   if (a.type === 'hotkey') return (a.keys || '').replace(/\s/g, '').toLowerCase() === 'win+l' ? 'alert' : 'keys';
   if (['power', 'wol', 'nas'].includes(a.type)) return 'alert';
+  if (a.type === 'http') return 'web';
   return 'keys';
 }
 const isProgram = (a) => !!a && ((a.type === 'run' && !/(rundll32|cmd|powershell|pwsh|wscript|cscript)(\.exe)?$/i.test(a.path || ''))
@@ -157,9 +159,40 @@ function changed() {
   lastJson = JSON.stringify(state.deck);
   if ($('undo')) $('undo').disabled = !undoStack.length;
   setStatus(T('저장 중…'), 'saving');
+  dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 450);
 }
+
+// Unsaved changes here; while there are, a change of the file elsewhere is not pulled in.
+let dirty = false;
+
+// The deck as the file has it now (changed by the CLI, an AI assistant, a hand edit or another
+// editor window), keeping the page that is open.
+async function reloadDeck(message) {
+  const r = await api('/api/edit/deck');
+  if (!r.ok) return;
+  state.deck = r.deck;
+  state.version = r.version;
+  state.images = r.icons || state.images;
+  lastJson = JSON.stringify(state.deck);
+  undoStack.length = 0;
+  dirty = false;
+  if (state.page >= state.deck.pages.length) state.page = 0;
+  const p = state.deck.pages[state.page];
+  if (!p.sections || state.sec >= p.sections.length) state.sec = 0;
+  if (state.focus === 'slot' || state.focus === 'pick') state.focus = 'help';
+  renderAll();
+  setStatus(message);
+}
+
+setInterval(async () => {
+  if (dirty || !state.deck) return;
+  try {
+    const r = await api('/api/edit/version');
+    if (r.ok && state.version && r.version !== state.version && !dirty) await reloadDeck(T('다른 곳에서 바뀐 내용을 불러왔어요'));
+  } catch (e) { /* the server is restarting */ }
+}, 2000);
 
 async function save() {
   // trailing empty slots are not worth keeping in the file
@@ -169,8 +202,9 @@ async function save() {
     for (const sec of p.sections || []) if (sec.buttons) trim(sec.buttons);
   }
   try {
-    const r = await api('/api/edit/save', { deck });
-    if (r.ok) setStatus(T('저장됨 · 아이패드에 곧 반영돼요'));
+    const r = await api('/api/edit/save', { deck, base: state.version });
+    if (r.ok) { state.version = r.version; dirty = false; setStatus(T('저장됨 · 태블릿에 곧 반영돼요')); }
+    else if (r.conflict) await reloadDeck(T('다른 곳에서 파일이 바뀌어서 그 내용을 불러왔어요. 방금 바꾼 건 다시 해 주세요.'));
     else setStatus(T('저장 실패: ') + r.error, 'error');
   } catch (e) {
     setStatus(T('저장 실패: 서버에 연결할 수 없어요'), 'error');
@@ -185,15 +219,18 @@ function setStatus(text, cls = '') {
 
 // ---------------------------------------------------------------- what things are and look like
 
-const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생') };
+const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('열린 창'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅') };
 const KIND_NOTES = {
+  remote: T('태블릿을 PC의 터치패드와 키보드로 써요. 한 손가락으로 움직이고 톡 치면 클릭, 두 손가락으로 스크롤해요. 이 페이지가 있을 때만 태블릿이 마우스와 키보드를 움직일 수 있어요.'),
+  timer: T('타이머와 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
+  windows: T('PC에 열린 창을 Alt+Tab처럼 보여줘요. 누르면 그 창이 앞으로 와요. 고칠 버튼이 없어요.'),
   notify: T('PC에 온 윈도우 알림을 그대로 보여줘요. 고칠 버튼이 없어요.'),
   sound: T('스피커와 프로그램별 볼륨을 자동으로 보여줘요. 고칠 버튼이 없어요.'),
   status: T('CPU · 메모리 · GPU · 디스크 · 네트워크를 자동으로 보여줘요. 고칠 버튼이 없어요.'),
   player: T('지금 나오는 음악 · 영상에 맞춰 자동으로 꾸며져요. 고칠 버튼이 없어요.'),
-  bookmarks: T('PC 브라우저의 즐겨찾기를 보여줘요. 아이패드에서 누르면 PC에서 열려요.'),
+  bookmarks: T('PC 브라우저의 즐겨찾기를 보여줘요. 태블릿에서 누르면 PC에서 열려요.'),
 };
-const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus' };
+const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat' };
 const pageIcon = (p) => p.icon || PAGE_ICONS[p.type] || 'grid';
 
 // The big cards shown when a slot is empty: what the new button should do.
@@ -206,9 +243,10 @@ const ACTION_CARDS = [
   ['open', T('폴더 · 파일 열기'), 'folder', T('자주 여는 폴더를 바로 열어요')],
   ['text', T('글자 입력'), 'note', T('자주 쓰는 문장을 대신 입력해요')],
   ['window', T('창 배치'), 'split', T('창을 반으로, 크게, 작게')],
-  ['page', T('다른 페이지로'), 'right', T('아이패드 화면을 넘겨요')],
+  ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
+  ['http', T('웹 요청'), 'home', T('Home Assistant 같은 자동화에 신호 보내기')],
   ['json', T('직접 입력'), 'code', T('고급 사용자용')],
 ];
 const cardOf = (type) => ACTION_CARDS.find((c) => c[0] === type) || ACTION_CARDS[ACTION_CARDS.length - 1];
@@ -221,6 +259,10 @@ const PAGE_CARDS = [
   ['notify', T('알림'), 'bell', T('PC에 온 알림을 보여줘요')],
   ['status', T('PC 상태'), 'pcstatus', T('CPU · 메모리 · 온도')],
   ['bookmarks', T('즐겨찾기'), 'bookmark', T('PC 브라우저 즐겨찾기')],
+  ['windows', T('열린 창'), 'window', T('PC에 열린 창 · 누르면 앞으로')],
+  ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
+  ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
+  ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
 ];
 
 // A new button's name and picture for actions whose choice already says what it is.
@@ -261,13 +303,24 @@ const selectPage = (i) => select('page', { page: i, sec: 0 });
 
 const click = (cls, on, sel, onclick, ...kids) => h('div', { class: cls + ' click' + (on ? ' on' : '') + (sel ? ' sel' : ''), onclick }, ...kids);
 
+// how the pretend tablet stands: 'wide' (on its side, the default) or 'tall'
+let orient = localStorage.getItem('deck.edit.orient') === 'tall' ? 'tall' : 'wide';
+function setOrient(o) {
+  orient = o;
+  localStorage.setItem('deck.edit.orient', o);
+  renderIpad();
+}
+// on its side the tab bar stands along one edge, as on the tablet (deck "tabSide")
+const railSide = () => orient !== 'wide' || state.deck.tabSide === 'bottom' ? '' : state.deck.tabSide === 'right' ? 'right' : 'left';
+
 function renderIpad() {
   const p = page();
   const ents = tabEntries();
   const curEnt = ents.find((e) => e.pages.includes(state.page));
   const f = state.focus;
 
-  const tabbar = h('div', { class: 'm-tabbar' },
+  const rail = railSide();
+  const tabbar = h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') },
     ents.map((e) => {
       const first = state.deck.pages[e.pages[0]];
       const on = e === curEnt;
@@ -296,7 +349,7 @@ function renderIpad() {
           const on = row.secs.includes(g);
           const first = row.secs[0];
           return click('m-mi', on, on && f === 'menu' && !row.group, () => select('menu', { sec: p.sections.indexOf(on ? g : first) }),
-            h('span', { class: 'm-mic' }, iconNode(first.icon || (first.type === 'bookmarks' ? 'bookmark' : 'grid'))),
+            h('span', { class: 'm-mic' }, iconNode(first.icon || (first.type === 'bookmarks' ? 'bookmark' : first.type === 'chat' ? 'chat' : 'grid'))),
             h('span', { class: 'm-mil' }, row.group || first.name || T('이름 없음')));
         }),
         click('m-mi add', false, false, addMenu, h('span', { class: 'm-mic plus' }, '+'), h('span', { class: 'm-mil' }, T('메뉴 추가'))));
@@ -307,12 +360,14 @@ function renderIpad() {
           click('m-stab add', false, false, () => addTab(p, row), '+')));
       }
     }
-    if (g.type === 'bookmarks') main.push(kindScreen('bookmarks', () => select('menu'), f === 'menu'));
+    if (g.type === 'bookmarks' || g.type === 'chat') main.push(kindScreen(g.type, () => select('menu'), f === 'menu'));
     else main.push(keyGrid(g));
   }
 
-  $('ipad').replaceChildren(h('div', { class: 'm-screen' },
-    h('div', { class: 'm-body' }, menu, h('div', { class: 'm-main' }, main)), tabbar));
+  const body = h('div', { class: 'm-body' }, menu, h('div', { class: 'm-main' }, main));
+  $('ipad').className = orient + (rail ? ' rail-' + rail : '');
+  $('ipad').replaceChildren(h('div', { class: 'm-screen' }, rail === 'left' ? [tabbar, body] : [body, tabbar]));
+  document.querySelectorAll('#orient button').forEach((b) => b.classList.toggle('on', b.dataset.o === orient));
   fitGrid();
 }
 
@@ -328,7 +383,7 @@ function keyGrid(g) {
   if (!g.rows) g.rows = hasMenu(page()) ? 4 : 5;
   const n = slots(g);
   const el = h('div', { class: 'm-grid' });
-  el.style.gridTemplateColumns = `repeat(${g.columns || 4}, var(--slot))`;
+  el.style.gridTemplateColumns = `repeat(${gridDims(g)[0]}, var(--slot))`;
   for (let i = 0; i < n; i++) {
     const b = g.buttons[i];
     const cell = h('div', {
@@ -361,13 +416,15 @@ function keyGrid(g) {
   return h('div', { class: 'm-gridwrap' }, el);
 }
 
+const gridDims = (g) => orient === 'wide' ? [g.rows || 5, g.columns || 4] : [g.columns || 4, g.rows || 5];
+
 // the keys as big as the pretend screen allows
 function fitGrid() {
   const wrap = document.querySelector('.m-gridwrap');
   if (!wrap) return;
-  const g = grid(), cols = g.columns || 4, rows = g.rows || 5, gap = 8;
+  const [cols, rows] = gridDims(grid()), gap = 8;
   const s = Math.floor(Math.min((wrap.clientWidth - gap * (cols - 1)) / cols, (wrap.clientHeight - gap * (rows - 1)) / rows));
-  wrap.style.setProperty('--slot', Math.max(36, Math.min(130, s)) + 'px');
+  wrap.style.setProperty('--slot', Math.max(36, Math.min(150, s)) + 'px');
 }
 
 // ---------------------------------------------------------------- changing pages and menus
@@ -502,8 +559,8 @@ function browserPicker(p) {
   const done = h('button', { class: 'primary', disabled: true }, T('완료'));
   const msg = h('span', { class: 'note', style: 'margin-left:12px' });
   const wrap = h('div', { class: 'picker' },
-    h('label', {}, T('아이패드에 보여줄 즐겨찾기')),
-    h('p', { class: 'note' }, T('하나만 고르면 아이패드에 브라우저 고르는 칸 없이 바로 보여요. 아무것도 안 고르면 즐겨찾기가 있는 프로필을 전부 보여줘요.')),
+    h('label', {}, T('태블릿에 보여줄 즐겨찾기')),
+    h('p', { class: 'note' }, T('하나만 고르면 태블릿에 브라우저 고르는 칸 없이 바로 보여요. 아무것도 안 고르면 즐겨찾기가 있는 프로필을 전부 보여줘요.')),
     box, h('div', { style: 'margin-top:12px' }, done, msg));
   api('/api/edit/browsers').then((r) => {
     const list = r.browsers || [];
@@ -576,7 +633,7 @@ function sizeFields(g, defRows) {
       h('div', {}, h('small', {}, T('가로')), stepper(g.columns || 4, 2, 8, set('columns'))),
       h('span', { class: 'times' }, '×'),
       h('div', {}, h('small', {}, T('세로')), stepper(g.rows || defRows, 2, 8, set('rows')))),
-    h('p', { class: 'note' }, T('아이패드를 세웠을 때 기준이에요. 눕히면 알아서 바뀌어요.')),
+    h('p', { class: 'note' }, T('태블릿을 세웠을 때 기준이에요. 눕히면 알아서 바뀌어요.')),
   ];
 }
 
@@ -627,12 +684,13 @@ const cards = (list, onPick, cur) => h('div', { class: 'cards' }, list.map(([v, 
 function renderPanel() {
   const f = state.focus, p = page();
   let parts;
-  if (f === 'settings') parts = settingsPanel();
+  if (DECK_PANELS.includes(f)) parts = settingsPanel(f);
   else if (f === 'newpage') parts = newPagePanel();
   else if (f === 'page') parts = pagePanel();
   else if (f === 'menu' && isButtons(p) && hasMenu(p)) parts = menuPanel();
   else if (f === 'slot' && state.slot !== null && isButtons(p) && grid().type !== 'bookmarks') parts = current() && !state.picking ? buttonPanel() : pickPanel();
   else parts = helpPanel();
+  document.querySelectorAll('.h-tools [data-panel]').forEach((b) => b.classList.toggle('on', b.dataset.panel === f));
   const box = $('panel');
   box.replaceChildren(...parts.flat().filter(Boolean));
   box.scrollTop = 0;
@@ -645,16 +703,19 @@ function helpPanel() {
   return [
     titleEl(T('이렇게 고쳐요')),
     h('ol', { class: 'steps' },
-      h('li', {}, T('가운데 아이패드 화면에서 바꾸고 싶은 곳을 눌러요.')),
+      h('li', {}, T('가운데 태블릿 화면에서 바꾸고 싶은 곳을 눌러요.')),
       h('li', {}, T('빈 칸(+)을 누르면 새 버튼을 만들어요.')),
       h('li', {}, T('버튼을 끌어다 놓으면 자리가 바뀌어요.')),
-      h('li', {}, T('저장 버튼은 없어요. 바꾸면 바로 아이패드에 나와요.'))),
+      h('li', {}, T('저장 버튼은 없어요. 바꾸면 바로 태블릿에 나와요.'))),
     h('p', { class: 'note' }, T('잘못 바꿨으면 위쪽 되돌리기를 누르세요.')),
     h('div', { id: 'connect' }),
   ];
 }
 
-function settingsPanel() {
+// the header's whole-deck panels: screen colors, settings, backup, connecting the tablet
+const DECK_PANELS = ['colors', 'settings', 'backup', 'connect'];
+
+function settingsPanel(part) {
   const lang = h('select', { onchange: async (e) => {
     state.deck.lang = e.target.value;
     clearTimeout(saveTimer);
@@ -704,30 +765,142 @@ function settingsPanel() {
     darkThemes.map(themeBtn),
     h('div', { class: 'tgroup' }, T('밝은 색')),
     lightThemes.map(themeBtn));
+  if (part === 'colors') return [
+    kicker(T('전체')), titleEl(T('화면 색')), themes,
+    h('p', { class: 'note' }, T('태블릿과 이 편집 화면에 함께 적용돼요. 대기 화면 시계는 화면 보호를 위해 늘 검은색이에요.')),
+    h('p', { class: 'note' }, T('OLED 태블릿(최신 아이패드 프로, 갤럭시 탭 S)은 어두운 색이 배터리와 번인에 좋아요. LCD 태블릿은 어느 색이든 같아요.')),
+  ];
+  if (part === 'backup') return [
+    kicker(T('전체')), titleEl(T('백업')),
+    h('div', { class: 'row-btns' },
+      h('button', { onclick: () => exportPages(state.deck.pages, 'dustdeck-all-pages') }, T('모든 페이지 내보내기')),
+      importButton()),
+    h('p', { class: 'note' }, T('모든 페이지를 파일 하나로 저장해요. 가져오면 지금 페이지 뒤에 붙어요(바뀌지 않아요).')),
+  ];
+  if (part === 'connect') return [
+    kicker(T('전체')), titleEl(T('태블릿 연결')),
+    h('div', { id: 'connect' }),
+  ];
   return [
     kicker(T('전체')), titleEl(T('설정')),
-    h('label', {}, T('화면 색')), themes,
-    h('p', { class: 'note' }, T('아이패드와 이 편집 화면에 함께 적용돼요. 대기 화면 시계는 화면 보호를 위해 늘 검은색이에요.')),
-    h('p', { class: 'note' }, T('OLED 태블릿(최신 아이패드 프로, 갤럭시 탭 S)은 어두운 색이 배터리와 번인에 좋아요. LCD 아이패드는 어느 색이든 같아요.')),
     h('label', {}, T('언어')), lang,
     h('label', {}, T('가로로 눕혔을 때 탭 자리')), tabSide,
-    h('p', { class: 'note' }, T('아이패드를 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
+    h('p', { class: 'note' }, T('태블릿을 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
     h('label', {}, T('대기 화면 (시계)')), idleSel,
-    h('p', { class: 'note' }, T('아이패드를 이만큼 안 만지면 검은 화면에 시계와 지금 곡만 보여요. 글자가 조금씩 움직여서 화면에 자국이 남지 않아요. 누르면 돌아와요.')),
+    h('p', { class: 'note' }, T('태블릿을 이만큼 안 만지면 검은 화면에 시계와 지금 곡만 보여요. 글자가 조금씩 움직여서 화면에 자국이 남지 않아요. 누르면 돌아와요.')),
     h('label', { class: 'check' }, follow, T('PC에서 쓰는 프로그램에 맞춰 페이지 넘기기')),
     h('p', { class: 'note' }, state.deck.autopage
-      ? T('PC에서 다른 프로그램을 앞으로 가져오면 그 프로그램용 페이지로 넘어가요. 페이지마다 "더 보기"의 "열 프로그램"에서 정해요. 아이패드를 만지는 중에는 넘어가지 않아요.')
-      : T('켜면 포토샵을 쓸 때 포토샵 페이지가 열리는 식으로 아이패드 화면이 따라와요.')),
+      ? T('PC에서 다른 프로그램을 앞으로 가져오면 그 프로그램용 페이지로 넘어가요. 페이지마다 "더 보기"의 "열 프로그램"에서 정해요. 태블릿을 만지는 중에는 넘어가지 않아요.')
+      : T('켜면 포토샵을 쓸 때 포토샵 페이지가 열리는 식으로 태블릿 화면이 따라와요.')),
     h('label', { class: 'check' }, updates, T('새 버전이 나오면 알려주기')),
     h('p', { class: 'note' }, T('하루에 한 번 GitHub에 최신 버전을 물어봐요. 알려주기만 하고 받는 건 직접 해요. 지금 버전 {v}', { v: state.running })),
-    h('h3', { class: 'sub-h' }, T('태블릿 연결')),
-    h('div', { id: 'connect' }),
+  ];
+}
+
+// The chat page: which channels; the YouTube key is kept at the top of deck.json (never sent to
+// the tablet, never in a page file).
+function chatFields(p) {
+  const field = (obj, k, label, ph, type = 'text') => [h('label', {}, label), h('input', { type, value: obj[k] || '', placeholder: ph,
+    autocomplete: 'off', onchange: (e) => { const v = e.target.value.trim(); if (v) obj[k] = v; else delete obj[k]; changed(); } })];
+  return [
+    ...field(p, 'twitch', T('트위치 채널'), T('예: zackrawrr 또는 twitch.tv 주소')),
+    h('p', { class: 'note' }, T('로그인 없이 읽기만 해요.')),
+    ...field(p, 'youtube', T('유튜브 채널 또는 방송 주소'), T('예: @채널핸들, 채널 주소, 방송 주소')),
+    ...field(state.deck, 'youtubeKey', T('유튜브 API 키 (선택)'), 'AIza...', 'password'),
+    h('p', { class: 'note' }, T('유튜브 채팅은 키 없이 유튜브 사이트의 채팅창과 같은 방식으로 읽어요. 채팅 페이지를 보는 동안만 읽어요.')),
+    h('p', { class: 'note' }, T('API 키는 넣지 않아도 돼요. 유튜브가 사이트를 바꿔서 위 방식이 안 될 때만 공식 API(YouTube Data API v3)로 대신 읽어요. 키는 이 PC의 deck.json에만 있고 태블릿이나 내보낸 파일에는 들어가지 않아요.')),
   ];
 }
 
 function newPagePanel() {
-  return [kicker(T('아래 탭')), titleEl(T('어떤 페이지를 만들까요?')), cards(PAGE_CARDS, newPage)];
+  return [kicker(T('아래 탭')), titleEl(T('어떤 페이지를 만들까요?')), cards(PAGE_CARDS, newPage),
+    h('h3', { class: 'sub-h' }, T('다른 곳에서 만든 페이지')), importButton(),
+    h('p', { class: 'note' }, T('내보낸 페이지 파일(.json)이나 다른 PC의 deck.json을 고르면 그 페이지들이 뒤에 붙어요. 그림도 함께 와요.'))];
 }
+
+// ---------------------------------------------------------------- page files (export / import)
+
+// Header values that look like passwords or tokens are left out of a page file, so a shared page
+// never carries them; the count is told to the user.
+const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
+
+function scrubSecrets(v) {
+  let n = 0;
+  const walk = (x) => {
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    if (!x || typeof x !== 'object') return;
+    if (x.type === 'http' && x.headers) {
+      for (const k of Object.keys(x.headers)) if (SECRET_HEADER.test(k) && x.headers[k]) { x.headers[k] = ''; n++; }
+    }
+    Object.values(x).forEach(walk);
+  };
+  walk(v);
+  return n;
+}
+
+async function exportPages(pages, fileName) {
+  const copy = JSON.parse(JSON.stringify(pages));
+  const removed = scrubSecrets(copy);
+  const r = await api('/api/edit/export', { pages: copy });
+  if (!r.ok) { setStatus(T('내보내기 실패: ') + r.error, 'error'); return; }
+  const file = { dustdeck: 'pages', version: 1, app: state.running || '', pages: copy, images: r.images };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' }));
+  const a = h('a', { href: url, download: fileName.replace(/[\\/:*?"<>|]+/g, '_') + '.json' });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setStatus(removed ? T('내보냈어요. 토큰·비밀번호 {n}개는 빼고 저장했어요.', { n: removed }) : T('내보냈어요. 다운로드 폴더를 보세요.'));
+}
+
+// A page file from exportPages, or a whole deck.json: its pages are added after the current ones
+// (a name already taken gets a number), with their pictures.
+async function importPages(file) {
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { setStatus(T('읽을 수 없는 파일이에요'), 'error'); return; }
+  const pages = data && Array.isArray(data.pages) ? data.pages : null;
+  if (!pages || !pages.length || !pages.every((p) => p && typeof p === 'object' && typeof p.name === 'string')) {
+    setStatus(T('Dustdeck 페이지 파일이 아니에요'), 'error');
+    return;
+  }
+  let names = {};
+  if (data.images && Object.keys(data.images).length) {
+    const r = await api('/api/edit/import', { images: data.images });
+    if (!r.ok) { setStatus(T('가져오기 실패: ') + r.error, 'error'); return; }
+    names = r.names;
+  }
+  const remap = (x) => {
+    if (Array.isArray(x)) { x.forEach(remap); return; }
+    if (!x || typeof x !== 'object') return;
+    if (typeof x.icon === 'string' && x.icon.startsWith('img:')) {
+      const n = names[x.icon.slice(4)];
+      if (n) { x.icon = 'img:' + n; if (!state.images.includes(n)) state.images.unshift(n); }
+    }
+    Object.values(x).forEach(remap);
+  };
+  const taken = new Set(state.deck.pages.map((p) => p.name));
+  const first = state.deck.pages.length;
+  for (const p of pages) {
+    remap(p);
+    let name = p.name, i = 2;
+    while (taken.has(name)) name = `${p.name} (${i++})`;
+    p.name = name;
+    taken.add(name);
+    state.deck.pages.push(p);
+  }
+  changed();
+  selectPage(first);
+  setStatus(T('페이지 {n}개를 가져왔어요', { n: pages.length }));
+}
+
+function importButton() {
+  const input = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: (e) => {
+    if (e.target.files[0]) importPages(e.target.files[0]);
+    e.target.value = '';
+  } });
+  return [h('button', { class: 'wide', onclick: () => input.click() }, T('파일에서 페이지 가져오기')), input];
+}
+
 
 // "the programs that open this page" (with follow-the-front-program on)
 function appsField(g, label) {
@@ -735,7 +908,7 @@ function appsField(g, label) {
   const auto = autoApps(g);
   return [h('label', {}, label), h('input', { value: (g.apps || []).join(', '), list: 'window-names',
     placeholder: auto.length ? T('자동: ') + auto.join(', ') : T('예: ') + 'photoshop.exe',
-    title: T('이 프로그램이 PC에서 앞에 오면 아이패드가 이 화면으로 넘어가요. 비워 두면 버튼에 지정된 프로그램을 써요.'),
+    title: T('이 프로그램이 PC에서 앞에 오면 태블릿이 이 화면으로 넘어가요. 비워 두면 버튼에 지정된 프로그램을 써요.'),
     onchange: (e) => {
       const list = e.target.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
       if (list.length) g.apps = list; else delete g.apps;
@@ -755,11 +928,13 @@ function pagePanel() {
     const menuToggle = h('input', { type: 'checkbox', checked: hasMenu(p) });
     menuToggle.addEventListener('change', () => { setMenu(p, menuToggle.checked); changed(); renderAll(); });
     out.push(h('label', { class: 'check toggle' }, menuToggle, T('왼쪽 메뉴 쓰기')),
-      h('p', { class: 'note' }, T('메뉴마다 버튼판이 따로 생겨요. 아이패드에서 왼쪽 메뉴를 누르면 오른쪽 버튼이 바뀌어요.')));
+      h('p', { class: 'note' }, T('메뉴마다 버튼판이 따로 생겨요. 태블릿에서 왼쪽 메뉴를 누르면 오른쪽 버튼이 바뀌어요.')));
     if (!hasMenu(p)) out.push(sizeFields(p, 5));
-    else out.push(menuSizeField(p), h('p', { class: 'note' }, T('메뉴 이름과 칸 수는 아이패드 화면의 왼쪽 메뉴를 눌러서 고쳐요.')));
+    else out.push(menuSizeField(p), h('p', { class: 'note' }, T('메뉴 이름과 칸 수는 태블릿 화면의 왼쪽 메뉴를 눌러서 고쳐요.')));
   } else if (p.type === 'bookmarks') {
     out.push(browserPicker(p));
+  } else if (p.type === 'chat') {
+    out.push(chatFields(p));
   } else {
     out.push(h('p', { class: 'note' }, KIND_NOTES[p.type] || ''));
   }
@@ -779,6 +954,8 @@ function pagePanel() {
     h('datalist', { id: 'page-group-names' }, groups.map((g) => h('option', { value: g }))),
     h('p', { class: 'note' }, T('같은 묶음 이름을 적은 페이지끼리 아래 탭 한 칸으로 합쳐지고, 화면 위쪽 탭으로 나뉘어요.')),
     isButtons(p) && !hasMenu(p) ? appsField(p, T('이 페이지를 열 프로그램')) : null));
+  out.push(h('button', { class: 'wide', onclick: () => exportPages([p], 'dustdeck-' + p.name) }, T('이 페이지 파일로 내보내기')),
+    h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
   if (state.deck.pages.length > 1) {
     out.push(dangerBtn(T('이 페이지 지우기'), T('한 번 더 누르면 버튼까지 지워져요'), () => {
       state.deck.pages.splice(state.page, 1);
@@ -799,6 +976,7 @@ function menuPanel() {
     nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; }),
     h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); })];
   if (sel.type === 'bookmarks') out.push(browserPicker(sel));
+  else if (sel.type === 'chat') out.push(chatFields(sel));
   else out.push(sizeFields(sel, 4));
 
   const moveRow = (d) => () => { const j = ri + d; [rows[ri], rows[j]] = [rows[j], rows[ri]]; setRows(p, rows, sel); };
@@ -813,9 +991,9 @@ function menuPanel() {
       h('button', { onclick: shift(-1), disabled: k === 0 }, T('◀ 탭 앞으로')),
       h('button', { onclick: shift(1), disabled: k === row.secs.length - 1 }, T('탭 뒤로 ▶'))));
   }
-  if (sel.type !== 'bookmarks') {
+  if (sel.type !== 'bookmarks' && sel.type !== 'chat') {
     out.push(h('button', { class: 'wide', onclick: () => addTab(p, row) }, inGroup ? T('+ 탭 하나 더') : T('+ 이 메뉴를 탭으로 나누기')),
-      h('p', { class: 'note' }, T('탭을 만들면 아이패드에서 버튼판 위에 탭이 생겨요.')));
+      h('p', { class: 'note' }, T('탭을 만들면 태블릿에서 버튼판 위에 탭이 생겨요.')));
   }
 
   const others = rows.filter((r) => r !== row && r.secs[0].type !== 'bookmarks');
@@ -842,12 +1020,15 @@ function menuPanel() {
       setRows(p, rows, sel);
     } }, T('탭에서 빼서 따로 메뉴로')) : null,
     join,
-    inGroup ? null : [h('label', {}, T('종류')), h('select', { onchange: (e) => {
-      if (e.target.value === 'bookmarks') { sel.type = 'bookmarks'; delete sel.group; } else { delete sel.type; sel.buttons = sel.buttons || []; }
+    [h('label', {}, T('종류')), h('select', { onchange: (e) => {
+      const v = e.target.value;
+      if (v === 'bookmarks') { sel.type = 'bookmarks'; delete sel.group; } else if (v === 'chat') sel.type = 'chat';
+      else { delete sel.type; sel.buttons = sel.buttons || []; }
       changed(); renderAll();
-    } }, h('option', { value: 'buttons', selected: sel.type !== 'bookmarks' }, T('버튼판')),
-    h('option', { value: 'bookmarks', selected: sel.type === 'bookmarks' }, T('브라우저 즐겨찾기 목록')))],
-    sel.type !== 'bookmarks' ? appsField(sel, T('이 메뉴를 열 프로그램')) : null));
+    } }, h('option', { value: 'buttons', selected: !sel.type }, T('버튼판')),
+    inGroup ? null : h('option', { value: 'bookmarks', selected: sel.type === 'bookmarks' }, T('브라우저 즐겨찾기 목록')),
+    h('option', { value: 'chat', selected: sel.type === 'chat' }, T('방송 채팅')))],
+    !sel.type ? appsField(sel, T('이 메뉴를 열 프로그램')) : null));
   if (p.sections.length > 1) {
     out.push(dangerBtn(inGroup ? T('이 탭 지우기') : T('이 메뉴 지우기'), T('한 번 더 누르면 버튼까지 지워져요'), () => {
       takeSec(rows, sel);
@@ -977,9 +1158,9 @@ function buttonPanel() {
       h('label', {}, T('작은 글씨 (이름 아래)')),
       h('input', { value: b.sub || '', placeholder: T('비워 둬도 돼요'), oninput: (e) => { b.sub = e.target.value; refresh(); } }),
       b.holdToRun ? null : h('label', {}, T('길게 누르면')),
-      b.holdToRun ? null : h('p', { class: 'note' }, T('0.5초 넘게 누르고 있으면 이 동작을 해요. 아이패드 버튼 오른쪽 위에 작은 표시가 생겨요.')),
+      b.holdToRun ? null : h('p', { class: 'note' }, T('0.5초 넘게 누르고 있으면 이 동작을 해요. 태블릿 버튼 오른쪽 위에 작은 표시가 생겨요.')),
       b.holdToRun ? null : holdSel, b.holdToRun ? null : holdBox, b.holdToRun ? null : holdTest),
-    h('p', { class: 'note' }, T('자리를 바꾸려면 아이패드 화면에서 버튼을 끌어다 놓으세요.')),
+    h('p', { class: 'note' }, T('자리를 바꾸려면 태블릿 화면에서 버튼을 끌어다 놓으세요.')),
     h('button', { class: 'danger wide', onclick: () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); } }, T('이 버튼 지우기')),
   ];
 }
@@ -991,7 +1172,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1008,6 +1189,7 @@ function defaultAction(type) {
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'light': return { type: 'light', light: state.lights[0] || 'all', cmd: 'toggle' };
     case 'page': return { type: 'page', page: state.deck.pages[0].name };
+    case 'http': return { type: 'http', method: 'POST', url: 'http://' };
     default: return {};
   }
 }
@@ -1124,7 +1306,7 @@ function actionFields(box, type, b, refresh) {
   }
 
   if (type === 'sound') {
-    const cmds = [['panel', T('아이패드에 소리 창 띄우기')], ['device', T('이 출력 장치로 바꾸기')], ['cycle', T('다음 출력 장치로 (가상 장치 빼고)')], ['mute', T('PC 전체 음소거 켜고 끄기')], ['micmute', T('마이크 음소거 켜고 끄기')]];
+    const cmds = [['panel', T('태블릿에 소리 창 띄우기')], ['device', T('이 출력 장치로 바꾸기')], ['cycle', T('다음 출력 장치로 (가상 장치 빼고)')], ['mute', T('PC 전체 음소거 켜고 끄기')], ['micmute', T('마이크 음소거 켜고 끄기')]];
     const pick = h('div');
     const drawPick = async () => {
       if (a.cmd !== 'device') { pick.replaceChildren(); return; }
@@ -1209,6 +1391,38 @@ function actionFields(box, type, b, refresh) {
     return;
   }
 
+  if (type === 'http') {
+    // headers as "Name: value" lines; the body as text, or JSON when it reads as JSON
+    const headText = Object.entries(a.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+    const bodyText = a.body === undefined ? '' : typeof a.body === 'string' ? a.body : JSON.stringify(a.body, null, 2);
+    box.replaceChildren(
+      h('label', {}, T('방식')),
+      h('select', { onchange: (e) => { a.method = e.target.value; refresh(); } },
+        ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => h('option', { value: m, selected: (a.method || 'GET') === m }, m))),
+      h('label', {}, T('주소')),
+      h('input', { value: a.url || '', placeholder: 'http://homeassistant.local:8123/api/services/light/toggle',
+        oninput: (e) => { a.url = e.target.value.trim(); refresh(); } }),
+      h('label', {}, T('헤더 (한 줄에 하나, 이름: 값)')),
+      h('textarea', { style: 'min-height:70px', placeholder: 'Authorization: Bearer ...', oninput: (e) => {
+        const o = {};
+        for (const line of e.target.value.split('\n')) {
+          const i = line.indexOf(':');
+          if (i > 0) o[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+        }
+        if (Object.keys(o).length) a.headers = o; else delete a.headers;
+        refresh();
+      } }, headText),
+      h('label', {}, T('보낼 내용 (비워 둬도 돼요)')),
+      h('textarea', { style: 'min-height:90px', placeholder: '{"entity_id": "light.desk"}', oninput: (e) => {
+        const v = e.target.value;
+        if (!v.trim()) delete a.body;
+        else { try { a.body = JSON.parse(v); } catch { a.body = v; } }
+        refresh();
+      } }, bodyText),
+      h('p', { class: 'note' }, T('Home Assistant, n8n, 웹훅 같은 곳에 요청을 보내요. 2xx로 답하면 성공이에요. 토큰은 이 PC의 deck.json에만 저장돼요.')));
+    return;
+  }
+
   const ta = h('textarea', { style: 'min-height:180px' }, JSON.stringify(a, null, 2));
   const msg = h('p', { class: 'note' }, T('여러 동작 묶기(multi) 같은 건 여기서 적어요. README에 형식이 있어요.'));
   ta.addEventListener('input', () => {
@@ -1276,12 +1490,12 @@ async function refreshConnect() {
   let box;
   if (r.code) {
     box = h('div', { class: 'box waiting' },
-      h('h3', {}, T('아이패드 연결 번호')),
+      h('h3', {}, T('태블릿 연결 번호')),
       h('div', { class: 'code' }, r.code),
-      h('p', {}, T('아이패드에 이 번호를 입력하세요 (2분 동안 유효)')));
+      h('p', {}, T('태블릿에 이 번호를 입력하세요 (2분 동안 유효)')));
   } else if (r.connected) {
     box = h('div', { class: 'box' },
-      h('div', { class: 'ok' }, T('아이패드 연결됨')),
+      h('div', { class: 'ok' }, T('태블릿 연결됨')),
       h('p', {}, T('다른 태블릿을 연결하려면 그 태블릿에서 이 주소를 여세요')), addr,
       makeCode(T('연결 번호 만들기')));
   } else {
@@ -1326,17 +1540,22 @@ function undo() {
   state.themes = r.themes || [];
   state.update = r.update || null;
   state.running = r.running || '';
+  state.version = r.version;
   lastJson = JSON.stringify(state.deck);
   setStatus(T('준비됨'));
   const tools = h('div', { class: 'h-tools' },
     state.update ? h('button', { class: 'update', title: T('지금 버전 {v}', { v: state.running }),
-      onclick: () => window.open(state.update.url, '_blank') }, T('⬆ 새 버전 {v} 받기', { v: state.update.version })) : null,
-    h('button', { id: 'undo', disabled: true, onclick: undo, title: 'Ctrl+Z' }, T('↶ 되돌리기')),
-    h('button', { id: 'settings-btn', onclick: () => select('settings') }, T('⚙ 설정 · 연결')));
+      onclick: () => window.open(state.update.url, '_blank') }, T('새 버전 {v} 받기', { v: state.update.version })) : null,
+    h('button', { id: 'undo', disabled: true, onclick: undo, title: 'Ctrl+Z' }, T('되돌리기')),
+    h('span', { class: 'h-sep' }),
+    [['colors', 'sun', T('화면 색')], ['settings', 'gear', T('설정')], ['backup', 'save', T('백업')], ['connect', 'broadcast', T('연결')]].map(([k, icon, label]) =>
+      h('button', { 'data-panel': k, onclick: () => select(k) }, iconNode(icon), label)));
   document.querySelector('header').append(tools);
   // back where it was after a reload it caused itself (a language change)
   if (sessionStorage.getItem('deck.edit.reopen') === 'settings') state.focus = 'settings';
   sessionStorage.removeItem('deck.edit.reopen');
+  $('orient').replaceChildren(...[['wide', T('가로 화면')], ['tall', T('세로 화면')]].map(([o, label]) =>
+    h('button', { 'data-o': o, onclick: () => setOrient(o) }, label)));
   renderAll();
   let resizeTimer = null;
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fitGrid, 60); });

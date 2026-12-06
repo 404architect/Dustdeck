@@ -18,7 +18,10 @@ mod i18n;
 mod input;
 mod lights;
 mod media;
+mod chat;
 mod nas;
+mod remote;
+mod net;
 mod notify;
 mod obs;
 mod pair;
@@ -28,6 +31,7 @@ mod theme;
 mod tray;
 mod update;
 mod util;
+mod winlist;
 
 use std::thread;
 
