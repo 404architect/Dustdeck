@@ -34,6 +34,7 @@
       '<text x="12" y="23" text-anchor="middle" font-size="6" font-weight="700">10</text></svg>',
     fwd10: '<svg viewBox="0 0 24 24"><path d="M3 4.5l8.5 6-8.5 6zM12.5 4.5l8.5 6-8.5 6z"/>' +
       '<text x="12" y="23" text-anchor="middle" font-size="6" font-weight="700">10</text></svg>',
+    pin: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8" class="line heavy"/></svg>',
     closetab: '<svg viewBox="0 0 24 24"><path d="M3 5h18v15H3zM3 9h18" class="line heavy"/>' +
       '<path d="M9.2 11.8l5.6 5.6M14.8 11.8l-5.6 5.6" class="line heavy"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" class="line"/></svg>',
@@ -1396,6 +1397,7 @@
             '<div class="group left video-only">' +
               '<div class="ctl speed" id="pl-slower">−0.25x</div>' +
               '<div class="ctl speed" id="pl-faster">+0.25x</div>' +
+              '<div class="ctl small" id="pl-ontop">' + ICONS.pin + '</div>' +
             '</div>' +
             '<div class="group right">' +
               '<div class="ctl small" id="pl-mute">' + ICONS.mute + '</div>' +
@@ -1440,6 +1442,15 @@
     bindCmd('pl-faster', 'faster');
     bindCmd('pl-fs', 'fstoggle');
     bindCmd('pl-close', 'close');
+    // always on top: say which way it went, since the PC shows no sign of it
+    onTap($('pl-ontop'), function () {
+      var el = $('pl-ontop');
+      request('POST', '/api/media', { cmd: 'ontop' }, function (st, data) {
+        if (st === 200 && data && data.ok) toast(data.ontop ? T('영상 창을 항상 위에 뒀어요') : T('항상 위를 껐어요'), true);
+        else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+        if (data && data.media) setMedia(data.media);
+      });
+    });
     bindCmd('pl-shuffle', 'shuffle');
     bindCmd('pl-repeat', 'repeat');
     bindCmd('pl-mute', 'mute');

@@ -300,6 +300,20 @@ pub fn focus_window(hwnd: Hwnd) -> Res<()> {
 }
 
 /// A browser in video fullscreen covers its whole monitor, taskbar included.
+/// Keeps the window above all others, or lets it go again. Returns whether it is now on top.
+pub fn toggle_topmost(hwnd: Hwnd) -> Res<bool> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        WS_EX_TOPMOST,
+    };
+    unsafe {
+        let on = GetWindowLongW(h(hwnd), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+        SetWindowPos(h(hwnd), Some(if on { HWND_NOTOPMOST } else { HWND_TOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            .map_err(|e| crate::tr!("항상 위로 바꾸지 못했어요: {e}", "Couldn't change always-on-top: {e}"))?;
+        Ok(!on)
+    }
+}
+
 pub fn is_fullscreen(hwnd: Hwnd) -> bool {
     unsafe {
         let mut r = RECT::default();
@@ -324,7 +338,7 @@ pub fn check<T>(r: windows::core::Result<T>) -> Res<T> {
 
 /// Moves the window in front without keyboard shortcuts (Win+arrow depends on Windows' snap
 /// settings): "left" / "right" half of its monitor, "maximize" (again: back to its old size),
-/// "restore", "minimize".
+/// "restore", "minimize", "topmost" (always on top; again: off).
 pub fn window_cmd(cmd: &str) -> Res<()> {
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -347,6 +361,9 @@ pub fn window_cmd(cmd: &str) -> Res<()> {
             }
             "minimize" => {
                 let _ = ShowWindow(w, SW_MINIMIZE);
+            }
+            "topmost" => {
+                toggle_topmost(w.0 as Hwnd)?;
             }
             "left" | "right" => {
                 if IsZoomed(w).as_bool() || IsIconic(w).as_bool() {

@@ -217,6 +217,9 @@ impl Media {
     }
 
     pub fn command(&self, cmd: &str, value: Option<&Value>) -> Res<()> {
+        if cmd == "ontop" {
+            return video_ontop().map(|_| ());
+        }
         // Browsers often report a stale position (players inside iframes, the site's own seek
         // bar), so "position + 10 s" can land minutes back. Let the player skip by itself.
         if (cmd == "back10" || cmd == "fwd10") && self.snapshot()["browser"].as_bool() == Some(true) {
@@ -392,6 +395,20 @@ fn browser_skip(forward: bool) -> Res<()> {
         let _ = input::focus_window(previous);
     }
     Ok(())
+}
+
+/// "Always on top" for the browser window playing the video, wherever the user is working.
+/// Returns whether it is now on top.
+pub fn video_ontop() -> Res<bool> {
+    let st = MEDIA.snapshot();
+    if st["browser"].as_bool() != Some(true) {
+        return Err(crate::tr!(
+            "브라우저에서 재생 중인 영상만 항상 위로 둘 수 있어요",
+            "Only a video playing in a browser can be kept on top"
+        ));
+    }
+    let hwnd = media_window(util::s(&st, "app"), util::s(&st, "title"))?;
+    input::toggle_topmost(hwnd)
 }
 
 pub fn browser_key(cmd: &str) -> Res<()> {

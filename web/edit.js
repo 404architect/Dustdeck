@@ -667,7 +667,7 @@ function actionFields(box, type, b, refresh) {
   }
 
   if (type === 'media') {
-    const opts = [['playpause', T('재생 / 일시정지')], ['next', T('다음')], ['prev', T('이전')], ['back10', T('10초 뒤로')], ['fwd10', T('10초 앞으로')]];
+    const opts = [['playpause', T('재생 / 일시정지')], ['next', T('다음')], ['prev', T('이전')], ['back10', T('10초 뒤로')], ['fwd10', T('10초 앞으로')], ['ontop', T('재생 중인 영상 창 항상 위 (다시 누르면 해제)')]];
     box.replaceChildren(h('label', {}, T('조작')), h('select', { onchange: (e) => { a.cmd = e.target.value; refresh(); } },
       opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))));
     return;
@@ -731,7 +731,7 @@ function actionFields(box, type, b, refresh) {
   }
 
   if (type === 'window') {
-    const opts = [['left', T('화면 왼쪽 절반')], ['right', T('화면 오른쪽 절반')], ['maximize', T('최대화 (다시 누르면 원래 크기)')], ['restore', T('원래 크기로')], ['minimize', T('최소화')]];
+    const opts = [['left', T('화면 왼쪽 절반')], ['right', T('화면 오른쪽 절반')], ['maximize', T('최대화 (다시 누르면 원래 크기)')], ['restore', T('원래 크기로')], ['minimize', T('최소화')], ['topmost', T('항상 위 (다시 누르면 해제)')]];
     box.replaceChildren(h('label', {}, T('앞에 있는 창을')), h('select', { onchange: (e) => { a.cmd = e.target.value; refresh(); } },
       opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))));
     return;

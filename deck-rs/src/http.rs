@@ -354,6 +354,15 @@ fn power(req: &Value) -> Res<Value> {
 /// Fixed player controls: only the commands listed here can be sent.
 fn media_post(req: &Value) -> Reply {
     let cmd = util::s(req, "cmd");
+    if cmd == "ontop" {
+        return match media::video_ontop() {
+            Ok(on) => ok(json!({"ok": true, "ontop": on, "media": MEDIA.snapshot()})),
+            Err(e) => {
+                crate::log!("media failed: ontop {e}");
+                ok(json!({"ok": false, "error": e, "media": MEDIA.snapshot()}))
+            }
+        };
+    }
     let r = match cmd {
         "volup" => input::send_hotkey("volumeup", 1),
         "voldown" => input::send_hotkey("volumedown", 1),

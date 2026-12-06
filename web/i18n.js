@@ -54,6 +54,12 @@ var EN = {
   '나중에': 'Later',
   '다 했어요': 'Done',
 
+  // always on top
+  '영상 창을 항상 위에 뒀어요': 'The video window stays on top',
+  '항상 위를 껐어요': 'Always on top is off',
+  '재생 중인 영상 창 항상 위 (다시 누르면 해제)': 'Keep the playing video window on top (again: off)',
+  '항상 위 (다시 누르면 해제)': 'Always on top (again: off)',
+
   // tablet: panels
   '알림': 'Notifications',
   '모두 지우기': 'Clear all',
