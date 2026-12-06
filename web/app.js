@@ -74,6 +74,9 @@
       var data = null;
       try { data = JSON.parse(r.responseText); } catch (e) { data = null; }
       if (r.status === 401) showPair();
+      // The PC took the key again (it was restarted, or another copy answered for a moment):
+      // nothing to pair, so drop the number screen.
+      else if (r.status === 200 && pairing && key && url.indexOf('/api/pair') !== 0) hidePair();
       cb(r.status, data);
     };
     if (body) r.setRequestHeader('Content-Type', 'application/json');
@@ -135,6 +138,60 @@
     return window.deckIconSvg ? window.deckIconSvg(icon) : '';
   }
 
+  // ------------------------------------------------------------ add to home screen
+
+  // A web page can't put itself on the home screen, so after pairing (and on later visits in the
+  // browser) the tablet shows how to do it, until the user says they've got it. Opened from the
+  // home screen the page runs full screen ("standalone") and the guide stays away.
+  function standalone() {
+    if (window.navigator.standalone === true) return true;
+    try { return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; }
+  }
+
+  var SHARE_SVG = '<svg viewBox="0 0 24 24" class="a2share"><path d="M12 3v12M8 7l4-4 4 4M6 10H5v11h14V10h-1" class="line"/></svg>';
+
+  function homeGuide() {
+    if (standalone() || recall('deck.a2hs') === 'done' || $('a2hs')) return;
+    var ua = navigator.userAgent;
+    var steps, awake, dim;
+    if (/iPad|iPhone|iPod/.test(ua)) {
+      awake = T('설정 → 일반 → 자동 잠금 → \'안 함\'');
+      steps = [T('Safari 위쪽의 공유 버튼 {icon}을 누르세요', { icon: SHARE_SVG }), T('\'홈 화면에 추가\'를 누르세요'), T('오른쪽 위 \'추가\'를 누르세요')];
+    } else if (/Android/.test(ua)) {
+      awake = T('설정 → 디스플레이 → 화면 자동 꺼짐 → 가장 긴 시간 (또는 개발자 옵션 → \'충전 중 화면 켜짐 유지\')');
+      steps = [T('브라우저 오른쪽 위 메뉴(⋮)를 누르세요'), T('\'홈 화면에 추가\' 또는 \'앱 설치\'를 누르세요'), T('\'추가\'를 누르세요')];
+    } else {
+      awake = T('기기 설정에서 화면 자동 꺼짐(자동 잠금)을 끄세요');
+      dim = T('기기 설정에서 밝기를 낮추세요');
+      steps = [T('브라우저 메뉴를 여세요'), T('\'홈 화면에 추가\'를 찾아 누르세요'), T('\'추가\'를 누르세요')];
+    }
+    var html = '<div class="abox"><div class="atitle">' + T('거의 다 됐어요! 태블릿에서 세 가지만 해 주세요') + '</div>' +
+      '<div class="atitle sub">1. ' + T('홈 화면에 추가하세요') + '</div>' +
+      '<div class="amsg">' + T('앱처럼 전체 화면으로 열리고, 주소를 다시 입력할 필요가 없어요') + '</div><ol>';
+    for (var i = 0; i < steps.length; i++) html += '<li>' + steps[i] + '</li>';
+    html += '</ol><div class="anote">' + T('홈 화면 아이콘으로 처음 열면 연결 번호를 한 번 더 입력해요') + '</div>' +
+      '<div class="atitle sub">2. ' + T('화면이 꺼지지 않게 하세요') + '</div>' +
+      '<div class="amsg">' + T('충전기에 꽂아 두고 계속 켜 두는 기기라서, 화면이 저절로 꺼지지 않게 설정해 주세요.') + '</div>' +
+      '<div class="aawake">' + awake + '</div>' +
+      '<div class="atitle sub">3. ' + T('밝기를 살짝 낮추세요') + '</div>' +
+      '<div class="amsg">' + T('하루 종일 켜 두면 눈도 덜 부시고, 배터리와 화면도 오래가요.') + '</div>' +
+      '<div class="aawake">' + dim + '</div>' +
+      '<div class="abtns"><div class="abtn" id="a2hs-later">' + T('나중에') + '</div>' +
+      '<div class="abtn main" id="a2hs-ok">' + T('다 했어요') + '</div></div></div>';
+    var el = document.createElement('div');
+    el.id = 'a2hs';
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    function close(done) {
+      return function () {
+        if (done) remember('deck.a2hs', 'done');
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+    }
+    onTap($('a2hs-later'), close(false));
+    onTap($('a2hs-ok'), close(true));
+  }
+
   // ------------------------------------------------------------ pairing
 
   // Shown when this browser has no key (or the PC no longer accepts it): the PC shows a
@@ -146,7 +203,7 @@
     var el = document.createElement('div');
     el.id = 'pair';
     el.innerHTML = '<div class="pbox"><div class="ptitle2">' + T('PC와 연결') + '</div>' +
-      '<div class="pmsg">' + T('PC 화면 오른쪽 아래에 뜬 6자리 번호를 입력하세요') + '</div>' +
+      '<div class="pmsg">' + T('PC에 뜬 6자리 번호를 입력하세요') + '<br>' + T('(편집 화면 왼쪽 아래, 또는 화면 오른쪽 아래 알림)') + '</div>' +
       '<div class="pdigits"></div><div class="perr"></div><div class="pkeys"></div></div>';
     document.body.appendChild(el);
     var box = el.firstChild;
@@ -161,6 +218,15 @@
     }
     drawDigits();
     askCode();
+    // A number lasts 2 minutes on the PC; keep one ready while this screen is up.
+    pairing.timer = setInterval(function () { if (pairing && !pairing.busy && !pairing.code) askCode(); }, 100000);
+  }
+
+  function hidePair() {
+    if (!pairing) return;
+    clearInterval(pairing.timer);
+    if (pairing.el.parentNode) pairing.el.parentNode.removeChild(pairing.el);
+    pairing = null;
   }
 
   function drawDigits() {
@@ -1676,6 +1742,7 @@
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* old browser */ }
   }
   if (!key) showPair();
+  else homeGuide();
   loadDeck();
   poll();
   tick();

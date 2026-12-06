@@ -243,6 +243,8 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         return result(match what {
             "save" => editor::save_deck(req.get("deck").unwrap_or(&Value::Null)).map(|_| json!({"ok": true})),
             "icon" => editor::save_icon(util::s(req, "data")).map(|n| json!({"ok": true, "name": n})),
+            // "Make a pairing number" in the editor, for when the tablet's number screen has none to show.
+            "pair" => crate::pair::start("the editor").map(|_| json!({"ok": true})),
             "test" => util::load_config().and_then(|(cfg, _)| run_action(req.get("action").unwrap_or(&Value::Null), &cfg)).map(|_| json!({"ok": true})),
             _ => return err(404, "not found"),
         });

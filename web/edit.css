@@ -27,6 +27,7 @@ aside, section { padding: 20px; overflow-y: auto; }
 #connect .addr { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
 #connect .addr code { flex: 1; font-size: 13px; color: #e9e7e3; word-break: break-all; }
 #connect .addr button { padding: 4px 8px; font-size: 12px; }
+#connect .box > button.primary { width: 100%; margin-top: 4px; }
 #connect .code { font-size: 30px; font-weight: 700; letter-spacing: 3px; color: #e8a33d; margin: 2px 0 4px; }
 #connect .ok { color: #6cc489; font-weight: 600; font-size: 13px; }
 #connect .ok::before { content: "●"; margin-right: 6px; }

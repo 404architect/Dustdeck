@@ -68,6 +68,18 @@ The original iPad (2010, iOS 5) is too old. If you try a device that isn't liste
 
 ## Quick start (no tech skills needed)
 
+**The whole setup at a glance:**
+
+1. Download
+2. Unzip
+3. Run `dustdeck.exe` (the editor opens by itself)
+4. On the tablet, open the address the editor shows and type the pairing number
+5. Add it to the tablet's home screen
+6. Set the tablet's screen to stay on
+7. Turn the brightness down a little
+
+That's it. The tablet walks you through 5 to 7 after it connects. Step by step:
+
 **1. Download.** Go to [Releases](https://github.com/404architect/dustdeck/releases/latest) and
 download `Dustdeck-<version>-windows-x64.zip`.
 
@@ -84,8 +96,15 @@ Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the progra
 
 **4. Connect the tablet.**
 - Type the address shown in the editor (like `http://192.168.0.5:8090/`) into the tablet's web browser.
-- The tablet asks for a 6-digit number, and the number appears in the editor's corner. Type it in.
-- On an iPad, tap **Share → Add to Home Screen** so it opens full screen like an app.
+- The tablet asks for a 6-digit number. Click **Get a pairing number** in the editor's corner and
+  type the number it shows.
+
+**5 to 7. Finish on the tablet.** Once connected, the tablet shows a short guide:
+- **Add to Home Screen** so it opens full screen like an app. On an iPad: Share → Add to Home Screen.
+  (The first time you open it from the home screen, you enter a pairing number once more.)
+- **Keep the screen on.** iPad: Settings → General → Auto-Lock → Never. Android: Settings → Display →
+  Screen timeout.
+- **Turn the brightness down a little.** It's on all day: easier on the eyes, the battery and the screen.
 
 Later, Dustdeck runs quietly with an icon in the tray (bottom right of the taskbar). Lost it? Just run
 `dustdeck.exe` again and the editor opens.

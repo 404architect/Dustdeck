@@ -814,6 +814,12 @@ async function refreshConnect() {
     try { await navigator.clipboard.writeText(r.address); copy.textContent = T('복사됨'); } catch (e) { /* select it by hand */ }
   } }, T('복사'));
   const addr = h('div', { class: 'addr' }, h('code', {}, r.address), copy);
+  const makeCode = (label) => h('button', { class: 'primary', onclick: async () => {
+    const res = await api('/api/edit/pair', {});
+    if (!res.ok) { setStatus(res.error, 'error'); return; }
+    connectKey = '';
+    refreshConnect();
+  } }, label);
   let box;
   if (r.code) {
     box = h('div', { class: 'box waiting' },
@@ -823,12 +829,14 @@ async function refreshConnect() {
   } else if (r.connected) {
     box = h('div', { class: 'box' },
       h('div', { class: 'ok' }, T('아이패드 연결됨')),
-      h('p', {}, T('다른 태블릿을 연결하려면 그 태블릿에서 이 주소를 여세요')), addr);
+      h('p', {}, T('다른 태블릿을 연결하려면 그 태블릿에서 이 주소를 여세요')), addr,
+      makeCode(T('연결 번호 만들기')));
   } else {
     box = h('div', { class: 'box waiting' },
       h('h3', {}, T('태블릿 연결하기')),
       h('p', {}, T('1. 태블릿 웹 브라우저에서 이 주소를 여세요')), addr,
-      h('p', {}, T('2. 연결 번호가 여기에 뜨면 태블릿에 입력하세요')));
+      h('p', {}, T('2. 태블릿에 번호 입력 화면이 뜨면, 아래 버튼을 눌러 번호를 받으세요')),
+      makeCode(T('연결 번호 만들기')));
   }
   $('connect').replaceChildren(box);
 }
