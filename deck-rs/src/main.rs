@@ -44,7 +44,8 @@ fn main() {
     }
     // First run: start from a ready-made deck in the PC's language.
     let deck = util::path("deck.json");
-    if !deck.exists() {
+    let first_run = !deck.exists();
+    if first_run {
         let text = if i18n::en() { include_str!("../defaults/deck.en.json") } else { include_str!("../defaults/deck.ko.json") };
         match std::fs::write(&deck, text) {
             Ok(()) => log!("first run: wrote a starter deck.json"),
@@ -64,11 +65,17 @@ fn main() {
     let url = format!("http://{}:{}/", util::lan_ip(), port);
     let _ = std::fs::write(util::path("address.txt"), format!("{url}\n"));
     http::set_token(token);
+    http::set_address(&url);
+    let editor = format!("http://127.0.0.1:{port}/edit");
 
     let server = match tiny_http::Server::http(format!("0.0.0.0:{port}")) {
         Ok(s) => std::sync::Arc::new(s),
         Err(e) => {
+            // Usually Dustdeck is already running and the user started it again looking for it:
+            // show them the editor instead of quietly doing nothing.
             log!("port {port} is busy (already running?): {e}");
+            util::com_init();
+            let _ = actions::shell_open(&editor, None);
             return;
         }
     };
@@ -77,6 +84,11 @@ fn main() {
     notify::NOTIFY.start();
     util::watch_sleep();
     log!("Dustdeck running: {url}");
+    // First run: the tray icon is easy to miss, so open the editor, which shows how to connect the tablet.
+    if first_run {
+        util::com_init();
+        let _ = actions::shell_open(&editor, None);
+    }
 
     let workers: Vec<_> = (0..8)
         .map(|_| {

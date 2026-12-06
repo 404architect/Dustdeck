@@ -798,6 +798,41 @@ function toPng(file) {
   });
 }
 
+// ---------------------------------------------------------------- connect a tablet
+
+// Bottom of the pages column: the address to open on the tablet, and the pairing number as soon as
+// the tablet asks for one, so a first-time user never has to find the tray icon.
+let connectKey = '';
+async function refreshConnect() {
+  let r;
+  try { r = await api('/api/edit/connect'); } catch (e) { return; }
+  if (!r.ok) return;
+  const key = [r.address, r.code, r.connected].join('|');
+  if (key === connectKey) return;
+  connectKey = key;
+  const copy = h('button', { onclick: async () => {
+    try { await navigator.clipboard.writeText(r.address); copy.textContent = T('복사됨'); } catch (e) { /* select it by hand */ }
+  } }, T('복사'));
+  const addr = h('div', { class: 'addr' }, h('code', {}, r.address), copy);
+  let box;
+  if (r.code) {
+    box = h('div', { class: 'box waiting' },
+      h('h3', {}, T('아이패드 연결 번호')),
+      h('div', { class: 'code' }, r.code),
+      h('p', {}, T('아이패드에 이 번호를 입력하세요 (2분 동안 유효)')));
+  } else if (r.connected) {
+    box = h('div', { class: 'box' },
+      h('div', { class: 'ok' }, T('아이패드 연결됨')),
+      h('p', {}, T('다른 태블릿을 연결하려면 그 태블릿에서 이 주소를 여세요')), addr);
+  } else {
+    box = h('div', { class: 'box waiting' },
+      h('h3', {}, T('태블릿 연결하기')),
+      h('p', {}, T('1. 태블릿 웹 브라우저에서 이 주소를 여세요')), addr,
+      h('p', {}, T('2. 연결 번호가 여기에 뜨면 태블릿에 입력하세요')));
+  }
+  $('connect').replaceChildren(box);
+}
+
 // ---------------------------------------------------------------- start
 
 function renderAll() { renderPages(); renderMenuBar(); renderPad(); renderInspector(); }
@@ -823,4 +858,6 @@ $('add-page').addEventListener('click', () => {
     location.reload();
   } }, h('option', { value: 'ko', selected: LANG === 'ko' }, '한국어'), h('option', { value: 'en', selected: LANG === 'en' }, 'English'));
   document.querySelector('header').append(lang);
+  refreshConnect();
+  setInterval(refreshConnect, 1500);
 })();

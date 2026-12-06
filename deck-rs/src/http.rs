@@ -16,6 +16,12 @@ use tiny_http::{Header, Method, Request, Response};
 
 /// The tablet's key. Tablets get it by pairing (pair.rs) and keep it; it can be replaced.
 static TOKEN: RwLock<String> = RwLock::new(String::new());
+/// The address the tablet opens, shown in the editor's "connect a tablet" box.
+static ADDRESS: RwLock<String> = RwLock::new(String::new());
+
+pub fn set_address(url: &str) {
+    *ADDRESS.write().unwrap() = url.to_string();
+}
 
 pub fn token() -> String {
     TOKEN.read().unwrap().clone()
@@ -147,6 +153,13 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "/api/edit/bookmarks" => ok(json!({"ok": true, "bookmarks": editor::bookmarks_json()})),
             "/api/edit/browsers" => ok(json!({"ok": true, "browsers": editor::profiles_json()})),
             "/api/edit/sound" => ok(sound::state()),
+            // The editor's "connect a tablet" box: where to go, and the pairing number once the tablet asks.
+            "/api/edit/connect" => ok(json!({
+                "ok": true,
+                "address": *ADDRESS.read().unwrap(),
+                "code": crate::pair::pending_code(),
+                "connected": util::tablet_awake(),
+            })),
             "/api/edit/obs" => ok(util::load_config().map(|(c, _)| crate::obs::lists(&c)).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
             _ => err(404, "not found"),
         };

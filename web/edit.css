@@ -16,7 +16,20 @@ h2 { font-size: 12px; color: #8b9099; font-weight: 600; margin: 0 0 10px; }
 
 main { display: grid; grid-template-columns: 270px 1fr 380px; height: calc(100vh - 56px); }
 aside, section { padding: 20px; overflow-y: auto; }
-#pages { border-right: 1px solid #1f2228; }
+#pages { border-right: 1px solid #1f2228; display: flex; flex-direction: column; }
+
+/* "connect a tablet" box at the bottom of the pages column */
+#connect { margin-top: auto; padding-top: 16px; }
+#connect .box { border: 1px solid #2a2e35; border-radius: 10px; padding: 14px; background: #111317; }
+#connect .box.waiting { border-color: #e8a33d; }
+#connect h3 { font-size: 13px; margin: 0 0 8px; font-weight: 650; }
+#connect p { margin: 0 0 6px; color: #a8adb5; font-size: 12px; }
+#connect .addr { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+#connect .addr code { flex: 1; font-size: 13px; color: #e9e7e3; word-break: break-all; }
+#connect .addr button { padding: 4px 8px; font-size: 12px; }
+#connect .code { font-size: 30px; font-weight: 700; letter-spacing: 3px; color: #e8a33d; margin: 2px 0 4px; }
+#connect .ok { color: #6cc489; font-weight: 600; font-size: 13px; }
+#connect .ok::before { content: "●"; margin-right: 6px; }
 #inspector { border-left: 1px solid #1f2228; background: #111317; }
 
 button, input, select, textarea {

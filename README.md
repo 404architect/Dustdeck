@@ -72,19 +72,23 @@ The original iPad (2010, iOS 5) is too old. If you try a device that isn't liste
 download `Dustdeck-<version>-windows-x64.zip`.
 
 **2. Unzip.** Unzip it into a folder of your own, such as `Documents\Dustdeck`.
-(Not `Program Files`: Dustdeck saves your buttons next to itself.)
+Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the program keeps them.
 
 **3. Run.** Double-click `dustdeck.exe`.
-- If Windows says "Windows protected your PC", click **More info → Run anyway**. (The program isn't
-  code-signed, so Windows doesn't know it yet.)
+- A blue **"Windows protected your PC"** box will probably appear. This is normal: see
+  [the blue warning](#the-blue-windows-protected-your-pc-warning) below. Click **More info**, then
+  **Run anyway**.
 - If the firewall asks, allow **private networks**. This lets the tablet reach your PC.
-- A Dustdeck icon appears in the tray at the bottom right of the taskbar.
+- **The button editor opens in your browser by itself.** Its bottom-left corner shows how to connect
+  the tablet.
 
 **4. Connect the tablet.**
-- Right-click the tray icon → **Copy tablet address**. It looks like `http://192.168.0.5:8090/`.
-- Type that address into the tablet's web browser.
-- The tablet asks for a 6-digit number. The PC shows it in a notification. Type it in.
+- Type the address shown in the editor (like `http://192.168.0.5:8090/`) into the tablet's web browser.
+- The tablet asks for a 6-digit number, and the number appears in the editor's corner. Type it in.
 - On an iPad, tap **Share → Add to Home Screen** so it opens full screen like an app.
+
+Later, Dustdeck runs quietly with an icon in the tray (bottom right of the taskbar). Lost it? Just run
+`dustdeck.exe` again and the editor opens.
 
 You now have a working starter panel: media controls, sound, notifications, bookmarks, PC status and
 some useful buttons.
@@ -116,6 +120,22 @@ red" or "move Discord to the first slot".
 
 No AI? Right-click the tray icon → **Open button editor**, and click any slot to change it
 (see [Editing buttons](#editing-buttons)).
+
+### The blue "Windows protected your PC" warning
+
+The first time you run Dustdeck, Windows will probably show a blue box saying *Microsoft Defender
+SmartScreen prevented an unrecognized app from starting*.
+
+1. Click **More info** (small text under the message).
+2. Click **Run anyway**.
+
+You only do this once. Why it appears: Windows trusts programs that carry a paid code-signing
+certificate or that millions of people have already run. Dustdeck is a small free project without
+one, so Windows simply doesn't know it yet. It does not mean a virus was found.
+
+Want to be sure? The full source code is in this repository, and each release lists the SHA-256 of
+the zip, so you can check that your download is the one published here
+(in PowerShell: `Get-FileHash Dustdeck-*.zip`).
 
 ### If something doesn't work
 

@@ -14,6 +14,17 @@ var EN = {
   'PC에서 편집 화면을 열었어요': 'Opened the editor on your PC',
   'PC 연결을 확인해 주세요': 'Check the connection to your PC',
 
+  // editor: connect a tablet
+  '아이패드 연결 번호': 'Tablet pairing number',
+  '아이패드에 이 번호를 입력하세요 (2분 동안 유효)': 'Enter this number on the tablet (valid for 2 minutes)',
+  '아이패드 연결됨': 'Tablet connected',
+  '다른 태블릿을 연결하려면 그 태블릿에서 이 주소를 여세요': 'To connect another tablet, open this address on it',
+  '태블릿 연결하기': 'Connect your tablet',
+  '1. 태블릿 웹 브라우저에서 이 주소를 여세요': '1. Open this address in a web browser on the tablet',
+  '2. 연결 번호가 여기에 뜨면 태블릿에 입력하세요': '2. When a pairing number appears here, type it on the tablet',
+  '복사': 'Copy',
+  '복사됨': 'Copied',
+
   // tablet: panels
   '알림': 'Notifications',
   '모두 지우기': 'Clear all',
