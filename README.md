@@ -36,21 +36,88 @@ Everything stays on your home network.
   ([how](#let-an-ai-assistant-set-up-your-buttons)).
 - Korean and English interface.
 
-## Install
+## Why not just use it as a second monitor?
 
-1. Download `Dustdeck-<version>-windows-x64.zip` from Releases and unzip it to a folder you own,
-   such as `Documents\Dustdeck` (not `Program Files`: Dustdeck saves your buttons next to itself).
-2. Run `dustdeck.exe`. Windows SmartScreen may warn about an unknown publisher the first time (the
-   program isn't code-signed): choose **More info → Run anyway**. When the firewall asks, allow it on
-   **private networks** so the tablet can reach it.
-3. A tray icon appears. Right-click it → **Copy tablet address**, and open that address
-   (`http://<your-PC>:8090/`) in the tablet's browser.
-4. The tablet asks for a 6-digit number. The PC shows it in a notification (and in the tray menu).
-   Type it in and the tablet stays paired.
-5. On the tablet, use **Share → Add to Home Screen** to get a full-screen app.
+Most videos about old tablets show how to turn them into a second screen. That needs a cable, and on
+an old tablet the screen and the connection usually use power faster than the cable can charge it,
+so the battery runs down while you use it.
 
-Right-click the tray icon to open the button editor, turn **Start with Windows** on, or disconnect
-all tablets.
+Dustdeck works differently:
+
+- **The PC is the server.** It does the work; the tablet only shows buttons in its web browser.
+- **The tablet stays on its own charger** and talks to the PC over Wi-Fi. No cable between them,
+  so it can stay on your desk all day.
+- Buttons send commands to the PC, so they work no matter which window is in front: skip a song or
+  start recording without leaving your game.
+
+## Which tablets work?
+
+Anything with a web browser that is still on your Wi-Fi. Dustdeck was built and tested on an
+**iPad 2 with iOS 9.3.5**, so newer devices should have no trouble.
+
+| Tablet | Note |
+|---|---|
+| iPad 2, iPad (3rd gen), iPad (4th gen), iPad mini (1st gen) | Old models stuck on iOS 9 or 10: what Dustdeck was made for |
+| iPad Air, iPad mini 2 and anything newer | Works |
+| Android tablets (Galaxy Tab and others) | Use Chrome |
+| Amazon Fire tablets | Use the built-in Silk browser |
+| An old phone | Works too; the buttons just get smaller |
+
+The original iPad (2010, iOS 5) is too old. If you try a device that isn't listed, tell us how it went in
+[Discussions](https://github.com/404architect/dustdeck/discussions).
+
+## Quick start (no tech skills needed)
+
+**1. Download.** Go to [Releases](https://github.com/404architect/dustdeck/releases/latest) and
+download `Dustdeck-<version>-windows-x64.zip`.
+
+**2. Unzip.** Unzip it into a folder of your own, such as `Documents\Dustdeck`.
+(Not `Program Files`: Dustdeck saves your buttons next to itself.)
+
+**3. Run.** Double-click `dustdeck.exe`.
+- If Windows says "Windows protected your PC", click **More info → Run anyway**. (The program isn't
+  code-signed, so Windows doesn't know it yet.)
+- If the firewall asks, allow **private networks**. This lets the tablet reach your PC.
+- A Dustdeck icon appears in the tray at the bottom right of the taskbar.
+
+**4. Connect the tablet.**
+- Right-click the tray icon → **Copy tablet address**. It looks like `http://192.168.0.5:8090/`.
+- Type that address into the tablet's web browser.
+- The tablet asks for a 6-digit number. The PC shows it in a notification. Type it in.
+- On an iPad, tap **Share → Add to Home Screen** so it opens full screen like an app.
+
+You now have a working starter panel: media controls, sound, notifications, bookmarks, PC status and
+some useful buttons.
+
+**5. Write down what you want.** Before changing anything, make a short list. For example:
+
+- Buttons to open Chrome, Discord and Steam
+- A "Games" menu with all my installed games
+- An OBS page: record, stream, and one button per scene
+- Volume buttons for Spotify and Discord
+- My bedroom light on and off
+
+**6. Let an AI build it.** If you use an AI assistant that runs on your PC (Claude Code, Gemini CLI,
+Codex), open it in the Dustdeck folder (type `cmd` in File Explorer's address bar and press Enter,
+then start the assistant). Copy this, add your list, and send it:
+
+```
+I use Dustdeck, a button panel for my tablet. Its command-line tool is dustdeck-cli.exe in this folder.
+Run "dustdeck-cli --help" first and look at my current pages. Then set up these buttons for me:
+
+(paste your list here)
+
+Use dustdeck-cli to find my installed programs, OBS scenes and sound devices instead of guessing.
+Test the buttons and tell me what you made.
+```
+
+The tablet updates within 2 seconds. Want something changed? Just tell it, like "make the OBS buttons
+red" or "move Discord to the first slot".
+
+No AI? Right-click the tray icon → **Open button editor**, and click any slot to change it
+(see [Editing buttons](#editing-buttons)).
+
+### If something doesn't work
 
 **Tablet can't connect?** The PC and the tablet must be on the same Wi-Fi/router, and Windows must
 treat that network as **Private** (Settings → Network → your connection → Private network). If you
