@@ -142,6 +142,11 @@ cargo build --release
 `make-dist.ps1` builds the release zip. The tablet page in `web/` is plain ES5 so it runs on Safari 9;
 the server reads `web/` from disk, so edits there show up without a rebuild.
 
+## Questions and bugs
+
+Ask questions and share ideas in [Discussions](https://github.com/404architect/dustdeck/discussions).
+Report bugs in [Issues](https://github.com/404architect/dustdeck/issues).
+
 ## License
 
 MIT

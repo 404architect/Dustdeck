@@ -198,3 +198,8 @@ OBS 28 이상에 들어 있는 WebSocket 서버로 조작한다. OBS에서 **도
   계정은 administrators 그룹이어야 하고 2단계 인증을 쓰지 않아야 한다. 이 용도로만 쓰는 관리자 계정을 따로 만드는 걸 권장.
 - 버튼에 `"confirm": true`를 주면 태블릿에서 3초 안에 두 번 눌러야 실행된다. `"done"`은 성공했을 때 띄울 문구.
 - 단축키 버튼에 `"app": ["resolve.exe"]`를 주면 그 프로그램 창을 먼저 앞으로 올린 뒤 키를 보낸다(창이 없으면 키를 보내지 않는다).
+
+## 질문 · 버그 제보
+
+질문이나 아이디어는 [Discussions](https://github.com/404architect/dustdeck/discussions)에,
+버그는 [Issues](https://github.com/404architect/dustdeck/issues)에 남겨 주세요.
