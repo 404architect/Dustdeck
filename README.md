@@ -9,6 +9,10 @@ iPad 2 with iOS 9, so most tablets that still turn on will do. Nothing to instal
 account, no cloud. Everything stays on your home network.
 
 <p align="center">
+<img src="docs/screenshots/tablet-photo.png" width="45%" alt="Dustdeck running on an iPad 2">
+</p>
+
+<p align="center">
 <img src="docs/screenshots/buttons-web.png" width="19%" alt="Button pages with a side menu"> <img src="docs/screenshots/buttons-lights.png" width="19%" alt="Smart light buttons"> <img src="docs/screenshots/buttons-video-player.png" width="19%" alt="Video player hotkeys"> <img src="docs/screenshots/pc-status.png" width="19%" alt="PC status"> <img src="docs/screenshots/notifications.png" width="19%" alt="Windows notifications">
 </p>
 
