@@ -333,7 +333,8 @@ fn spotify_key(cmd: &str) -> Res<()> {
     r
 }
 
-/// Keyboard shortcuts for the playing browser tab. Speed and fullscreen keys are YouTube's.
+/// Keyboard shortcuts for the playing browser tab. Speed keys are YouTube's; F (fullscreen) works on
+/// YouTube and Netflix.
 pub fn browser_key_combo(cmd: &str) -> Option<&'static str> {
     Some(match cmd {
         "slower" => "shift+comma",
@@ -401,11 +402,21 @@ pub fn browser_key(cmd: &str) -> Res<()> {
     } else {
         cmd
     };
+    // Netflix has no keyboard shortcut for playback speed (only its on-screen menu): say so
+    // instead of sending YouTube's keys to a player that ignores them.
+    if (cmd == "slower" || cmd == "faster") && is_netflix(&input::window_title(hwnd)) {
+        return Err(crate::tr!(
+            "넷플릭스는 이 버튼으로 속도를 못 바꿔요. 넷플릭스 화면의 속도 메뉴를 써 주세요",
+            "Netflix speed can't be changed from here. Use the speed menu in the Netflix player"
+        ));
+    }
     let previous = input::foreground();
     input::focus_window(hwnd)?;
     let combo = browser_key_combo(cmd).ok_or_else(|| crate::tr!("잘못된 명령", "Unknown command"))?;
     if cmd == "fullscreen" {
-        if input::window_title(hwnd).contains(" - YouTube") {
+        // YouTube and Netflix both toggle fullscreen with F; other sites get their button clicked.
+        let window_title = input::window_title(hwnd);
+        if window_title.contains(" - YouTube") || is_netflix(&window_title) {
             input::send_letter_key(combo)?;
         } else {
             player_fullscreen(hwnd)?;
