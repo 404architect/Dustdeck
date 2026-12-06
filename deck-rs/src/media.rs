@@ -397,6 +397,19 @@ fn browser_skip(forward: bool) -> Res<()> {
     Ok(())
 }
 
+/// What the tablet gets: the session, plus whether the playing video's window is kept on top
+/// (so the pin button can show it; Windows doesn't tell the media session about that).
+pub fn tablet_snapshot() -> Value {
+    let mut st = MEDIA.snapshot();
+    if st["browser"].as_bool() == Some(true) {
+        let on = media_window(util::s(&st, "app"), util::s(&st, "title")).map(input::is_topmost).unwrap_or(false);
+        if let Some(o) = st.as_object_mut() {
+            o.insert("ontop".into(), Value::Bool(on));
+        }
+    }
+    st
+}
+
 /// "Always on top" for the browser window playing the video, wherever the user is working.
 /// Returns whether it is now on top.
 pub fn video_ontop() -> Res<bool> {

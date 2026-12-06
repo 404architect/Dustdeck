@@ -287,6 +287,8 @@ html, body {
 #player .tools .ctl.small.on { background: #fff; }
 #player .tools .ctl.small.on svg .line { stroke: #15171b; }
 #player .tools .ctl.small.on svg text { fill: #15171b; }
+#player .tools .ctl.small.on svg path { fill: #15171b; }
+#player .tools .ctl.small.on svg path.line { fill: none; }
 /* Narrow music layout has no room for -10/+10 beside prev / play / next. */
 #player.narrow:not(.video) .ctl.edge { display: none; }
 #player .controls { position: relative; height: 108px; margin-top: 16px; text-align: center; white-space: nowrap; }

@@ -300,14 +300,18 @@ pub fn focus_window(hwnd: Hwnd) -> Res<()> {
 }
 
 /// A browser in video fullscreen covers its whole monitor, taskbar included.
+pub fn is_topmost(hwnd: Hwnd) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GWL_EXSTYLE, WS_EX_TOPMOST};
+    unsafe { GetWindowLongW(h(hwnd), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+
 /// Keeps the window above all others, or lets it go again. Returns whether it is now on top.
 pub fn toggle_topmost(hwnd: Hwnd) -> Res<bool> {
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        WS_EX_TOPMOST,
+        SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     };
     unsafe {
-        let on = GetWindowLongW(h(hwnd), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+        let on = is_topmost(hwnd);
         SetWindowPos(h(hwnd), Some(if on { HWND_NOTOPMOST } else { HWND_TOPMOST }), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
             .map_err(|e| crate::tr!("항상 위로 바꾸지 못했어요: {e}", "Couldn't change always-on-top: {e}"))?;
         Ok(!on)

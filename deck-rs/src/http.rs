@@ -178,7 +178,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         "/api/deck" => ok(public_deck(&cfg, &version)),
         "/api/state" => ok(json!({
             "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
-            "lights": LIGHTS.snapshot(), "media": MEDIA.snapshot(), "obs": crate::obs::snapshot(&cfg),
+            "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
         })),
         "/api/notify" => ok(NOTIFY.snapshot()),
@@ -356,10 +356,10 @@ fn media_post(req: &Value) -> Reply {
     let cmd = util::s(req, "cmd");
     if cmd == "ontop" {
         return match media::video_ontop() {
-            Ok(on) => ok(json!({"ok": true, "ontop": on, "media": MEDIA.snapshot()})),
+            Ok(on) => ok(json!({"ok": true, "ontop": on, "media": media::tablet_snapshot()})),
             Err(e) => {
                 crate::log!("media failed: ontop {e}");
-                ok(json!({"ok": false, "error": e, "media": MEDIA.snapshot()}))
+                ok(json!({"ok": false, "error": e, "media": media::tablet_snapshot()}))
             }
         };
     }
@@ -372,11 +372,11 @@ fn media_post(req: &Value) -> Reply {
         _ => return err(400, &crate::tr!("잘못된 명령", "Unknown command")),
     };
     match r {
-        Ok(()) => ok(json!({"ok": true, "media": MEDIA.snapshot()})),
+        Ok(()) => ok(json!({"ok": true, "media": media::tablet_snapshot()})),
         Err(e) => {
             crate::log!("media failed: {cmd} {e}");
             let e = if e.is_empty() { crate::tr!("음악 앱 응답 없음", "The music app didn't answer") } else { e };
-            ok(json!({"ok": false, "error": e, "media": MEDIA.snapshot()}))
+            ok(json!({"ok": false, "error": e, "media": media::tablet_snapshot()}))
         }
     }
 }

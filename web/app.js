@@ -34,7 +34,9 @@
       '<text x="12" y="23" text-anchor="middle" font-size="6" font-weight="700">10</text></svg>',
     fwd10: '<svg viewBox="0 0 24 24"><path d="M3 4.5l8.5 6-8.5 6zM12.5 4.5l8.5 6-8.5 6z"/>' +
       '<text x="12" y="23" text-anchor="middle" font-size="6" font-weight="700">10</text></svg>',
-    pin: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8" class="line heavy"/></svg>',
+    // always on top: an outline pin when off, a filled pin (on a lit button) when on
+    pin: '<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8M4 4l16 16" class="line heavy"/></svg>',
+    pinon: '<svg viewBox="0 0 24 24"><path d="M9 3h6l-1 0v6l3 4H7l3-4V3z"/><path d="M9 3h6M12 13v8" class="line heavy"/></svg>',
     closetab: '<svg viewBox="0 0 24 24"><path d="M3 5h18v15H3zM3 9h18" class="line heavy"/>' +
       '<path d="M9.2 11.8l5.6 5.6M14.8 11.8l-5.6 5.6" class="line heavy"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" class="line"/></svg>',
@@ -1415,7 +1417,7 @@
         '</div>' +
       '</div>';
     $('grid').appendChild(root);
-    player = { root: root, art: null, playing: null, browser: null, fullscreen: false, modes: '' };
+    player = { root: root, art: null, playing: null, browser: null, fullscreen: false, modes: '', ontop: null };
     layoutPlayer();
     setVideoMode(false);
 
@@ -1550,6 +1552,17 @@
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
 
+  // The pin shows whether the video window is kept on top.
+  function showOntop(m) {
+    var el = $('pl-ontop');
+    if (!el) return;
+    var on = !!m.ontop;
+    if (player.ontop === on) return;
+    player.ontop = on;
+    el.innerHTML = on ? ICONS.pinon : ICONS.pin;
+    if (on) addClass(el, 'on'); else removeClass(el, 'on');
+  }
+
   // Shorten the text block when it would run into the controls.
   function fitMeta() {
     if (!player) return;
@@ -1652,6 +1665,7 @@
       $('pl-fs').innerHTML = m.fullscreen ? ICONS.unfull : ICONS.full;
     }
     showModes(m);
+    showOntop(m);
     if (player.playing !== m.playing) {
       player.playing = m.playing;
       $('pl-play').innerHTML = m.playing ? ICONS.pause : ICONS.play;
