@@ -19,7 +19,7 @@ $webFiles = 'index.html', 'app.js', 'style.css', 'icons.js', 'i18n.js', 'icon.pn
 foreach ($f in $webFiles) { Copy-Item "$root\web\$f" "$out\web\$f" }
 
 # Nothing personal may end up in the package.
-$private = 'deck.json*', 'token.txt', 'address.txt', 'nas.json', 'deck.log*', 'icons', '*.bak', '.env*'
+$private = 'deck.json*', 'token.txt', 'address.txt', 'nas.json', 'deck.log*', 'icons', 'appicons', '*.bak', '.env*'
 foreach ($p in $private) {
     $hit = Get-ChildItem -Path $out -Recurse -Force -Filter $p
     if ($hit) { throw "private file in package: $($hit.FullName -join ', ')" }

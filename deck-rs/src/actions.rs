@@ -31,6 +31,33 @@ pub fn shell_open(target: &str, params: Option<&str>) -> Res<()> {
     Ok(())
 }
 
+/// The browser window showing the editor, found by its page title.
+fn editor_window() -> Option<input::Hwnd> {
+    input::list_windows(None).into_iter()
+        .find(|(_, t)| t.contains("Dustdeck") && (t.contains("버튼 편집") || t.contains("button editor")))
+        .map(|(hwnd, _)| hwnd)
+}
+
+/// Shows the editor: brings an editor window that is already open to the front, and only opens a
+/// new browser tab when there is none. A new tab is raised too once it has loaded, since Windows
+/// won't let a background program raise a window (the browser would only blink on the taskbar).
+pub fn open_editor(port: u64) -> Res<()> {
+    if let Some(hwnd) = editor_window() {
+        return input::focus_window(hwnd);
+    }
+    shell_open(&format!("http://127.0.0.1:{port}/edit"), None)?;
+    std::thread::spawn(|| {
+        for _ in 0..20 {
+            sleep(Duration::from_millis(250));
+            if let Some(hwnd) = editor_window() {
+                let _ = input::focus_window(hwnd);
+                return;
+            }
+        }
+    });
+    Ok(())
+}
+
 /// The programs an action is meant for ("app": exe name or list of them), lower case.
 fn action_apps(action: &Value) -> Vec<String> {
     match action.get("app") {
@@ -112,14 +139,32 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
             continue;
         }
         let a = b.get("action").cloned().unwrap_or(Value::Null);
+        // "exe": the program's own icon, taken from Windows (a line icon if there is none)
+        let exe = if util::s(b, "icon") == "exe" { crate::appicon::icon_file(&a) } else { None };
+        let icon = match (util::s(b, "icon"), &exe) {
+            (_, Some(n)) => format!("img:{n}"),
+            ("exe", None) => "window".to_string(),
+            (i, None) => i.to_string(),
+        };
         let mut item = json!({"label": util::s(b, "label"), "sub": util::s(b, "sub"),
-                              "color": util::s(b, "color"), "icon": util::s(b, "icon")});
+                              "color": crate::theme::color(&util::s(b, "color")), "icon": icon});
+        if exe.is_some() {
+            item["exe"] = json!(true);
+        }
+        // without a color of its own, the kind of thing it does picks a quiet background
+        if util::s(b, "color").is_empty() {
+            item["cat"] = json!(crate::appicon::category(&a));
+        }
         // "confirm": needs a second tap on the tablet; "done": message shown when it worked
         if b.get("confirm").and_then(Value::as_bool).unwrap_or(false) {
             item["confirm"] = json!(true);
         }
         if !util::s(b, "done").is_empty() {
             item["done"] = json!(util::s(b, "done"));
+        }
+        // "hold": a second action run when the button is held down instead of tapped
+        if b.get("hold").and_then(|h| h.get("type")).and_then(Value::as_str).is_some_and(|t| !t.is_empty()) {
+            item["hold"] = json!(true);
         }
         if util::s(&a, "type") == "page" {
             if let Some(i) = names.iter().position(|n| n == util::s(&a, "page")) {
@@ -164,7 +209,9 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
             // pages with the same "group" share one tab-bar tile, with tabs above the page
             let mut item = json!({"name": util::s(p, "name"), "type": ty, "icon": util::s(p, "icon"), "group": util::s(p, "group"),
                                   "columns": or(p.get("columns"), 4), "rows": or(p.get("rows"), 5),
-                                  "buttons": public_buttons(p.get("buttons"), &names)});
+                                  "apps": page_apps(p), "buttons": public_buttons(p.get("buttons"), &names),
+                                  // left menu item height: small, normal (default), large or fit
+                                  "menuSize": util::s(p, "menuSize")});
             // A page with sections shows a menu on the left; each menu item has its own key grid.
             if let Some(secs) = p.get("sections").and_then(Value::as_array).filter(|s| !s.is_empty()) {
                 item["sections"] = secs
@@ -173,14 +220,7 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
                         // Menus with the same "group" share one menu item on the tablet, as tabs.
                         // "apps": the programs its buttons drive, so the tablet can open the tab
                         // for the one in use.
-                        let mut apps: Vec<String> = vec![];
-                        for b in sec.get("buttons").and_then(Value::as_array).into_iter().flatten() {
-                            for a in action_apps(b.get("action").unwrap_or(&Value::Null)) {
-                                if !apps.contains(&a) {
-                                    apps.push(a);
-                                }
-                            }
-                        }
+                        let apps = page_apps(sec);
                         json!({"name": util::s(sec, "name"), "icon": util::s(sec, "icon"), "group": util::s(sec, "group"),
                                "type": sec.get("type").and_then(Value::as_str).unwrap_or("buttons"),
                                "columns": or(sec.get("columns"), 4), "rows": or(sec.get("rows"), 4),
@@ -192,5 +232,27 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
         })
         .collect();
     json!({"title": cfg.get("title").and_then(Value::as_str).unwrap_or("Dustdeck"),
-           "night": cfg.get("night").cloned().unwrap_or(Value::Null), "version": version, "pages": out})
+           "night": cfg.get("night").cloned().unwrap_or(Value::Null),
+           "autopage": cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false),
+           // minutes untouched before the idle screen (clock) comes up; 0 = never, absent = 10
+           "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
+           "version": version, "pages": out})
+}
+
+/// The programs a page's (or menu item's) buttons drive: its own "apps" list if it has one,
+/// otherwise every "app" named by its buttons. Used to open the right tab, and to follow the
+/// program in front when "autopage" is on.
+fn page_apps(p: &Value) -> Vec<String> {
+    if let Some(list) = p.get("apps").and_then(Value::as_array) {
+        return list.iter().filter_map(Value::as_str).map(str::to_lowercase).filter(|a| !a.is_empty()).collect();
+    }
+    let mut apps: Vec<String> = vec![];
+    for b in p.get("buttons").and_then(Value::as_array).into_iter().flatten() {
+        for a in action_apps(b.get("action").unwrap_or(&Value::Null)) {
+            if !apps.contains(&a) {
+                apps.push(a);
+            }
+        }
+    }
+    apps
 }

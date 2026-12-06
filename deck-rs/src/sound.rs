@@ -9,7 +9,7 @@ use std::ffi::c_void;
 use windows::core::{interface, Interface, GUID, HRESULT, IUnknown, IUnknown_Vtbl, PCWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, ERole, IAudioSessionControl2,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, AudioSessionStateActive, ERole, IAudioSessionControl2,
     IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator,
     DEVICE_STATE_ACTIVE, PKEY_AudioEndpoint_FormFactor,
 };
@@ -18,6 +18,8 @@ use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, S
 
 /// The app key the tablet uses for the master volume row.
 const MASTER: &str = "__master";
+/// ... and for the default microphone (its input level and mute).
+const MIC: &str = "__mic";
 
 /// Undocumented but long-stable interface that every "switch audio device" tool uses
 /// (Windows has no public API for changing the default device).
@@ -171,9 +173,25 @@ fn master(en: &IMMDeviceEnumerator) -> Res<IAudioEndpointVolume> {
     unsafe { en.GetDefaultAudioEndpoint(eRender, eMultimedia).msg()?.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).msg() }
 }
 
+/// The default microphone's level and mute (what Windows' sound settings set for it), which
+/// every app that records from it hears.
+fn mic(en: &IMMDeviceEnumerator) -> Res<IAudioEndpointVolume> {
+    unsafe { en.GetDefaultAudioEndpoint(eCapture, eConsole).msg()?.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).msg() }
+}
+
+fn set_mic(volume: Option<f64>, mute: Option<bool>) -> Res<()> {
+    util::com_init();
+    let v = mic(&enumerator()?).map_err(|_| crate::tr!("마이크를 찾지 못했어요", "No microphone found"))?;
+    set_endpoint(&v, volume, mute)
+}
+
 fn set_master(volume: Option<f64>, mute: Option<bool>) -> Res<()> {
     util::com_init();
     let v = master(&enumerator()?)?;
+    set_endpoint(&v, volume, mute)
+}
+
+fn set_endpoint(v: &IAudioEndpointVolume, volume: Option<f64>, mute: Option<bool>) -> Res<()> {
     unsafe {
         if let Some(level) = volume {
             v.SetMasterVolumeLevelScalar((level / 100.0).clamp(0.0, 1.0) as f32, std::ptr::null()).msg()?;
@@ -188,11 +206,13 @@ fn set_master(volume: Option<f64>, mute: Option<bool>) -> Res<()> {
 fn read_state() -> Res<Value> {
     util::com_init();
     let en = enumerator()?;
-    let master = master(&en).ok().map(|v| unsafe {
+    let channel = |v: IAudioEndpointVolume, key: &str, name: String| unsafe {
         let level = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
         let muted = v.GetMute().map(|b| b.as_bool()).unwrap_or(false);
-        json!({"key": MASTER, "name": crate::tr!("PC 전체", "PC"), "volume": (level * 100.0).round() as i64, "muted": muted, "active": false})
-    });
+        json!({"key": key, "name": name, "volume": (level * 100.0).round() as i64, "muted": muted, "active": false})
+    };
+    let master = master(&en).ok().map(|v| channel(v, MASTER, crate::tr!("PC 전체", "PC")));
+    let mic = mic(&en).ok().map(|v| channel(v, MIC, crate::tr!("마이크", "Mic")));
     let default = default_id(&en);
     let devices: Vec<Value> = devices(&en)?
         .into_iter()
@@ -212,7 +232,7 @@ fn read_state() -> Res<Value> {
     }
     // playing apps first, then by name; system sounds last
     apps.sort_by_key(|a| (a["key"] == "system", !a["active"].as_bool().unwrap_or(false), a["name"].as_str().unwrap_or("").to_lowercase()));
-    Ok(json!({"ok": true, "master": master, "devices": devices, "apps": apps}))
+    Ok(json!({"ok": true, "master": master, "mic": mic, "devices": devices, "apps": apps}))
 }
 
 fn set_app(key: &str, volume: Option<f64>, mute: Option<bool>) -> Res<()> {
@@ -253,7 +273,8 @@ fn default_id(en: &IMMDeviceEnumerator) -> String {
 }
 
 /// A deck button: {"type":"sound","cmd":"device","device":"Realtek"} picks the output device whose
-/// name has that text, "cycle" moves to the next real (not virtual) device, "mute" toggles the PC.
+/// name has that text, "cycle" moves to the next real (not virtual) device, "mute" toggles the PC,
+/// "micmute" toggles the default microphone.
 /// "panel" (or no cmd) only opens the sound sheet on the tablet.
 pub fn run(action: &Value) -> Res<()> {
     util::com_init();
@@ -285,6 +306,11 @@ pub fn run(action: &Value) -> Res<()> {
             let muted = unsafe { master(&en)?.GetMute().msg()?.as_bool() };
             set_master(None, Some(!muted))
         }
+        "micmute" => {
+            let m = mic(&en).map_err(|_| crate::tr!("마이크를 찾지 못했어요", "No microphone found"))?;
+            let muted = unsafe { m.GetMute().msg()?.as_bool() };
+            set_endpoint(&m, None, Some(!muted))
+        }
         other => Err(format!("unknown sound cmd: {other}")),
     }
 }
@@ -296,6 +322,8 @@ pub fn command(req: &Value) -> Res<Value> {
     match util::s(req, "cmd") {
         "volume" if app() == MASTER => set_master(Some(value()?), None)?,
         "mute" if app() == MASTER => set_master(None, Some(on()))?,
+        "volume" if app() == MIC => set_mic(Some(value()?), None)?,
+        "mute" if app() == MIC => set_mic(None, Some(on()))?,
         "volume" => set_app(&app(), Some(util::num(req.get("value")).ok_or_else(|| crate::tr!("value가 없어요", "value is missing"))?), None)?,
         "mute" => set_app(&app(), None, Some(req.get("value").and_then(Value::as_bool).unwrap_or(false)))?,
         "device" => set_device(util::s(req, "id"))?,

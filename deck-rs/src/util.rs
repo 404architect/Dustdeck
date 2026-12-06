@@ -132,6 +132,7 @@ pub fn load_config() -> Res<(Value, String)> {
         match fs::read_to_string(&p).msg().and_then(|t| serde_json::from_str::<Value>(&t).msg()) {
             Ok(v) => {
                 crate::i18n::set_from(&v);
+                crate::theme::set_from(&v);
                 c.data = v;
                 c.mtime = Some(mtime);
                 log("deck.json loaded");
@@ -166,7 +167,8 @@ pub fn web_build() -> String {
             }
         }
     }
-    newest.to_string()
+    // the theme is part of the build: changing it makes the tablet reload its (recolored) styles
+    format!("{newest}{}", crate::theme::key())
 }
 
 pub fn get_token() -> String {

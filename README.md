@@ -29,11 +29,17 @@ Everything stays on your home network.
   Windows media flyout. Play, pause, skip, seek, shuffle, repeat.
 - **Sound mixer**: switch output devices with one tap and set each app's volume with mixer-style faders.
 - **Notifications**: your Windows notifications on the tablet; tap one to open the app on the PC.
-- **Browser bookmarks**: Chrome, Edge, Brave and Whale bookmarks, opened on the PC.
+- **Browser bookmarks**: Chrome, Edge, Brave and Whale bookmarks, opened on the PC. Folders on the
+  left and sites on the right, with the ones you open most at the top (or laid out like the PC's
+  bookmark bar).
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
 - **Smart lights**: Yeelight lamps on your network.
 - **Set up by AI**: ask Claude Code, Gemini CLI or Codex to build your buttons in plain words
   ([how](#let-an-ai-assistant-set-up-your-buttons)).
+- **Calm, Stream Deck-like look**: a quiet dark screen where the buttons carry the color, tinted by
+  what they do (windows, programs, websites, media, files, power). Buttons that start a program show
+  that program's own icon. Nine color themes to pick from.
+- **Update notice**: once a day Dustdeck checks GitHub and tells you when a new version is out.
 - Korean and English interface.
 
 ## Why not just use it as a second monitor?
@@ -167,16 +173,29 @@ again. Your `deck.json`, icons and pairing are kept.
 
 ## Editing buttons
 
-Open the editor from the tray icon, or go to `http://127.0.0.1:8090/edit` on the PC. The editor
-only opens on the PC itself.
+Open the editor from the tray icon (double-click it), or go to `http://127.0.0.1:8090/edit` on the PC.
+The editor only opens on the PC itself. Opening it again brings back the editor window that is
+already open instead of a new one.
 
-- Click a slot to edit it, drag to move it. Changes save immediately and reach the tablet within
-  2 seconds.
-- Pick a name, an icon (built-in or your own image), a color, and what it does. Hotkeys are recorded
-  by pressing them. **Test on PC** runs the button without the tablet.
-- A page can have a **left menu**: each menu item has its own buttons. Click **+ Tab** on a menu row
-  to split it into tabs, and drag tabs between rows to regroup them.
-- The language picker at the top right switches the tablet, the editor and the PC's messages.
+- The middle of the editor is a picture of your tablet. Click anything on it (a tab at the bottom,
+  an item in the left menu, a button) and its settings open on the right.
+- Click an empty slot to make a button, then pick what it should do from big cards: press keys, open
+  a program, open a website, and so on. Drag buttons to move them.
+- Changes save immediately and reach the tablet within 2 seconds. **↶ Undo** (Ctrl+Z) takes them
+  back.
+- Pick a name, an icon, a color and what the button does. Hotkeys are recorded by pressing them.
+  **Try it on the PC** runs the button without the tablet. A button that starts a program can show
+  the program's own icon (**Program icon**, the first choice after "None").
+- A page can have a **left menu**: each menu item has its own buttons. **Left menu height** sets
+  how tall its items are: Small, Normal, Large, or Fit (fills the height, however many there are).
+  **+ Split this menu into tabs** adds tabs above a menu's buttons.
+- **When held**: a button can do a second thing when you hold it for half a second (short tap: next
+  track, hold: previous track). Buttons with one show a small mark in their top right corner.
+- **⚙ Settings** at the top right holds the colors, the language, the idle screen, the update
+  notice and the tablet connection.
+- **Follow the program in use on the PC** (in Settings): when you switch programs on the PC, the
+  tablet opens the page or menu for it. Each page lists the programs that open it under **More**,
+  such as `photoshop.exe`. It never switches while you are touching the tablet. Off by default.
 
 The first run creates a starter deck: a Control page with Windows, Apps, Media and OBS menus, plus Now playing, Sound, Notifications, Bookmarks and PC status. It is saved as `%APPDATA%\Dustdeck\deck.json`. You can also edit that file by
 hand; the tablet picks up changes within 2 seconds.
@@ -238,13 +257,27 @@ For OBS on another PC, add this to `deck.json`:
 | `text` | `{"type":"text","text":"Hello"}` |
 | `window` | `{"type":"window","cmd":"left"}`: `left`, `right`, `maximize`, `restore`, `minimize` |
 | `media` | `{"type":"media","cmd":"playpause"}`: also `next`, `prev` |
-| `sound` | `{"type":"sound","cmd":"panel"}`: also `mute`, `cycle`, `device` with `"device":"Speakers"` |
+| `sound` | `{"type":"sound","cmd":"panel"}`: also `mute`, `micmute`, `cycle`, `device` with `"device":"Speakers"` |
 | `obs` | see above |
 | `light` | `{"type":"light","light":"lamp","cmd":"toggle"}` (find lamps with `dustdeck.exe --discover`) |
 | `page` | `{"type":"page","page":"OBS"}` |
 | `multi` | `{"type":"multi","actions":[...]}` |
 
-Any button can have `"confirm": true` (needs a second tap) and `"done": "message"` (shown when it worked).
+Any button can have `"confirm": true` (needs a second tap), `"done": "message"` (shown when it worked)
+and `"hold": {action}` (run when the button is held down).
+
+`"autopage": true` at the top of `deck.json` makes the tablet follow the program in front on the PC.
+A page or menu item opens for the programs in its `"apps": ["photoshop.exe"]`, or, without that, for
+the `"app"` of its hotkey buttons.
+
+After 10 minutes untouched the tablet shows an **idle screen**: a clock, the date and what's playing,
+on black. Set the time in the editor's Settings, or `"idle": minutes` in `deck.json`
+(`0` turns it off). The text moves a little every minute so nothing burns into OLED screens. A tap
+brings the buttons back without pressing one. In the `"night": {"start": "23:00", "end": "07:00"}`
+hours it comes up after 3 minutes and is dimmer.
+
+The Sound page's mixer has a **Mic** channel next to the PC volume: the default microphone's level and
+mute, which every app that records from it hears.
 
 ## Security
 
@@ -253,6 +286,9 @@ Any button can have `"confirm": true` (needs a second tap) and `"done": "message
   only what's in `deck.json`; the tablet can't send its own commands.
 - The editor only answers the PC itself.
 - `token.txt` holds the pairing key. **Disconnect all tablets** in the tray menu makes a new one.
+- Once a day Dustdeck asks GitHub (`api.github.com`) for the number of the latest release. Nothing
+  about you or your buttons is sent, and nothing is downloaded: it only tells you. Turn it off in the
+  editor's Settings (**Tell me when a new version is out**) or with `dustdeck-cli updates off`.
 
 ## Notes
 
@@ -261,6 +297,8 @@ Any button can have `"confirm": true` (needs a second tap) and `"done": "message
 - Spotify ignores Windows' shuffle and repeat commands, so Dustdeck presses Spotify's own keys; keep
   Spotify's window open (minimized is fine).
 - Notifications need **Settings → Privacy → Notifications** access for apps.
+- Color themes follow published palettes: Nord, Gruvbox, Everforest, Catppuccin (Mocha and Latte),
+  Tokyo Night and Solarized. Thanks to their authors. "Black" and "Paper" are Dustdeck's own.
 
 ## Building from source
 

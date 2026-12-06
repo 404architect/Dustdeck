@@ -6,7 +6,7 @@ use crate::util;
 use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ};
@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW,
     GetCursorPos, GetMessageW, RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu,
     TranslateMessage, HICON, ICONINFO, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+    WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_TIMER, WM_USER, WNDCLASSW,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
@@ -30,6 +30,7 @@ const ID_AUTOSTART: usize = 5;
 const ID_REVOKE: usize = 6;
 const ID_CODE: usize = 7;
 const ID_NETWORK: usize = 8;
+const ID_UPDATE: usize = 9;
 
 struct Tray {
     port: u64,
@@ -49,8 +50,24 @@ fn fill(dst: &mut [u16], s: &str) {
     dst[v.len()] = 0;
 }
 
+/// The page the last balloon opens when clicked (the new version notice), if it has one.
+static BALLOON_LINK: Mutex<Option<String>> = Mutex::new(None);
+/// Sent to WM_TRAY when the user clicks the balloon.
+const NIN_BALLOONUSERCLICK: u32 = WM_USER + 5;
+
+/// A balloon that opens a web page when clicked.
+pub fn balloon_link(title: &str, text: &str, url: &str) {
+    *BALLOON_LINK.lock().unwrap() = Some(url.to_string());
+    show_balloon(title, text);
+}
+
 /// A Windows notification from the tray icon (used for the pairing number).
 pub fn balloon(title: &str, text: &str) {
+    *BALLOON_LINK.lock().unwrap() = None;
+    show_balloon(title, text);
+}
+
+fn show_balloon(title: &str, text: &str) {
     let hwnd = HWND_NUM.load(Ordering::Relaxed);
     if hwnd == 0 || TRAY.get().is_none() {
         return;
@@ -241,6 +258,12 @@ fn menu(hwnd: HWND) {
             let _ = AppendMenuW(m, MF_STRING, ID_NETWORK, PCWSTR(line.as_ptr()));
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         }
+        let newer = crate::update::newer();
+        if let Some((v, _)) = &newer {
+            let line = wide(&crate::tr!("새 버전 {v} 받기", "Get the new version {v}"));
+            let _ = AppendMenuW(m, MF_STRING, ID_UPDATE, PCWSTR(line.as_ptr()));
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+        }
         if let Some(code) = crate::pair::pending_code() {
             let line = wide(&crate::tr!("아이패드 연결 번호: {code}", "Tablet pairing number: {code}"));
             let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, ID_CODE, PCWSTR(line.as_ptr()));
@@ -264,6 +287,11 @@ fn menu(hwnd: HWND) {
         match picked {
             ID_EDIT => open_editor(t),
             ID_COPY => copy_text(&t.url),
+            ID_UPDATE => {
+                if let Some((_, url)) = newer {
+                    let _ = crate::actions::shell_open(&url, None);
+                }
+            }
             // Settings page with the connection, whose properties hold the Public / Private switch
             ID_NETWORK => {
                 let _ = crate::actions::shell_open("ms-settings:network-status", None);
@@ -293,7 +321,7 @@ fn menu(hwnd: HWND) {
 }
 
 fn open_editor(t: &Tray) {
-    let _ = crate::actions::shell_open(&format!("http://127.0.0.1:{}/edit", t.port), None);
+    let _ = crate::actions::open_editor(t.port);
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -302,6 +330,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_TRAY => match lp.0 as u32 & 0xFFFF {
             WM_RBUTTONUP => menu(hwnd),
             WM_LBUTTONDBLCLK => open_editor(t),
+            NIN_BALLOONUSERCLICK => {
+                if let Some(url) = BALLOON_LINK.lock().unwrap().take() {
+                    let _ = crate::actions::shell_open(&url, None);
+                }
+            }
             _ => {}
         },
         WM_TIMER => {

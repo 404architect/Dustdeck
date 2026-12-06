@@ -11,6 +11,7 @@
 #![windows_subsystem = "windows"]
 
 mod actions;
+mod appicon;
 mod editor;
 mod http;
 mod i18n;
@@ -23,7 +24,9 @@ mod obs;
 mod pair;
 mod sound;
 mod status;
+mod theme;
 mod tray;
+mod update;
 mod util;
 
 use std::thread;
@@ -66,7 +69,6 @@ fn main() {
     let _ = std::fs::write(util::path("address.txt"), format!("{url}\n"));
     http::set_token(token);
     http::set_address(&url);
-    let editor = format!("http://127.0.0.1:{port}/edit");
 
     let server = match tiny_http::Server::http(format!("0.0.0.0:{port}")) {
         Ok(s) => std::sync::Arc::new(s),
@@ -75,19 +77,20 @@ fn main() {
             // show them the editor instead of quietly doing nothing.
             log!("port {port} is busy (already running?): {e}");
             util::com_init();
-            let _ = actions::shell_open(&editor, None);
+            let _ = actions::open_editor(port);
             return;
         }
     };
     thread::spawn(|| lights::LIGHTS.poll_forever());
     media::MEDIA.start();
     notify::NOTIFY.start();
+    update::start();
     util::watch_sleep();
     log!("Dustdeck running: {url}");
     // First run: the tray icon is easy to miss, so open the editor, which shows how to connect the tablet.
     if first_run {
         util::com_init();
-        let _ = actions::shell_open(&editor, None);
+        let _ = actions::open_editor(port);
     }
 
     let workers: Vec<_> = (0..8)

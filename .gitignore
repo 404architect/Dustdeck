@@ -5,6 +5,7 @@ deck.json
 deck.json.*
 deck.log*
 icons/
+appicons/
 __pycache__/
 deck-rs/target/
 nas.json

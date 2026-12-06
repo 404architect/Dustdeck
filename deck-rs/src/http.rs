@@ -52,6 +52,10 @@ fn err(code: u16, msg: &str) -> Reply {
 
 fn file(name: &str, ctype: &'static str) -> Reply {
     match fs::read(util::web_dir().join(name)) {
+        Ok(body) if ctype.starts_with("text/css") => {
+            let _ = util::load_config(); // the theme just picked in deck.json
+            Reply { code: 200, body: crate::theme::css(&String::from_utf8_lossy(&body)).into_bytes(), ctype, cache: "no-store" }
+        }
         Ok(body) => Reply { code: 200, body, ctype, cache: "no-store" },
         Err(_) => err(404, "not found"),
     }
@@ -128,7 +132,8 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
     }
     if let Some(name) = path.strip_prefix("/icons/") {
         let valid = name.len() == 16 && name.ends_with(".png") && name[..12].chars().all(|c| c.is_ascii_hexdigit());
-        return match valid.then(|| fs::read(util::path("icons").join(name)).ok()).flatten() {
+        let read = |dir: &str| fs::read(util::path(dir).join(name)).ok();
+        return match valid.then(|| read("icons").or_else(|| read("appicons"))).flatten() {
             Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=86400" },
             None => err(404, "not found"),
         };
@@ -142,7 +147,9 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "/api/edit/deck" => match util::load_config() {
                 Ok((cfg, _)) => {
                     let names: Vec<String> = cfg.get("lights").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
-                    ok(json!({"ok": true, "deck": cfg, "lights": names, "icons": editor::icon_names()}))
+                    let update = crate::update::available(&cfg);
+                    ok(json!({"ok": true, "deck": cfg, "lights": names, "icons": editor::icon_names(), "themes": crate::theme::list_json(),
+                        "update": update, "running": env!("CARGO_PKG_VERSION")}))
                 }
                 Err(e) => ok(json!({"ok": false, "error": e})),
             },
@@ -153,6 +160,21 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "/api/edit/bookmarks" => ok(json!({"ok": true, "bookmarks": editor::bookmarks_json()})),
             "/api/edit/browsers" => ok(json!({"ok": true, "browsers": editor::profiles_json()})),
             "/api/edit/sound" => ok(sound::state()),
+            // programs with a window open now (exe names), to pick from for "app" and page "apps"
+            // a program's own icon, for the editor's preview of an "exe" button
+            "/api/edit/exeicon" => {
+                let a: Value = query_param(query, "a").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+                match crate::appicon::icon_file(&a).and_then(|n| fs::read(util::path("appicons").join(n)).ok()) {
+                    Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=3600" },
+                    None => err(404, "no icon"),
+                }
+            }
+            "/api/edit/windows" => {
+                let mut names: Vec<String> = input::list_windows(None).into_iter().map(|(w, _)| input::process_name(w)).filter(|n| !n.is_empty()).collect();
+                names.sort();
+                names.dedup();
+                ok(json!({"ok": true, "apps": names}))
+            }
             // The editor's "connect a tablet" box: where to go, and the pairing number once the tablet asks.
             "/api/edit/connect" => ok(json!({
                 "ok": true,
@@ -180,6 +202,9 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
             "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
+            "update": crate::update::available(&cfg),
+            // the program in front, for pages that follow it ("autopage")
+            "front": if cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false) { json!(input::process_name(input::foreground())) } else { Value::Null },
         })),
         "/api/notify" => ok(NOTIFY.snapshot()),
         "/api/sound" => ok(sound::state()),
@@ -264,22 +289,9 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         }
         "/api/open-editor" => {
             // Opens the editor in the PC's default browser; the editor itself stays PC-only.
-            let port = util::load_config().ok().and_then(|(c, _)| c.get("port").and_then(Value::as_i64)).unwrap_or(8090);
+            let port = util::load_config().ok().and_then(|(c, _)| c.get("port").and_then(Value::as_u64)).unwrap_or(8090);
             crate::log!("editor opened from tablet");
-            let r = crate::actions::shell_open(&format!("http://127.0.0.1:{port}/edit"), None);
-            if r.is_ok() {
-                // Windows won't let a background program raise a window (the browser only blinks
-                // on the taskbar), so find the editor once its tab has loaded and bring it forward.
-                std::thread::spawn(|| {
-                    for _ in 0..20 {
-                        std::thread::sleep(std::time::Duration::from_millis(250));
-                        if let Some((hwnd, _)) = input::list_windows(None).into_iter().find(|(_, t)| t.contains("Dustdeck") && (t.contains("버튼 편집") || t.contains("button editor"))) {
-                            let _ = input::focus_window(hwnd);
-                            return;
-                        }
-                    }
-                });
-            }
+            let r = crate::actions::open_editor(port);
             result(r.map(|_| json!({"ok": true})))
         }
         "/api/press" => press(req),
@@ -299,8 +311,9 @@ fn press(req: &Value) -> Reply {
         pg.get("buttons")?.get(idx("button")?).filter(|b| !b.is_null()).cloned()
     })();
     let Some(button) = button else { return err(400, &crate::tr!("잘못된 버튼", "Unknown button")) };
-    let label = util::s(&button, "label").to_string();
-    match run_action(button.get("action").unwrap_or(&Value::Null), &cfg) {
+    let hold = req.get("hold").and_then(Value::as_bool).unwrap_or(false);
+    let label = format!("{}{}", util::s(&button, "label"), if hold { " (hold)" } else { "" });
+    match run_action(button.get(if hold { "hold" } else { "action" }).unwrap_or(&Value::Null), &cfg) {
         Ok(()) => {
             crate::log!("press: {label}");
             ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg)}))

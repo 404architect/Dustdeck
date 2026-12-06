@@ -8,6 +8,7 @@
 #![allow(dead_code)]
 
 #[path = "actions.rs"] mod actions;
+#[path = "appicon.rs"] mod appicon;
 #[path = "editor.rs"] mod editor;
 #[path = "http.rs"] mod http;
 #[path = "i18n.rs"] mod i18n;
@@ -20,7 +21,9 @@
 #[path = "pair.rs"] mod pair;
 #[path = "sound.rs"] mod sound;
 #[path = "status.rs"] mod status;
+#[path = "theme.rs"] mod theme;
 #[path = "tray.rs"] mod tray;
+#[path = "update.rs"] mod update;
 #[path = "util.rs"] mod util;
 
 use serde_json::{json, Map, Value};
@@ -50,17 +53,25 @@ CHANGE BUTTONS
   button move   --page P [--menu M] --slot N --to N2           swap two slots
     button fields: --label TEXT --action JSON [--sub TEXT] [--icon NAME] [--color #RRGGBB]
                    [--confirm] (needs a second tap) [--done TEXT] (message when it worked)
-    --action may also be @file.json
+                   [--hold JSON] (what holding it down for half a second does; "" removes it)
+    --action and --hold may also be @file.json
 
 CHANGE PAGES AND MENUS
   page add    --name NAME [--type buttons|player|sound|notify|status|bookmarks] [--columns 4] [--rows 5] [--icon NAME]
-  page set    --page P [--name NAME] [--icon NAME] [--columns N] [--rows N]
+  page set    --page P [--name NAME] [--icon NAME] [--columns N] [--rows N] [--apps "a.exe,b.exe"]
   page remove --page P
   menu add    --page P --name NAME [--tab-of M] [--icon NAME]   new left-menu item, or a tab next to menu M
-  menu set    --page P --menu M [--name NAME] [--icon NAME] [--group NAME] [--columns N] [--rows N]
+  menu set    --page P --menu M [--name NAME] [--icon NAME] [--group NAME] [--columns N] [--rows N] [--apps "a.exe"]
   menu remove --page P --menu M
   deck apply  --file deck.json           replace the whole deck (checked first; "-" reads stdin)
   lang ko|en                             interface language
+  idle MINUTES                           untouched this long, the tablet shows a clock (0 = never; default 10)
+  autopage on|off                        the tablet opens the page or menu for the program in front on
+                                         the PC (its --apps, or else the "app" of its hotkey buttons)
+  theme NAME                             colors of the tablet and the editor: black (the original), nord,
+                                         gruvbox, everforest, mocha, tokyo, solarized, latte, paper
+  updates on|off                         once a day, ask GitHub for a newer release and say so (default on;
+                                         nothing is downloaded)
 
 RUN
   test --page P [--menu M] --slot N      press a button now (runs on this PC)
@@ -76,7 +87,7 @@ const ACTIONS: &str = r#"{
   "text":    {"type": "text", "text": "Hello"},
   "window":  {"type": "window", "cmd": "left | right | maximize | restore | minimize (acts on the window in front)"},
   "media":   {"type": "media", "cmd": "playpause | next | prev"},
-  "sound":   {"type": "sound", "cmd": "panel | mute | cycle | device", "device": "part of the output device name (cmd device)"},
+  "sound":   {"type": "sound", "cmd": "panel | mute | micmute | cycle | device", "device": "part of the output device name (cmd device)"},
   "obs":     {"type": "obs", "cmd": "scene | record | record_pause | stream | virtualcam | replay | replay_save | mute | source", "scene": "for scene/source", "input": "for mute", "source": "for source"},
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},
@@ -234,6 +245,18 @@ fn button_from(a: &Args, old: Option<&Value>) -> Res<Value> {
     if a.flag("confirm") {
         b["confirm"] = json!(true);
     }
+    // --hold JSON: what holding the button down does; --hold "" removes it
+    if let Some(v) = a.get("hold") {
+        if v.is_empty() {
+            if let Some(o) = b.as_object_mut() { o.remove("hold"); }
+        } else {
+            let act = read_json_arg(v)?;
+            if !act.get("type").is_some_and(Value::is_string) {
+                return Err("--hold needs a \"type\" (see dustdeck-cli actions)".into());
+            }
+            b["hold"] = act;
+        }
+    }
     if let Some(v) = a.get("action") {
         let act = read_json_arg(v)?;
         if !act.get("type").is_some_and(Value::is_string) {
@@ -248,6 +271,16 @@ fn button_from(a: &Args, old: Option<&Value>) -> Res<Value> {
         return Err("--action is required for a new button".into());
     }
     Ok(b)
+}
+
+/// --apps "photoshop.exe, resolve.exe": the programs that open this page or menu when
+/// "autopage" is on (and pick its tab); --apps "" goes back to the programs its buttons name.
+fn set_apps(target: &mut Value, a: &Args) {
+    let Some(v) = a.get("apps") else { return };
+    let list: Vec<String> = v.split(',').map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty()).collect();
+    if let Some(o) = target.as_object_mut() {
+        if list.is_empty() { o.remove("apps"); } else { o.insert("apps".into(), json!(list)); }
+    }
 }
 
 fn icon_list() -> Vec<String> {
@@ -273,6 +306,37 @@ fn run(args: &[String]) -> Res<Value> {
         }
         ["lang", l @ ("ko" | "en")] => {
             deck["lang"] = json!(l);
+            save(&deck)
+        }
+        ["idle", m] => {
+            let m: i64 = m.parse().map_err(|_| "idle takes a number of minutes (0 = never)")?;
+            deck["idle"] = json!(m.max(0));
+            save(&deck)
+        }
+        ["updates", v @ ("on" | "off")] => {
+            match deck.as_object_mut() {
+                Some(o) if *v == "on" => { o.remove("updateCheck"); }
+                Some(o) => { o.insert("updateCheck".into(), json!(false)); }
+                None => return Err("deck.json is not an object".into()),
+            }
+            save(&deck)
+        }
+        ["autopage", v @ ("on" | "off")] => {
+            match deck.as_object_mut() {
+                Some(o) if *v == "on" => { o.insert("autopage".into(), json!(true)); }
+                Some(o) => { o.remove("autopage"); }
+                None => return Err("deck.json is not an object".into()),
+            }
+            save(&deck)
+        }
+        ["theme", v] => {
+            let known = theme::THEMES.iter().any(|t| t.key == *v);
+            match deck.as_object_mut() {
+                Some(o) if *v == "black" => { o.remove("theme"); }
+                Some(o) if known => { o.insert("theme".into(), json!(v)); }
+                Some(_) => return Err("theme is one of: black, nord, gruvbox, everforest, mocha, tokyo, solarized, latte, paper".into()),
+                None => return Err("deck.json is not an object".into()),
+            }
             save(&deck)
         }
         ["icons"] => Ok(json!({"icons": icon_list(), "uploaded": editor::icon_names().iter().map(|n| format!("img:{n}")).collect::<Vec<_>>()})),
@@ -339,6 +403,7 @@ fn run(args: &[String]) -> Res<Value> {
             for k in ["columns", "rows"] {
                 if let Some(v) = a.num(k)? { pages[i][k] = json!(v); }
             }
+            set_apps(&mut pages[i], &a);
             save(&deck)
         }
         ["page", "remove"] => {
@@ -396,6 +461,7 @@ fn run(args: &[String]) -> Res<Value> {
             for k in ["columns", "rows"] {
                 if let Some(v) = a.num(k)? { secs[i][k] = json!(v); }
             }
+            set_apps(&mut secs[i], &a);
             save(&deck)
         }
         ["menu", "remove"] => {

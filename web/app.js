@@ -28,6 +28,8 @@
     pause: '<svg viewBox="0 0 24 24"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>',
     speaker: '<svg viewBox="0 0 24 24">' + SPEAKER + '<path d="M16 9a4 4 0 0 1 0 6" class="line"/></svg>',
     mute: '<svg viewBox="0 0 24 24">' + SPEAKER + '<path d="M15 9.5l5 5M20 9.5l-5 5" class="line"/></svg>',
+    mic: '<svg viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" class="line"/></svg>',
+    micoff: '<svg viewBox="0 0 24 24"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M4 4l16 16" class="line"/></svg>',
     down: '<svg viewBox="0 0 24 24">' + SPEAKER + '<path d="M15 12h6" class="line"/></svg>',
     up: '<svg viewBox="0 0 24 24">' + SPEAKER + '<path d="M15 12h6M18 9v6" class="line"/></svg>',
     back10: '<svg viewBox="0 0 24 24"><path d="M11.5 4.5L3 10.5l8.5 6zM21 4.5l-8.5 6 8.5 6z"/>' +
@@ -127,6 +129,48 @@
     }, false);
     el.addEventListener('touchcancel', function () { removeClass(el, 'down'); }, false);
     el.addEventListener('click', function (e) { e.stopPropagation(); if (Date.now() - lastTouch > 800) fn(e); }, false);
+  }
+
+  // Like onTap, for a button that also does something when held down: after HOLD_MS without
+  // moving, hold() runs at once (the finger is still down) and lifting it runs nothing more.
+  var HOLD_MS = 500;
+
+  function onHold(el, tap, hold) {
+    var x0 = 0, y0 = 0, moved = false, held = false, timer = null;
+    var start = function (x, y) {
+      moved = false; held = false; x0 = x; y0 = y; addClass(el, 'down');
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        if (moved) return;
+        held = true;
+        removeClass(el, 'down');
+        addClass(el, 'held');
+        setTimeout(function () { removeClass(el, 'held'); }, 450);
+        hold();
+      }, HOLD_MS);
+    };
+    var end = function () {
+      clearTimeout(timer);
+      removeClass(el, 'down');
+      if (!moved && !held) tap();
+      held = true;  // a mouseup after the touch must not tap again
+    };
+    el.addEventListener('touchstart', function (e) {
+      lastTouch = Date.now(); start(e.touches[0].pageX, e.touches[0].pageY);
+    }, false);
+    el.addEventListener('touchmove', function (e) {
+      var t = e.touches[0];
+      if (Math.abs(t.pageY - y0) > 10 || Math.abs(t.pageX - x0) > 10) { moved = true; clearTimeout(timer); removeClass(el, 'down'); }
+    }, false);
+    el.addEventListener('touchend', function (e) {
+      e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); end();
+    }, false);
+    el.addEventListener('touchcancel', function () { moved = true; clearTimeout(timer); removeClass(el, 'down'); }, false);
+    // a mouse (the page opened in a PC browser)
+    el.addEventListener('mousedown', function (e) { if (Date.now() - lastTouch > 800) start(e.pageX, e.pageY); }, false);
+    el.addEventListener('mouseup', function () { if (Date.now() - lastTouch > 800) end(); }, false);
+    el.addEventListener('mouseleave', function () { clearTimeout(timer); removeClass(el, 'down'); }, false);
+    el.addEventListener('click', function (e) { e.stopPropagation(); }, false);
   }
 
   function flash(el, ok) {
@@ -457,17 +501,26 @@
     var W = window.innerWidth, H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
     var navW = W > H ? 190 : 156, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
-    // Items keep a comfortable height; when they don't all fit, the menu scrolls.
-    var itemH = 96;
+    // Items keep a comfortable height; when they don't all fit, the menu scrolls. On its side
+    // the screen is short and the menu wide, so each item puts its icon beside the name and
+    // takes two thirds of the height.
+    // The page can pick small, large, or "fit" (every item shares the menu's height evenly).
+    var wide = W > H, itemH = wide ? 64 : 96, size = p.menuSize;
+    if (size === 'small') itemH = wide ? 48 : 68;
+    else if (size === 'large') itemH = wide ? 84 : 128;
+    else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - 24) / entries.length)));
     var nav = document.createElement('div');
     nav.id = 'menu';
-    nav.className = 'scroll';
+    // short items put the icon beside the name, like on its side
+    var side = wide || itemH < 80, padTop = Math.max(4, Math.floor((itemH - 68) / 2));
+    nav.className = 'scroll' + (side ? ' wide' : '');
     nav.style.width = navW + 'px';
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
       var it = document.createElement('div');
-      it.className = 'mitem' + (e === active ? ' active' : '');
+      it.className = 'mitem' + (e === active ? ' active' : '') + (e.icon ? '' : ' noicon');
       it.style.height = itemH + 'px';
+      if (!side) it.style.paddingTop = Math.max(0, e.icon ? padTop - 12 : padTop + 10) + 'px';
       it.innerHTML = (e.icon ? '<div class="micon">' + iconHtml(e.icon) + '</div>' : '') +
         '<div class="mlabel"></div>';
       it.lastChild.textContent = e.name;
@@ -718,7 +771,10 @@
     for (i = 0; i < browsers.length; i++) { keys.push(browsers[i].key); seen[browsers[i].key] = 1; }
     var saved = null;
     try { saved = localStorage.getItem('deck.bm.browser'); } catch (e) { /* private mode */ }
-    bm = { items: d.items || [], browsers: keys, browser: seen[saved] ? saved : keys[0], query: '', open: {}, drop: null };
+    var view = null;
+    try { view = localStorage.getItem('deck.bm.view'); } catch (e) { /* private mode */ }
+    bm = { items: d.items || [], browsers: keys, browser: seen[saved] ? saved : keys[0], query: '', open: {}, drop: null,
+      view: view === 'pc' ? 'pc' : 'explorer', folder: null };
 
     // header: browser chips on the left (only when there is more than one), search box on the right
     head.innerHTML = '';
@@ -741,6 +797,16 @@
     input.setAttribute('autocapitalize', 'off');
     input.addEventListener('input', function () { bm.query = input.value; drawBookmarks(); }, false);
     head.appendChild(input);
+    // view switch: PC style (bar on top, list below) or explorer (folders left, sites right)
+    var sw = div('bmview');
+    sw.id = 'bm-view';
+    head.appendChild(sw);
+    onTap(sw, function () {
+      bm.view = bm.view === 'explorer' ? 'pc' : 'explorer';
+      bm.drop = null;
+      try { localStorage.setItem('deck.bm.view', bm.view); } catch (e) { /* private mode */ }
+      drawBookmarks();
+    });
     drawBookmarks();
   }
 
@@ -748,6 +814,7 @@
     return function () {
       bm.browser = name;
       bm.drop = null;
+      bm.folder = null;
       try { localStorage.setItem('deck.bm.browser', name); } catch (e) { /* private mode */ }
       drawBookmarks();
     };
@@ -875,20 +942,30 @@
     if (old) old.parentNode.removeChild(old);
     if ($('bm-drop')) $('bm-drop').parentNode.removeChild($('bm-drop'));
     var list = panel.list;
+    list.style.display = '';
     list.innerHTML = '';
     list.style.top = '';
     var mine = [];
     for (i = 0; i < bm.items.length; i++) if (bm.items[i].browser === bm.browser) mine.push(bm.items[i]);
     if (!mine.length) { list.appendChild(div('pempty', T('이 브라우저에는 즐겨찾기가 없어요'))); return; }
     var roots = bmTree(mine), base = bm.browser + '|';
+    var sw = $('bm-view');
+    if (sw) {
+      sw.className = 'bmview ' + bm.view;
+      sw.innerHTML = window.deckIconSvg ? window.deckIconSvg(bm.view === 'explorer' ? 'folder' : 'bookmark') : '';
+      sw.appendChild(div('bmview-l', bm.view === 'explorer' ? T('탐색기') : T('PC형')));
+    }
+
+    var q = bm.query.replace(/^\s+|\s+$/g, '').toLowerCase();
+    if (bm.view === 'explorer' && !q) { list.style.display = 'none'; drawExplorer(roots, mine); return; }
+    if ($('bm-x')) $('bm-x').parentNode.removeChild($('bm-x'));
 
     // bookmark bar on top (stays put), everything else as a list under it
-    if (roots[0].kids.length) {
+    if (bm.view !== 'explorer' && roots[0].kids.length) {
       drawBar(roots[0], panel.el).scrollLeft = x;
       list.style.top = (76 + 72) + 'px';
     }
 
-    var q = bm.query.replace(/^\s+|\s+$/g, '').toLowerCase();
     if (q) {
       var found = 0;
       for (i = 0; i < mine.length && found < 80; i++) {
@@ -924,10 +1001,107 @@
     drawTree(body, f, 0, base + '0/' + f.name);
   }
 
+  // Explorer: folders down the left (the bookmark bar and every folder in it, then other and
+  // mobile bookmarks), the chosen folder's sites on the right. One tap on the left switches;
+  // nothing to open and close. "Often opened" on top lists what this tablet taps most.
+  function bmKey(b) { return b.browser + '|' + b.name + '|' + b.host; }
+
+  function bmFreq() {
+    var f = null;
+    try { f = JSON.parse(localStorage.getItem('deck.bm.freq') || '{}'); } catch (e) { /* private mode */ }
+    return f || {};
+  }
+
+  function countOpen(b) {
+    var f = bmFreq(), k = bmKey(b);
+    f[k] = (f[k] || 0) + 1;
+    try { localStorage.setItem('deck.bm.freq', JSON.stringify(f)); } catch (e) { /* private mode */ }
+  }
+
+  function bmFolders(roots, mine) {
+    var out = [], freq = bmFreq(), often = [], i;
+    for (i = 0; i < mine.length; i++) if (freq[bmKey(mine[i])]) often.push(mine[i]);
+    often.sort(function (a, b) { return freq[bmKey(b)] - freq[bmKey(a)]; });
+    if (often.length) out.push({ key: 'often', name: T('자주 연 것'), icon: 'star', depth: 0, node: { kids: often.slice(0, 40), n: Math.min(often.length, 40) } });
+    function walk(node, depth, key) {
+      for (var j = 0; j < node.kids.length; j++) {
+        var k = node.kids[j];
+        if (!k.kids) continue;
+        out.push({ key: key + '/' + k.name, name: k.name, icon: 'folder', depth: depth, node: k });
+        walk(k, depth + 1, key + '/' + k.name);
+      }
+    }
+    for (i = 0; i < roots.length; i++) {
+      if (!roots[i].n) continue;
+      out.push({ key: 'r' + i, name: roots[i].name, icon: i ? 'folder' : 'bookmark', depth: 0, node: roots[i], root: true });
+      walk(roots[i], 1, 'r' + i);
+    }
+    return out;
+  }
+
+  function drawExplorer(roots, mine) {
+    var folders = bmFolders(roots, mine), cur = null, i;
+    for (i = 0; i < folders.length; i++) if (folders[i].key === bm.folder) cur = folders[i];
+    if (!cur) { cur = folders[0]; bm.folder = cur.key; }
+    var old = $('bm-x'), lx = old ? old.firstChild.scrollTop : 0;
+    if (old) old.parentNode.removeChild(old);
+    var x = div('bmx');
+    x.id = 'bm-x';
+    var left = div('bmx-left scroll'), right = div('bmx-right scroll');
+    for (i = 0; i < folders.length; i++) {
+      var f = folders[i];
+      var r = div('bmx-f' + (f === cur ? ' on' : '') + (f.root ? ' root' : ''));
+      r.style.paddingLeft = (12 + f.depth * 18) + 'px';
+      var ic = div('bmfav fold');
+      ic.innerHTML = window.deckIconSvg ? window.deckIconSvg(f.icon) : '';
+      r.appendChild(ic);
+      r.appendChild(div('bmx-fn', f.name));
+      left.appendChild(r);
+      onTap(r, pickFolder(f.key));
+    }
+    // the folder: its sub-folders first (tap one to go there), then its sites
+    var node = cur.node, subs = 0;
+    for (i = 0; i < node.kids.length; i++) {
+      var k = node.kids[i];
+      if (!k.kids) continue;
+      var ic2 = div('bmfav fold');
+      ic2.innerHTML = window.deckIconSvg ? window.deckIconSvg('folder') : '';
+      var row = bmRow(0, ' c', ic2, k.name, String(k.n));
+      right.appendChild(row);
+      onTap(row, pickFolder(cur.key + '/' + k.name));
+      subs++;
+    }
+    for (i = 0; i < node.kids.length; i++) {
+      if (node.kids[i].kids) continue;
+      right.appendChild(linkRow(node.kids[i], 0, cur.key === 'often' ? (node.kids[i].path || node.kids[i].host) : node.kids[i].host));
+    }
+    if (!right.firstChild) right.appendChild(div('pempty', T('빈 폴더예요')));
+    // folder column: about a third of the width, never wider than it needs
+    var lw = Math.min(330, Math.round((panel.el.offsetWidth || 700) * 0.38));
+    left.style.width = lw + 'px';
+    right.style.left = lw + 'px';
+    x.appendChild(left);
+    x.appendChild(right);
+    panel.el.appendChild(x);
+    left.scrollTop = lx;
+  }
+
+  function pickFolder(key) {
+    return function () {
+      bm.folder = key;
+      drawBookmarks();
+      var r = $('bm-x');
+      if (r) r.lastChild.scrollTop = 0;
+    };
+  }
+
   function openBookmark(id, el) {
     return function () {
       request('POST', '/api/bookmark', { id: id }, function (st, data) {
-        if (st === 200 && data && data.ok) toast(T('PC에서 열었어요'), true);
+        if (st === 200 && data && data.ok) {
+          toast(T('PC에서 열었어요'), true);
+          for (var i = 0; i < bm.items.length; i++) if (bm.items[i].id === id) { countOpen(bm.items[i]); break; }
+        }
         else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
       });
     };
@@ -1084,8 +1258,10 @@
     }
     list.appendChild(drow);
 
-    var chans = [];
+    var chans = [], fixed;
     if (data.master) chans.push(data.master);
+    if (data.mic) chans.push(data.mic);
+    fixed = chans.length;
     for (i = 0; i < data.apps.length; i++) if (!t.compact || data.apps[i].active) chans.push(data.apps[i]);
     list.appendChild(div('psub', t.compact ? T('믹서 · 지금 소리 나는 앱') : T('믹서')));
     var mix = div('mixer hscroll');
@@ -1095,10 +1271,12 @@
     for (i = 0; i < chans.length; i++) {
       var s = strip(t, chans[i]);
       s.style.width = sw + 'px';
-      if (chans[i] === data.master) addClass(s, 'master');
+      if (chans[i] === data.master || chans[i] === data.mic) addClass(s, 'master');
+      if (chans[i] === data.mic) addClass(s, 'mic');
+      if (chans[i] === data.master && data.mic) addClass(s, 'pair');  // the mic sits right next to it
       mix.appendChild(s);
     }
-    if (chans.length === (data.master ? 1 : 0)) mix.appendChild(div('mnote', t.compact ? T('지금 소리를 내는 앱이 없어요') : T('소리를 내는 앱이 없어요')));
+    if (chans.length === fixed) mix.appendChild(div('mnote', t.compact ? T('지금 소리를 내는 앱이 없어요') : T('소리를 내는 앱이 없어요')));
   }
 
   // Tapping switches to the device and shows its full name (the button only has room for a short one).
@@ -1133,7 +1311,8 @@
       '<div class="mknob" style="bottom:' + a.volume + '%"></div></div>';
     el.appendChild(fader);
     var mute = div('abtn amute');
-    mute.innerHTML = a.muted ? ICONS.mute : ICONS.speaker;
+    if (a.key === '__mic') mute.innerHTML = a.muted ? ICONS.micoff : ICONS.mic;
+    else mute.innerHTML = a.muted ? ICONS.mute : ICONS.speaker;
     el.appendChild(mute);
     onTap(mute, function () { soundCmd(t, { cmd: 'mute', app: a.key, value: !a.muted }, mute); });
     onTap(minus, function () { setVol(t, a, a.volume - 1, el); });
@@ -1283,10 +1462,10 @@
       d.style.height = s + 'px';
       grid.appendChild(d);
       if (!b) { d.className = 'key empty'; continue; }
-      d.className = 'key' + (b.icon ? ' has-icon' : '');
+      d.className = 'key' + (b.icon ? ' has-icon' : '') + (b.hold ? ' has-hold' : '') + (b.cat ? ' cat-' + b.cat : '');
       if (b.color) d.style.backgroundColor = b.color;
       var html = '';
-      if (b.icon) html += '<div class="kicon" style="width:' + Math.round(s * 0.4) + 'px;height:' +
+      if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
         Math.round(s * 0.4) + 'px;margin-left:-' + Math.round(s * 0.2) + 'px;top:' + Math.round(s * 0.17) + 'px">' +
         iconHtml(b.icon) + '</div>';
       html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.105 : 0.13))) + 'px"></div>';
@@ -1295,7 +1474,8 @@
       var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];
       label.textContent = b.label || '';
       sub.textContent = b.sub || '';
-      onTap(d, pressButton(i, d, b, sec));
+      if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
+      else onTap(d, pressButton(i, d, b, sec));
       nodes.push({ el: d, sub: sub, b: b });
     }
   }
@@ -1309,8 +1489,21 @@
     confirmEl = null;
   }
 
-  function pressButton(i, d, b, sec) {
+  // hold: the button's second action, run by holding it down (no second-tap check: holding
+  // already takes intent).
+  function pressButton(i, d, b, sec, hold) {
     return function () {
+      if (hold) {
+        clearConfirm();
+        request('POST', '/api/press', { page: page, section: sec, button: i, hold: true }, function (st, data) {
+          var ok = st === 200 && data && data.ok;
+          flash(d, ok);
+          if (data && data.obs !== undefined) obs = data.obs;
+          if (data && data.lights) { lights = data.lights; applyLights(); }
+          if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
+        });
+        return;
+      }
       if (typeof b.goto === 'number') { go(b.goto); return; }
       if (b.sound) { openSheet(); return; }
       if (b.confirm && confirmEl !== d) {
@@ -1684,6 +1877,26 @@
 
   // ------------------------------------------------------------ polling
 
+  // A newer Dustdeck on GitHub (the PC checks once a day): a mark on the gear, and a word once per version.
+  function showUpdate(u) {
+    var v = (u && u.version) || '';
+    var el = $('update-badge');
+    if (!el && v) {
+      el = document.createElement('span');
+      el.id = 'update-badge';
+      el.className = 'tbadge';
+      el.textContent = 'N';
+      $('editbtn').appendChild(el);
+    }
+    if (el) el.style.display = v ? 'block' : 'none';
+    if (!v) return;
+    var seen = null;
+    try { seen = localStorage.getItem('deck.update.seen'); } catch (e) { /* private mode */ }
+    if (seen === v) return;
+    try { localStorage.setItem('deck.update.seen', v); } catch (e) { /* private mode */ }
+    toast(T('새 버전 {v}이 나왔어요. PC의 편집 화면에서 받을 수 있어요', { v: v }), true);
+  }
+
   function poll() {
     request('GET', '/api/state', null, function (st, data) {
       if (st === 200 && data) {
@@ -1701,7 +1914,9 @@
           if (data.notify.count !== notifyCount) { notifyCount = data.notify.count; setBadge(); }
           checkBanner(data.notify.latest);
         }
+        showUpdate(data.update);
         if (deck && data.version !== deck.version) loadDeck(); else applyLights();
+        if (deck && deck.autopage && data.front) followFront(data.front);
       } else if (++failures >= 2) {
         addClass($('dot'), 'bad');
       }
@@ -1709,21 +1924,91 @@
     });
   }
 
+  // "autopage": when another program comes to the front on the PC, open the page (or menu item)
+  // whose buttons drive it. Only on a change of program, and not while the tablet is being used,
+  // so a page picked by hand stays put until the user switches programs again.
+  var followed = null;
+
+  function followFront(app) {
+    if (app === followed) return;
+    if (Date.now() - lastActivity < 4000 || sheet || pairing) return;  // try again on a later poll
+    followed = app;
+    var t = frontTarget(app);
+    if (!t) return;
+    if (t.sec !== null) {
+      var secs = deck.pages[t.page].sections, e = entryOf(menuEntries(secs), t.sec);
+      if (t.page === page && sectionOf(page) === t.sec) return;
+      remember('deck.sec.' + t.page, t.sec);
+      if (e.members.length > 1) remember('deck.grp.' + t.page + '.' + e.name, t.sec);
+    } else if (t.page === page) {
+      return;
+    }
+    if (t.page !== page) go(t.page); else render();
+  }
+
+  // The current page's menu items first, then the pages in order.
+  function frontTarget(app) {
+    var has = function (x) { return x && x.apps && x.apps.indexOf(app) >= 0; };
+    var order = [page], i, j;
+    for (i = 0; i < deck.pages.length; i++) if (i !== page) order.push(i);
+    for (i = 0; i < order.length; i++) {
+      var p = deck.pages[order[i]];
+      if (p.sections && p.sections.length) {
+        for (j = 0; j < p.sections.length; j++) if (has(p.sections[j])) return { page: order[i], sec: j };
+      } else if (has(p)) {
+        return { page: order[i], sec: null };
+      }
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------ clock and night screen
 
   function minutes(hhmm) { var p = hhmm.split(':'); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
 
+  // The idle screen: a clock, the date and what's playing, on black. It comes up when the tablet
+  // has not been touched for deck.idle minutes (10 if not set, 0 = never), or for 3 minutes in
+  // the night hours (deck.night), dimmer then. The first touch only wakes it.
+  var DAYS = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var driftAt = 0;
+
+  function dateLine(d) {
+    if (LANG === 'en') return DAYS.en[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAYS.ko[d.getDay()] + '요일';
+  }
+
+  function idleMinutes() {
+    var v = deck && deck.idle;
+    return typeof v === 'number' ? v : 10;
+  }
+
   function tick() {
     var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes());
     setText('n-clock', hm);
-    var n = deck && deck.night, show = false;
-    if (n && n.start && n.end && Date.now() - lastActivity > 180000) {
+    setText('n-date', dateLine(now));
+    var n = deck && deck.night, idle = Date.now() - lastActivity, night = false, show;
+    if (n && n.start && n.end) {
       var m = now.getHours() * 60 + now.getMinutes(), s = minutes(n.start), e = minutes(n.end);
-      show = s < e ? (m >= s && m < e) : (m >= s || m < e);
+      night = s < e ? (m >= s && m < e) : (m >= s || m < e);
     }
+    var mins = idleMinutes();
+    show = !!deck && !pairing && ((night && idle > 180000) || (mins > 0 && idle > mins * 60000));
     if (show !== nightOn) {
       nightOn = show;
       $('night').style.display = show ? 'block' : 'none';
+      driftAt = 0;
+    }
+    if (!show) return;
+    $('night').className = night ? '' : 'day';
+    // move to a new spot about once a minute, within a box that keeps it on screen
+    if (Date.now() - driftAt > 60000) {
+      driftAt = Date.now();
+      var dx = Math.round((Math.random() - 0.5) * Math.min(160, window.innerWidth * 0.2));
+      var dy = Math.round((Math.random() - 0.5) * Math.min(240, window.innerHeight * 0.3));
+      var tr = 'translate(' + dx + 'px,' + dy + 'px)', box = $('n-box');
+      box.style.webkitTransform = tr;
+      box.style.transform = tr;
     }
   }
 
