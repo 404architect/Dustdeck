@@ -8,6 +8,10 @@ Dustdeck is one small program that runs on your PC. The tablet only needs a web 
 iPad 2 with iOS 9, so most tablets that still turn on will do. Nothing to install on the tablet, no
 account, no cloud. Everything stays on your home network.
 
+<p align="center">
+<img src="docs/screenshots/buttons-web.png" width="19%" alt="Button pages with a side menu"> <img src="docs/screenshots/buttons-lights.png" width="19%" alt="Smart light buttons"> <img src="docs/screenshots/buttons-video-player.png" width="19%" alt="Video player hotkeys"> <img src="docs/screenshots/pc-status.png" width="19%" alt="PC status"> <img src="docs/screenshots/notifications.png" width="19%" alt="Windows notifications">
+</p>
+
 ## What it does
 
 - **Buttons**: hotkeys, open programs (Store apps too), websites, folders and files, type text, arrange

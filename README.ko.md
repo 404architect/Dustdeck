@@ -10,6 +10,10 @@ PC에서 작은 서버가 돌고, 태블릿은 Safari로 화면을 연다. 같�
 - 조명: Yeelight LAN 제어 (포트 55443)
 - AI 설정: Claude Code·Gemini CLI 같은 AI에게 말로 부탁하면 버튼을 만들어 준다 ([방법](#cli-ai에게-버튼-맡기기)).
 
+<p align="center">
+<img src="docs/screenshots/buttons-web.png" width="19%" alt="왼쪽 메뉴가 있는 버튼판"> <img src="docs/screenshots/buttons-lights.png" width="19%" alt="조명 버튼"> <img src="docs/screenshots/buttons-video-player.png" width="19%" alt="동영상 플레이어 단축키"> <img src="docs/screenshots/pc-status.png" width="19%" alt="PC 상태"> <img src="docs/screenshots/notifications.png" width="19%" alt="윈도우 알림">
+</p>
+
 ## 실행
 
 ```
