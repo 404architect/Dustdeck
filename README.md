@@ -2,11 +2,14 @@
 
 English · [한국어](README.ko.md)
 
-Turn the old tablet in your drawer into a Stream Deck–style control panel for your Windows PC.
+**That dusty tablet in your drawer finally has a job.**
 
-Dustdeck is one small program that runs on your PC. The tablet only needs a web browser: it works on an
-iPad 2 with iOS 9, so most tablets that still turn on will do. Nothing to install on the tablet, no
-account, no cloud. Everything stays on your home network.
+Too slow to use, too good to throw away. Most of us have one. Dustdeck turns it into a Stream Deck–style
+control panel for your Windows PC, and **it even runs on an old iPad (iPad 2, iOS 9)**: if the tablet can
+open a web browser, it will do.
+
+Dustdeck is one small program on your PC. Nothing to install on the tablet, no ads, no account, no cloud.
+Everything stays on your home network.
 
 <p align="center">
 <img src="docs/screenshots/tablet-photo.png" width="45%" alt="Dustdeck running on an iPad 2">
