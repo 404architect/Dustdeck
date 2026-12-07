@@ -2238,8 +2238,9 @@
               '<div class="ctl small" id="pl-repeat">' + ICONS.repeat + '</div>' +
             '</div>' +
             '<div class="group left video-only">' +
-              '<div class="ctl speed" id="pl-slower">−0.25x</div>' +
-              '<div class="ctl speed" id="pl-faster">+0.25x</div>' +
+              '<div class="speedcap"><div class="ctl speed" id="pl-slower">−</div>' +
+                '<span class="speedlbl">' + T('속도') + '</span>' +
+                '<div class="ctl speed" id="pl-faster">+</div></div>' +
               '<div class="ctl small" id="pl-ontop">' + ICONS.pin + '</div>' +
             '</div>' +
             '<div class="group right">' +

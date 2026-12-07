@@ -185,6 +185,7 @@ var EN = {
   '출력 장치 · ': 'Output · ',
   '음소거': 'Muted',
   '소리 페이지로 ›': 'Sound page ›',
+  '속도': 'Speed',
 
   // tablet: buttons and player
   '한 번 더 누르면 실행해요: ': 'Tap again to run: ',

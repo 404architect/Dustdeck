@@ -290,15 +290,29 @@ html, body {
 #player.stacked .controls .ctl.music-only svg { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
 #player.stacked .ctl.edge svg { width: 46px; height: 46px; margin: -23px 0 0 -23px; opacity: 0.75; }
 #player.stacked .tools .ctl.small svg { opacity: 0.7; }
-#player.stacked .tools .ctl.small.on { background: rgba(255, 255, 255, 0.2); }
+/* switched on (shuffle, repeat, pin): the glyph lights up with a small dot under it, no disc */
+#player.stacked .tools .ctl.small.on { background: transparent; }
 #player.stacked .tools .ctl.small.on svg { opacity: 1; }
 #player.stacked .tools .ctl.small.on svg .line { stroke: #fff; }
 #player.stacked .tools .ctl.small.on svg text, #player.stacked .tools .ctl.small.on svg path { fill: #fff; }
 #player.stacked .tools .ctl.small.on svg path.line { fill: none; }
+#player.stacked .tools .ctl.small.on:after {
+  content: ""; position: absolute; left: 50%; bottom: 6px; width: 6px; height: 6px; margin-left: -3px;
+  border-radius: 3px; background: #fff;
+}
 #player.stacked .ctl.down { background: rgba(255, 255, 255, 0.14); }
 /* browser video in the same look: speed as plain text, fullscreen and close as quiet glyphs */
-#player.stacked .ctl.speed { background: transparent; font-size: 19px; font-weight: 600; color: rgba(255, 255, 255, 0.7); }
-#player.stacked .ctl.speed.down { background: rgba(255, 255, 255, 0.14); }
+/* speed: one capsule, − Speed + */
+#player .speedcap {
+  display: inline-block; vertical-align: top; height: 56px; margin: 8px 18px 0 0; border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06); white-space: nowrap;
+}
+#player .speedcap .ctl.speed {
+  width: 60px; height: 56px; line-height: 52px; margin: 0; border-radius: 28px; vertical-align: top;
+  background: transparent; font-size: 32px; font-weight: 300; color: #fff; letter-spacing: 0;
+}
+#player .speedcap .ctl.speed.down { background: rgba(255, 255, 255, 0.16); }
+#player .speedlbl { display: inline-block; vertical-align: top; line-height: 56px; font-size: 15px; color: rgba(255, 255, 255, 0.6); }
 #player.stacked .fs { background: transparent; }
 #player.stacked .fs svg { opacity: 0.7; }
 #player.stacked .fs.down { background: rgba(255, 255, 255, 0.14); }
@@ -353,9 +367,7 @@ html, body {
 #player .tools .group.left .ctl { margin: 0 16px 0 0; }
 #player.split .tools .group.right { float: right; }
 #player.split .tools .group.right .ctl { margin: 0 0 0 16px; }
-/* browser video has six buttons in that row: a little tighter, so they stay on one line */
-#player.video .ctl.speed { width: 92px; }
-#player.video .tools .group.left .ctl { margin-right: 10px; }
+/* browser video: the right group sits a little tighter */
 #player.video.split .tools .group.right .ctl { margin-left: 10px; }
 /* Shuffle / repeat when switched on */
 #player .tools .ctl.small.on { background: #fff; }
