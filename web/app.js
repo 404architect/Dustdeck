@@ -2271,6 +2271,9 @@
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
       pic.style.display = 'block';
+      // a wide picture (a video frame) gets a box of its own shape instead of a square with bars
+      var wide = ratio >= 1.1 ? Math.min(ratio, 16 / 9) : 1;
+      if (player && player.artRatio !== wide) { player.artRatio = wide; layoutPlayer(); }
       tint(img);
     };
     img.onerror = function () { var pic = $('pl-pic'); if (pic) pic.style.display = 'none'; };
@@ -2342,8 +2345,11 @@
       info.style.width = (W - pad * 2) + 'px';
       info.style.height = (H - art - pad * 3) + 'px';
     }
+    // a wide cover keeps the box's width and loses height, centred where the square was
+    var tall = Math.floor(art / ((player && player.artRatio) || 1));
     box.style.width = art + 'px';
-    box.style.height = art + 'px';
+    box.style.height = tall + 'px';
+    if (tall < art) box.style.top = (parseInt(box.style.top, 10) + Math.floor((art - tall) / 2)) + 'px';
     if (parseInt(info.style.width, 10) < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
     spreadControls();
   }
@@ -2547,6 +2553,7 @@
       } else {
         $('pl-pic').style.display = 'none';
         player.root.style.backgroundColor = '';
+        if (player.artRatio !== 1) { player.artRatio = 1; layoutPlayer(); }
       }
     }
     progress();
