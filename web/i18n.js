@@ -74,6 +74,7 @@ var EN = {
   '새 알림이 없어요': 'No new notifications',
   '닫기': 'Close',
   '변경': 'Change',
+  'Dustdeck 프로젝트 페이지 (GitHub)': 'Dustdeck project page (GitHub)',
   '오른쪽 끝 줄에 버튼이 {n}개 있어서 가로를 줄일 수 없어요. 그 버튼을 다른 칸으로 옮기거나 지운 뒤 줄여 주세요.': 'The rightmost column holds {n} button(s), so it cannot get narrower. Move or delete them first.',
   '맨 아래 줄에 버튼이 {n}개 있어서 세로를 줄일 수 없어요. 그 버튼을 다른 칸으로 옮기거나 지운 뒤 줄여 주세요.': 'The bottom row holds {n} button(s), so it cannot get shorter. Move or delete them first.',
   '태블릿을 눕혔을 때 기준이에요. 세우면 가로와 세로가 서로 바뀌어요.': 'As the tablet lies on its side. Standing it up swaps across and down.',

@@ -36,6 +36,10 @@ h2 { font-size: 14px; color: var(--text2); font-weight: 500; margin: 0 0 8px; }
 .h-tools button.on { background: var(--raised3); border-color: rgba(255, 255, 255, .18); color: var(--text); }
 .h-tools button.on svg { color: var(--accent); }
 .h-sep { width: 1px; margin: 6px 4px; background: var(--line2); }
+.h-tools a.gh { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; height: 36px; font-size: 14px; color: var(--text2);
+  text-decoration: none; background: var(--raised); border: 1px solid var(--line2); border-radius: 8px; transition: background-color .12s var(--ease); }
+.h-tools a.gh:hover { color: var(--text); background: var(--raised2); }
+.h-tools a.gh svg { fill: currentColor; stroke: none; }
 
 /* ---------- controls */
 button, input, select, textarea {

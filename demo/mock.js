@@ -76,7 +76,7 @@
     if (t && t.tagName === 'IMG' && /\/(api|icons)\//.test(t.getAttribute('src') || '')) t.style.visibility = 'hidden';
   }, true);
 
-  // the demo strip in the header: what this is, the language, a fresh start
+  // the demo strip in the header: what this is, the language, a fresh start (GitHub is the editor's own link)
   function setLang(l) {
     try { localStorage.setItem('dustdeck.demo.lang', l); } catch (e) { /* private mode */ }
     location.href = location.pathname + '?lang=' + l;
@@ -107,17 +107,10 @@
     try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ }
     location.reload();
   };
-  var gh = document.createElement('a');
-  gh.className = 'demo-gh';
-  gh.href = 'https://github.com/404architect/dustdeck';
-  gh.target = '_blank';
-  gh.rel = 'noopener';
-  gh.textContent = 'GitHub';
   bar.appendChild(tag);
   bar.appendChild(note);
   bar.appendChild(langs);
   bar.appendChild(reset);
-  bar.appendChild(gh);
   var brand = document.querySelector('header .brand');
   brand.parentNode.insertBefore(bar, brand.nextSibling);
 })();
