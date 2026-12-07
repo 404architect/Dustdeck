@@ -267,10 +267,44 @@ html, body {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none;
   background-color: #000; background-repeat: no-repeat; background-position: center;
 }
+/* Now playing, in the manner of a music app: the cover blurred over the whole page, the cover
+   itself large in the middle, white glyph buttons without discs, a thin bar. */
+#player { overflow: hidden; }
+#player .bg {
+  position: absolute; left: -15%; top: -15%; width: 130%; height: 130%; opacity: 0;
+  background-size: cover; background-position: center;
+  -webkit-filter: blur(60px) saturate(1.5) brightness(0.55); filter: blur(60px) saturate(1.5) brightness(0.55);
+  -webkit-transition: opacity 0.8s; transition: opacity 0.8s;
+}
+#player.stacked .art { border-radius: 14px; box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55); }
+#player.stacked .app { font-size: 13px; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.5); margin-bottom: 8px; }
+#player.stacked .title { font-size: 30px; }
+#player.stacked .artist { font-size: 20px; color: rgba(255, 255, 255, 0.66); margin-top: 6px; }
+#player.stacked .track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); }
+#player.stacked .fill { border-radius: 3px; background: rgba(255, 255, 255, 0.85); }
+#player.stacked .fill:after { width: 16px; height: 16px; margin-top: -8px; right: -8px; border-radius: 8px; box-shadow: none; }
+#player.stacked .times { font-size: 14px; color: rgba(255, 255, 255, 0.55); }
+#player.stacked .controls .ctl, #player.stacked .tools .ctl.small, #player.stacked .ctl.edge { background: transparent; }
+#player.stacked .ctl.main { background: transparent; }
+#player.stacked .ctl.main svg { width: 72px; height: 72px; margin: -36px 0 0 -36px; fill: #fff; }
+#player.stacked .controls .ctl.music-only svg { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+#player.stacked .ctl.edge svg { width: 46px; height: 46px; margin: -23px 0 0 -23px; opacity: 0.75; }
+#player.stacked .tools .ctl.small svg { opacity: 0.7; }
+#player.stacked .tools .ctl.small.on { background: rgba(255, 255, 255, 0.2); }
+#player.stacked .tools .ctl.small.on svg { opacity: 1; }
+#player.stacked .tools .ctl.small.on svg .line { stroke: #fff; }
+#player.stacked .tools .ctl.small.on svg text, #player.stacked .tools .ctl.small.on svg path { fill: #fff; }
+#player.stacked .tools .ctl.small.on svg path.line { fill: none; }
+#player.stacked .ctl.down { background: rgba(255, 255, 255, 0.14); }
 #player .noart svg { position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; margin: -15% 0 0 -15%; fill: #3b3f47; }
 #player .info { position: absolute; }
 #player .meta { position: relative; }
 #player.video .meta { padding-right: 90px; }
+#player.stacked .meta { text-align: center; }
+#player.stacked.video .meta { padding-left: 90px; }
+#player.stacked .album { display: none; }
+#player.stacked .progress { padding: 14px 0 8px; }
+#player.stacked .times { height: 40px; line-height: 40px; }
 #player .app { font-size: 15px; color: rgba(255, 255, 255, 0.55); margin-bottom: 12px; }
 #player .title {
   font-size: 34px; font-weight: 700; line-height: 1.2; color: #fff;

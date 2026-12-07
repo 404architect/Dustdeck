@@ -2217,6 +2217,7 @@
     var root = document.createElement('div');
     root.id = 'player';
     root.innerHTML =
+      '<div class="bg" id="pl-bg"></div>' +
       '<div class="art" id="pl-artbox"><div class="noart">' + ICONS.note + '</div>' +
         '<div class="pic" id="pl-pic"></div><img id="pl-art"></div>' +
       '<div class="info" id="pl-info">' +
@@ -2271,7 +2272,9 @@
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
       pic.style.display = 'block';
-      // a small picture beside the title: square covers stay square, video frames up to 16:9
+      $('pl-bg').style.backgroundImage = 'url("' + img.src + '")';
+      $('pl-bg').style.opacity = '1';
+      // the cover's shape: square covers stay square, video frames up to 16:9
       var shape = ratio >= 1.1 ? Math.min(ratio, 16 / 9) : 1;
       if (player && player.artRatio !== shape) { player.artRatio = shape; layoutPlayer(); }
       tint(img);
@@ -2318,21 +2321,23 @@
     var W = viewW(), H = window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
     var info = $('pl-info'), vw = Math.min(W - pad * 2, 760);
-    // no big cover beside the controls, for music or video: the title and the buttons take the
-    // middle of the page, with the cover small beside the title (and tinting the background)
-    var box = $('pl-artbox'), meta = $('pl-meta'), r = (player && player.artRatio) || 0;
-    var th = vw < 540 ? 84 : 112;
+    // no cover beside the controls, for music or video: the cover sits in the middle above the
+    // title, and the title and the buttons take the middle of the page below it
+    var box = $('pl-artbox'), r = (player && player.artRatio) || 0;
+    if (r) addClass(player.root, 'stacked'); else removeClass(player.root, 'stacked');
+    // the cover gets what the title and the controls leave over
+    var room = H - pad * 2 - 18 - $('pl-bottom').offsetHeight - $('pl-meta').offsetHeight;
+    var th = r ? Math.max(96, Math.min(300, room, Math.floor(vw / r))) : 0;
+    var bw = Math.round(th * r), top = r ? pad + th + 18 : pad;
     box.style.display = r ? '' : 'none';
-    box.style.width = Math.round(th * r) + 'px';
+    box.style.width = bw + 'px';
     box.style.height = th + 'px';
-    box.style.left = Math.floor((W - vw) / 2) + 'px';
+    box.style.left = Math.floor((W - bw) / 2) + 'px';
     box.style.top = pad + 'px';
-    meta.style.paddingLeft = r ? (Math.round(th * r) + 22) + 'px' : '';
-    meta.style.minHeight = r ? th + 'px' : '';
     info.style.left = Math.floor((W - vw) / 2) + 'px';
-    info.style.top = pad + 'px';
+    info.style.top = top + 'px';
     info.style.width = vw + 'px';
-    info.style.height = (H - pad * 2) + 'px';
+    info.style.height = (H - top - pad) + 'px';
     if (vw < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
     spreadControls();
   }
@@ -2535,6 +2540,7 @@
         $('pl-art').src = withKey('/api/art?id=' + m.art);
       } else {
         $('pl-pic').style.display = 'none';
+        $('pl-bg').style.opacity = '0';
         player.root.style.backgroundColor = '';
         if (player.artRatio) { player.artRatio = 0; layoutPlayer(); }
       }
