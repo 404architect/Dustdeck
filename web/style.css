@@ -296,12 +296,24 @@ html, body {
 #player.stacked .tools .ctl.small.on svg text, #player.stacked .tools .ctl.small.on svg path { fill: #fff; }
 #player.stacked .tools .ctl.small.on svg path.line { fill: none; }
 #player.stacked .ctl.down { background: rgba(255, 255, 255, 0.14); }
+/* browser video in the same look: speed as plain text, fullscreen and close as quiet glyphs */
+#player.stacked .ctl.speed { background: transparent; font-size: 19px; font-weight: 600; color: rgba(255, 255, 255, 0.7); }
+#player.stacked .ctl.speed.down { background: rgba(255, 255, 255, 0.14); }
+#player.stacked .fs { background: transparent; }
+#player.stacked .fs svg { opacity: 0.7; }
+#player.stacked .fs.down { background: rgba(255, 255, 255, 0.14); }
+/* close tab sits left of fullscreen, the same size, so the two read as a pair */
+#player .times .ctl.closetab { top: 0; right: 96px; }
+#player.stacked .ctl.closetab { width: 84px; height: 64px; border-radius: 16px; background: transparent; }
+#player.stacked .ctl.closetab svg { width: 38px; height: 38px; margin: -19px 0 0 -19px; opacity: 0.7; }
+#player.stacked .ctl.closetab svg .line { stroke: rgba(255, 255, 255, 0.8); }
+#player.stacked .ctl.closetab.down { background: rgba(224, 102, 102, 0.45); }
 #player .noart svg { position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; margin: -15% 0 0 -15%; fill: #3b3f47; }
 #player .info { position: absolute; }
 #player .meta { position: relative; }
 #player.video .meta { padding-right: 90px; }
 #player.stacked .meta { text-align: center; }
-#player.stacked.video .meta { padding-left: 90px; }
+#player.stacked.video .meta { padding-left: 0; padding-right: 0; }
 #player.stacked .album { display: none; }
 #player.stacked .progress { padding: 14px 0 8px; }
 #player.stacked .times { height: 40px; line-height: 40px; }

@@ -2221,7 +2221,6 @@
       '<div class="art" id="pl-artbox"><div class="noart">' + ICONS.note + '</div>' +
         '<div class="pic" id="pl-pic"></div><img id="pl-art"></div>' +
       '<div class="info" id="pl-info">' +
-        '<div class="ctl closetab video-only" id="pl-close">' + ICONS.closetab + '</div>' +
         '<div class="meta" id="pl-meta">' +
           '<div class="app" id="pl-app"></div>' +
           '<div class="title" id="pl-title"></div>' +
@@ -2231,6 +2230,7 @@
         '<div class="bottom" id="pl-bottom">' +
           '<div class="progress" id="pl-progress"><div class="track"><div class="fill" id="pl-fill"></div></div></div>' +
           '<div class="times"><span id="pl-pos">0:00</span> / <span id="pl-dur">0:00</span>' +
+            '<div class="ctl closetab video-only" id="pl-close">' + ICONS.closetab + '</div>' +
             '<div class="fs video-only" id="pl-fs">' + ICONS.full + '</div></div>' +
           '<div class="tools">' +
             '<div class="group left music-only">' +
@@ -2324,7 +2324,7 @@
     // no cover beside the controls, for music or video: the cover sits in the middle above the
     // title, and the title and the buttons take the middle of the page below it
     var box = $('pl-artbox'), r = (player && player.artRatio) || 0;
-    if (r) addClass(player.root, 'stacked'); else removeClass(player.root, 'stacked');
+    addClass(player.root, 'stacked');  // the look, with or without a cover
     // the cover gets what the title and the controls leave over
     var room = H - pad * 2 - 18 - $('pl-bottom').offsetHeight - $('pl-meta').offsetHeight;
     var th = r ? Math.max(96, Math.min(300, room, Math.floor(vw / r))) : 0;
