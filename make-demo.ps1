@@ -1,8 +1,9 @@
 # Builds the web demo: dist\demo\ with two pages.
-#   index.html   the PC's button editor (web\edit.*), with demo\mock.js standing in for the PC
-#   tablet.html  the tablet screen (web\index.html + app.js) in an iPad frame, with
+#   index.html   the tablet screen (web\index.html + app.js) in an iPad frame, with
 #                demo\tablet-mock.js answering on sample data (media, notifications, bookmarks,
-#                PC status, windows, sound; buttons and the touchpad do nothing)
+#                PC status, windows, sound; buttons and the touchpad show on a pretend PC)
+#   editor.html  the PC's button editor (web\edit.*), with demo\mock.js standing in for the PC
+#   tablet.html  only sends old links on to index.html
 # Both use the starter decks (deck-rs\defaults) plus demo\extra-pages.json, in English or Korean.
 # Nothing from this PC goes in.
 #   -Publish  also copy it to the 404architect site (public\demo\dustdeck); deploying that site is
@@ -56,13 +57,14 @@ function Page($src, $before, $extraHead) {
     return $html
 }
 $script:demoScripts = 'demo-data.js', 'bar.js', 'mock.js'
-Save 'index.html' (Page "$root\web\edit.html" 'edit.js' ("<link rel=`"stylesheet`" href=`"demo.css?v=$stamp`">`n" +
+Save 'editor.html' (Page "$root\web\edit.html" 'edit.js' ("<link rel=`"stylesheet`" href=`"demo.css?v=$stamp`">`n" +
     "<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a Stream Deck-like controller for your PC.`">"))
 $script:demoScripts = 'demo-data.js', 'tablet-mock.js'
 Save 'tablet-app.html' (Page "$root\web\index.html" 'app.js' $null)
 $tablet = [IO.File]::ReadAllText("$root\demo\tablet.html").Replace('{{v}}', $stamp).Replace('{{lang-pick}}', $pick)
 if ($tablet -match '\{\{') { throw 'demo\tablet.html still has a {{placeholder}}' }
-Save 'tablet.html' $tablet
+Save 'index.html' $tablet
+Save 'tablet.html' "<!DOCTYPE html><meta charset=`"utf-8`"><title>Dustdeck demo</title><script>location.replace('./' + location.search);</script>`n"
 
 # every server call the pages make should be answered by their stand-in (or turned down there on purpose)
 function Check($js, $mock, $pattern) {

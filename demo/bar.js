@@ -13,7 +13,7 @@ function demoBar(where, onReset) {
     try { localStorage.setItem('dustdeck.demo.lang', lang); } catch (e) { /* private mode */ }
     location.href = page + '?lang=' + lang;
   };
-  var here = where === 'editor' ? 'index.html' : 'tablet.html';
+  var here = where === 'editor' ? 'editor.html' : 'index.html';
 
   var bar = el('div', 'demo-bar');
   var tag = el('span', 'demo-tag', S('데모', 'Demo') + ' · v' + DEMO.version);
@@ -23,7 +23,8 @@ function demoBar(where, onReset) {
 
   // the two halves of Dustdeck: the editor on the PC, the screen on the tablet
   var views = el('span', 'demo-seg demo-views');
-  [['index.html', S('PC 편집 화면', 'PC editor')], ['tablet.html', S('태블릿 화면', 'Tablet screen')]].forEach(function (v) {
+  // the tablet first: it is what Dustdeck looks like in use; the editor is how it is set up
+  [['index.html', S('태블릿 화면', 'Tablet screen')], ['editor.html', S('PC 편집 화면', 'PC editor')]].forEach(function (v) {
     var b = el('button', v[0] === here ? 'on' : '', v[1]);
     b.onclick = function () { if (v[0] !== here) go(v[0], LANG); };
     views.appendChild(b);

@@ -187,7 +187,7 @@
     if (path === '/api/power') return OFF;
     if (path === '/api/remote') { tell({ kind: 'remote', body: b }); return { ok: true }; }
     if (path === '/api/press') return pressed(b);
-    if (path === '/api/open-editor') { setTimeout(function () { window.top.location.href = 'index.html?lang=' + LANG; }, 600); return { ok: true }; }
+    if (path === '/api/open-editor') { setTimeout(function () { window.top.location.href = 'editor.html?lang=' + LANG; }, 600); return { ok: true }; }
     // presses, touchpad, bookmarks, "don't ask here", logs: accepted, nothing runs
     return { ok: true };
   }

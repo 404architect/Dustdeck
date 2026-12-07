@@ -4,6 +4,10 @@
 .demo-note { min-width: 0; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .demo-seg { flex: none; display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; }
 .demo-seg button { border: 0; border-radius: 0; background: none; color: var(--text2); padding: 4px 10px; font-size: 13px; cursor: pointer; }
+/* the page switch: the other page reads as a button too, not as a label */
+.demo-views { border-color: var(--accent); }
+.demo-views button { padding: 5px 14px; font-size: 14px; font-weight: 600; color: var(--text); }
+.demo-views button:not(.on):hover { background: var(--accent-soft); }
 .demo-seg button.on { background: var(--line2); color: var(--text); }
 .demo-views button.on { background: var(--accent); color: #111; font-weight: 600; }
 .demo-langs { margin-left: auto; }
