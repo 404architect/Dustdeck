@@ -956,13 +956,20 @@
   }
 
   function favIcon(b) {
+    var letter = (b.name || b.host || '?').charAt(0).toUpperCase();
     if (b.icon) {
       var img = document.createElement('img');
       img.className = 'bmfav';
+      // an icon the browser can't draw becomes the letter, not a broken-image mark
+      var swap = function () {
+        if (img.parentNode) img.parentNode.replaceChild(div('bmfav none', letter), img);
+      };
+      img.onerror = swap;
+      img.onload = function () { if (!img.naturalWidth) swap(); };
       img.src = withKey('/api/favicon?id=' + b.id);
       return img;
     }
-    return div('bmfav none', (b.name || b.host || '?').charAt(0).toUpperCase());
+    return div('bmfav none', letter);
   }
 
   function bmRow(depth, chev, icon, name, sub) {

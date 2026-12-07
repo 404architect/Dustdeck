@@ -232,20 +232,22 @@ html, body {
 .sdval { float: right; font-size: 16px; color: #b9bec6; line-height: 26px; }
 
 /* ---------- now-playing strip above the tab bar (height = NOWBAR in app.js) */
-#nowbar { position: absolute; left: 0; right: 0; bottom: 116px; height: 80px; background: #14171c;
-  border-top: 1px solid #1d2025; display: none; }
+#nowbar { position: absolute; left: 0; right: 0; bottom: 116px; height: 80px; background: rgba(22, 25, 30, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.06); display: none;
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
 #nb-art { position: absolute; left: 14px; top: 10px; width: 60px; height: 60px; border-radius: 8px;
-  background: #23262c no-repeat center; background-size: cover; }
+  background: #23262c no-repeat center; background-size: cover; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
 #nb-text { position: absolute; left: 90px; right: 324px; top: 13px; }
 #nb-title, #nb-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #nb-title { height: 30px; line-height: 30px; font-size: 21px; font-weight: 600; color: #eceef1; }
 #nb-artist { height: 24px; line-height: 24px; font-size: 16px; color: #8d929a; }
 #nb-ctl { position: absolute; right: 14px; top: 8px; height: 64px; white-space: nowrap; }
-.ctl.nb { width: 64px; height: 64px; border-radius: 32px; margin: 0 0 0 10px; vertical-align: top; background: rgba(255, 255, 255, 0.08); }
-.ctl.nb svg { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
-.ctl.nb.main { width: 64px; height: 64px; border-radius: 32px; background: #fff; }
-.ctl.nb.main svg { fill: #15171b; }
-.ctl.nb.main.down { background-color: #d9d9d9; }
+/* the strip's buttons match the player: white glyphs, no discs; a soft disc only while pressed */
+.ctl.nb { width: 64px; height: 64px; border-radius: 32px; margin: 0 0 0 10px; vertical-align: top; background: transparent; }
+.ctl.nb svg { width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0.85; }
+.ctl.nb.main { width: 64px; height: 64px; border-radius: 32px; background: transparent; }
+.ctl.nb.main svg { width: 40px; height: 40px; margin: -20px 0 0 -20px; fill: #fff; opacity: 1; }
+.ctl.nb.down, .ctl.nb.main.down { background-color: rgba(255, 255, 255, 0.12); }
 /* on its side the strip is wide: give prev / play / next / volume room to breathe */
 @media (orientation: landscape) {
   .ctl.nb { margin-left: 30px; }
@@ -632,10 +634,10 @@ html, body {
 .wtitle { position: absolute; left: 72px; right: 14px; top: 13px; font-size: 20px; font-weight: 600; color: #eceef1;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wapp { position: absolute; left: 72px; right: 14px; top: 43px; font-size: 15px; color: #8b9099; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wbtn { position: absolute; top: 0; bottom: 0; width: 68px; border-radius: 14px; background: #1c1e22; text-align: center;
-  line-height: 76px; font-size: 32px; color: #c9cdd3; }
+.wbtn { position: absolute; top: 0; bottom: 0; width: 68px; border-radius: 14px; background: rgba(255, 255, 255, 0.04); text-align: center;
+  line-height: 76px; font-size: 32px; color: rgba(255, 255, 255, 0.6); }
 .wbtn.wmin { right: 74px; }
-.wbtn.wclose { right: 0; color: #f0b4b4; }
+.wbtn.wclose { right: 0; color: rgba(240, 160, 160, 0.85); }
 .wbtn.down { background: #30343b; }
 .wbtn.wclose.armed { background: #c0392b; color: #fff; }
 
