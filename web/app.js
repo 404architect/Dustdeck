@@ -2220,6 +2220,10 @@
       '<div class="bg" id="pl-bg"></div>' +
       '<div class="art" id="pl-artbox"><div class="noart">' + ICONS.note + '</div>' +
         '<div class="pic" id="pl-pic"></div><img id="pl-art"></div>' +
+      // video's window buttons, as a pair in the top right corner of the page
+      '<div class="corner" id="pl-corner">' +
+        '<div class="ctl closetab video-only" id="pl-close">' + ICONS.closetab + '</div>' +
+        '<div class="fs video-only" id="pl-fs">' + ICONS.full + '</div></div>' +
       '<div class="info" id="pl-info">' +
         '<div class="meta" id="pl-meta">' +
           '<div class="app" id="pl-app"></div>' +
@@ -2229,9 +2233,7 @@
         '</div>' +
         '<div class="bottom" id="pl-bottom">' +
           '<div class="progress" id="pl-progress"><div class="track"><div class="fill" id="pl-fill"></div></div></div>' +
-          '<div class="times"><span id="pl-pos">0:00</span> / <span id="pl-dur">0:00</span>' +
-            '<div class="ctl closetab video-only" id="pl-close">' + ICONS.closetab + '</div>' +
-            '<div class="fs video-only" id="pl-fs">' + ICONS.full + '</div></div>' +
+          '<div class="times"><span id="pl-pos">0:00</span><span class="rem" id="pl-dur">0:00</span></div>' +
           '<div class="tools">' +
             '<div class="group left music-only">' +
               '<div class="ctl small" id="pl-shuffle">' + ICONS.shuffle + '</div>' +
@@ -2239,7 +2241,7 @@
             '</div>' +
             '<div class="group left video-only">' +
               '<div class="speedcap"><div class="ctl speed" id="pl-slower">−</div>' +
-                '<span class="speedlbl">' + T('속도') + '</span>' +
+                '<span class="speedlbl" id="pl-rate">' + T('속도') + '</span>' +
                 '<div class="ctl speed" id="pl-faster">+</div></div>' +
               '<div class="ctl small" id="pl-ontop">' + ICONS.pin + '</div>' +
             '</div>' +
@@ -2334,9 +2336,13 @@
     box.style.width = bw + 'px';
     box.style.height = th + 'px';
     box.style.left = Math.floor((W - bw) / 2) + 'px';
-    box.style.top = pad + 'px';
+    // the page reaches up under the translucent page tabs, so the blurred cover fills it all
+    player.root.style.top = -TOP + 'px';
+    box.style.top = (TOP + pad) + 'px';
+    $('pl-corner').style.top = (TOP + pad) + 'px';
+    $('pl-corner').style.right = Math.floor((W - vw) / 2) + 'px';
     info.style.left = Math.floor((W - vw) / 2) + 'px';
-    info.style.top = top + 'px';
+    info.style.top = (TOP + top) + 'px';
     info.style.width = vw + 'px';
     info.style.height = (H - top - pad) + 'px';
     if (vw < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
@@ -2491,7 +2497,8 @@
     var pos = currentPos();
     $('pl-fill').style.width = (media.duration ? (pos / media.duration * 100) : 0) + '%';
     setText('pl-pos', fmtTime(pos));
-    setText('pl-dur', fmtTime(media.duration));
+    // time left, as music apps show it under the bar
+    setText('pl-dur', '-' + fmtTime(Math.max(0, (media.duration || 0) - pos)));
   }
 
   function setMedia(m) {
@@ -2525,6 +2532,10 @@
     setText('pl-artist', m.artist);
     setText('pl-album', m.album);
     if (changed) fitMeta();
+    // the speed between - and +, when the app reports it (browsers do); otherwise just the word
+    // (a paused video may stop reporting it: keep showing the last one)
+    if (m.rate) player.rate = m.rate;
+    setText('pl-rate', player.rate ? (Math.round(player.rate * 100) / 100) + '×' : T('속도'));
     if (player.fullscreen !== !!m.fullscreen) {
       player.fullscreen = !!m.fullscreen;
       $('pl-fs').innerHTML = m.fullscreen ? ICONS.unfull : ICONS.full;

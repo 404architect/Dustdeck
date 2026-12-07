@@ -135,6 +135,8 @@ impl Media {
         let props = s.TryGetMediaPropertiesAsync().msg()?.join().msg()?;
         let info = s.GetPlaybackInfo().msg()?;
         let is_playing = info.PlaybackStatus().msg()? == Status::Playing;
+        // Playback speed, when the app reports it (browsers pass on the video's playbackRate).
+        let rate = info.PlaybackRate().ok().and_then(|r| r.Value().ok()).filter(|r| *r > 0.0);
         // What the app accepts, so the iPad shows only buttons that work (Spotify: shuffle/repeat).
         let ctl = info.Controls().msg()?;
         let shuffle = if ctl.IsShuffleEnabled().unwrap_or(false) {
@@ -160,7 +162,7 @@ impl Media {
             if let Ok(t) = tl.LastUpdatedTime() {
                 let elapsed = util::now_secs() as f64 - util::winrt_unix(t.UniversalTime);
                 if elapsed > 0.0 && elapsed < 3600.0 {
-                    position += elapsed;
+                    position += elapsed * rate.unwrap_or(1.0);
                 }
             }
         }
@@ -212,6 +214,7 @@ impl Media {
             "browser": browser, "fullscreen": fullscreen, "playing": is_playing,
             "position": round2(position), "duration": round2(duration), "art": art_id,
             "shuffle": shuffle, "repeat": repeat, "can_stop": ctl.IsStopEnabled().unwrap_or(false),
+            "rate": rate.map(round2),
         });
         Ok(())
     }

@@ -63,12 +63,14 @@ html, body {
 .mitem.active { background: #25272b; color: #eceef1; }
 .mitem.down { background: #2c313a; }
 /* tabs of a grouped menu item / page: a wide segmented bar across the top */
-.subtabs { position: absolute; top: 12px; right: 12px; height: 60px; padding: 4px; box-sizing: border-box; white-space: nowrap;
-  overflow: hidden; background: #1a1d24; border: 1px solid #2c313a; border-radius: 16px; z-index: 2; }
-.subtab { display: inline-block; height: 50px; line-height: 50px; border-radius: 12px; text-align: center; vertical-align: top;
-  font-size: 22px; font-weight: 700; color: #8a9098; }
-.subtab.active { color: #17181b; background: #d6d8dc; }
-.subtab.down { background: #2c313a; }
+.subtabs { position: absolute; top: 12px; right: 12px; height: 60px; padding: 5px; box-sizing: border-box; white-space: nowrap;
+  overflow: hidden; background: rgba(255, 255, 255, 0.07); border-radius: 16px; z-index: 2;
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.subtab { display: inline-block; height: 50px; line-height: 50px; border-radius: 11px; text-align: center; vertical-align: top;
+  font-size: 20px; font-weight: 600; color: rgba(255, 255, 255, 0.5);
+  -webkit-transition: background-color 0.2s, color 0.2s; transition: background-color 0.2s, color 0.2s; }
+.subtab.active { color: #fff; background: rgba(255, 255, 255, 0.16); }
+.subtab.down { background: rgba(255, 255, 255, 0.1); }
 .sticon { display: inline-block; width: 26px; height: 26px; margin-right: 10px; vertical-align: -5px; }
 .sticon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sticon img { width: 26px; height: 26px; border-radius: 5px; }
@@ -278,8 +280,9 @@ html, body {
 }
 #player.stacked .art { border-radius: 14px; box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55); }
 #player.stacked .app { font-size: 13px; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.5); margin-bottom: 8px; }
-#player.stacked .title { font-size: 30px; }
-#player.stacked .artist { font-size: 20px; color: rgba(255, 255, 255, 0.66); margin-top: 6px; }
+#player.stacked .title { font-size: 26px; letter-spacing: -0.2px; }
+#player.stacked.tight .title { font-size: 22px; }
+#player.stacked .artist { font-size: 18px; color: rgba(255, 255, 255, 0.66); margin-top: 6px; }
 #player.stacked .track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); }
 #player.stacked .fill { border-radius: 3px; background: rgba(255, 255, 255, 0.85); }
 #player.stacked .fill:after { width: 16px; height: 16px; margin-top: -8px; right: -8px; border-radius: 8px; box-shadow: none; }
@@ -312,12 +315,30 @@ html, body {
   background: transparent; font-size: 32px; font-weight: 300; color: #fff; letter-spacing: 0;
 }
 #player .speedcap .ctl.speed.down { background: rgba(255, 255, 255, 0.16); }
-#player .speedlbl { display: inline-block; vertical-align: top; line-height: 56px; font-size: 15px; color: rgba(255, 255, 255, 0.6); }
+#player .speedlbl {
+  display: inline-block; vertical-align: top; min-width: 52px; text-align: center; line-height: 56px;
+  font-size: 19px; font-weight: 600; color: #fff;
+}
+/* pin (keep the video window on top): an outlined round button in the capsule's style, filled white when on */
+#player.stacked .tools #pl-ontop {
+  width: 56px; height: 56px; margin-top: 8px; border-radius: 28px; border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+}
+#player.stacked .tools #pl-ontop svg { width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: 0.8; }
+#player.stacked .tools #pl-ontop.on { background: #fff; border-color: #fff; }
+#player.stacked .tools #pl-ontop.on svg { opacity: 1; }
+#player.stacked .tools #pl-ontop.on svg path { fill: #15171b; }
+#player.stacked .tools #pl-ontop.on svg .line { stroke: #15171b; }
+#player.stacked .tools #pl-ontop.on:after { display: none; }
 #player.stacked .fs { background: transparent; }
 #player.stacked .fs svg { opacity: 0.7; }
 #player.stacked .fs.down { background: rgba(255, 255, 255, 0.14); }
-/* close tab sits left of fullscreen, the same size, so the two read as a pair */
-#player .times .ctl.closetab { top: 0; right: 96px; }
+/* video's close tab and fullscreen: a pair in the top right corner */
+#player .corner { position: absolute; width: 180px; height: 64px; }
+#player .corner .fs { right: 0; }
+#player .corner .ctl.closetab { top: 0; right: 96px; }
+/* elapsed on the left, time left on the right, under the bar */
+#player .times .rem { position: absolute; right: 0; top: 0; }
 #player.stacked .ctl.closetab { width: 84px; height: 64px; border-radius: 16px; background: transparent; }
 #player.stacked .ctl.closetab svg { width: 38px; height: 38px; margin: -19px 0 0 -19px; opacity: 0.7; }
 #player.stacked .ctl.closetab svg .line { stroke: rgba(255, 255, 255, 0.8); }
