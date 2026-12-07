@@ -49,11 +49,24 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&found).unwrap_or_default());
         return;
     }
-    // For the web demo (make-demo.ps1): the themes in both languages and the version, to a file.
+    // For the web demo (make-demo.ps1): the themes in both languages, the version, and the starter
+    // decks (with the demo's extra pages, from the optional second file) both as deck.json has them
+    // (for the editor) and as /api/deck sends them (for the tablet page), to a file.
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--demo-data") {
         let out = args.get(i + 1).cloned().unwrap_or_else(|| "demo-data.json".into());
-        let _ = std::fs::write(out, serde_json::to_string_pretty(&theme::demo_json()).unwrap_or_default());
+        let extra: serde_json::Value = args.get(i + 2).and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
+        let mut data = theme::demo_json();
+        for (lang, text) in [("en", include_str!("../defaults/deck.en.json")), ("ko", include_str!("../defaults/deck.ko.json"))] {
+            let mut deck: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+            if let (Some(pages), Some(more)) = (deck["pages"].as_array_mut(), extra[lang].as_array()) {
+                pages.extend(more.iter().cloned());
+            }
+            let tablet = actions::public_deck(&deck, "demo");
+            data["decks"][lang] = serde_json::json!({"deck": deck, "tablet": tablet});
+        }
+        let _ = std::fs::write(out, serde_json::to_string_pretty(&data).unwrap_or_default());
         return;
     }
     // First run: start from a ready-made deck in the PC's language.

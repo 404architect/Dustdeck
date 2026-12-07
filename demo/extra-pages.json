@@ -1,0 +1,12 @@
+{
+  "en": [
+    { "name": "Windows", "type": "windows" },
+    { "name": "Touchpad", "type": "remote" },
+    { "name": "Timer", "type": "timer" }
+  ],
+  "ko": [
+    { "name": "창", "type": "windows" },
+    { "name": "리모컨", "type": "remote" },
+    { "name": "타이머", "type": "timer" }
+  ]
+}

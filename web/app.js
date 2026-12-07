@@ -469,6 +469,25 @@
     }
     placeTile($('editbtn'), n - 1, n, s);
     sizeTileContent(s);
+    // a long name ("Notifications" on a small tile) gets a smaller font before it is cut off;
+    // measured on a loose copy of the text, since the label itself clips to whole pixels
+    var labels = tabs.getElementsByTagName('div'), probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;left:-9999px;top:0';
+    document.body.appendChild(probe);
+    for (var k = 0; k < labels.length; k++) {
+      var lab = labels[k];
+      if (!hasClass(lab, 'tlabel')) continue;
+      lab.style.fontSize = '';
+      var cs = window.getComputedStyle(lab), fs = parseFloat(cs.fontSize) || 15;
+      probe.style.fontWeight = cs.fontWeight;
+      probe.style.fontFamily = cs.fontFamily;
+      probe.textContent = lab.textContent;
+      var room = lab.clientWidth - 2;
+      probe.style.fontSize = fs + 'px';
+      while (probe.getBoundingClientRect().width > room && fs > 11) { fs -= 1; probe.style.fontSize = fs + 'px'; }
+      if (fs < parseFloat(cs.fontSize)) lab.style.fontSize = fs + 'px';
+    }
+    document.body.removeChild(probe);
   }
 
   // Icon and name scale with the tile (rules added once, then rewritten).
@@ -1563,6 +1582,39 @@
     };
     pad.addEventListener('touchend', end, false);
     pad.addEventListener('touchcancel', end, false);
+
+    // A mouse works the pad too (a PC browser, a tablet with a mouse): drag moves the pointer,
+    // a short click clicks, the wheel scrolls. Mouse events a finger leaves behind are ignored.
+    var mdown = false, mx = 0, my = 0, mt = 0, mtravel = 0;
+    pad.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouch < 800 || !rm) return;
+      e.preventDefault();
+      mdown = true; mtravel = 0; mx = e.pageX; my = e.pageY; mt = Date.now();
+      addClass(pad, 'down');
+    }, false);
+    document.addEventListener('mousemove', function (e) {
+      if (!mdown || !rm) return;
+      var dx = e.pageX - mx, dy = e.pageY - my;
+      mx = e.pageX; my = e.pageY;
+      mtravel += Math.abs(dx) + Math.abs(dy);
+      rm.mx += dx * 1.5;
+      rm.my += dy * 1.5;
+      rmFlush();
+    }, false);
+    document.addEventListener('mouseup', function (e) {
+      if (!mdown) return;
+      mdown = false;
+      removeClass(pad, 'down');
+      if (rm && mtravel < 5 && Date.now() - mt < 350) rmSend({ click: e.button === 2 ? 'right' : 'left' });
+    }, false);
+    pad.addEventListener('wheel', function (e) {
+      if (!rm) return;
+      e.preventDefault();
+      // the same way round as two fingers: wheel down scrolls the page down
+      rm.sy += e.deltaY;
+      rm.sx += e.deltaX;
+      rmFlush();
+    }, false);
   }
 
   function rmSend(extra) {

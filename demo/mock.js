@@ -3,7 +3,7 @@
    the editor's /api/edit/* calls in the browser: the deck is a starter deck (deck-rs/defaults),
    changes are kept in this browser's localStorage, and anything that needs the PC (running a
    button, OBS, pairing a tablet, uploading pictures) answers that the demo cannot do it.
-   DEMO (demo-data.js, written by make-demo.ps1): { meta: { version, themes }, decks: { en, ko } }.
+   DEMO (demo-data.js, written by make-demo.ps1): { version, themes, decks: { en|ko: { deck, tablet } } }.
    Every path the editor calls must be in ROUTES or OFF; make-demo.ps1 warns about any other. */
 (function () {
   var S = function (ko, en) { return LANG === 'en' ? en : ko; };
@@ -12,15 +12,15 @@
 
   var deck = null;
   try { deck = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none yet */ }
-  if (!deck || !Array.isArray(deck.pages)) deck = JSON.parse(JSON.stringify(DEMO.decks[LANG]));
+  if (!deck || !Array.isArray(deck.pages)) deck = JSON.parse(JSON.stringify(DEMO.decks[LANG].deck));
   var n = 1, version = 'demo-1';
-  var themes = DEMO.meta.themes.map(function (t) { return Object.assign({}, t, { name: LANG === 'ko' ? t.ko : t.en }); });
+  var themes = DEMO.themes.map(function (t) { return Object.assign({}, t, { name: LANG === 'ko' ? t.ko : t.en }); });
 
   // what a PC would list: programs, open windows, bookmarks, sound devices
   var ROUTES = {
     'GET /api/edit/deck': function () {
       return { ok: true, deck: deck, lights: Object.keys(deck.lights || {}), icons: [], themes: themes,
-        update: null, running: DEMO.meta.version, version: version };
+        update: null, running: DEMO.version, version: version };
     },
     'GET /api/edit/version': function () { return { ok: true, version: version, panel: '' }; },
     'POST /api/edit/save': function (b) {
@@ -76,41 +76,9 @@
     if (t && t.tagName === 'IMG' && /\/(api|icons)\//.test(t.getAttribute('src') || '')) t.style.visibility = 'hidden';
   }, true);
 
-  // the demo strip in the header: what this is, the language, a fresh start (GitHub is the editor's own link)
-  function setLang(l) {
-    try { localStorage.setItem('dustdeck.demo.lang', l); } catch (e) { /* private mode */ }
-    location.href = location.pathname + '?lang=' + l;
-  }
-  var bar = document.createElement('div');
-  bar.className = 'demo-bar';
-  var tag = document.createElement('span');
-  tag.className = 'demo-tag';
-  tag.textContent = S('데모', 'Demo') + ' · v' + DEMO.meta.version;
-  tag.title = S('PC와 연결되어 있지 않아요. 바꾼 내용은 이 브라우저에만 남아요.', 'Not connected to a PC. Changes stay in this browser only.');
-  var note = document.createElement('span');
-  note.className = 'demo-note';
-  note.textContent = S('PC 없이 둘러보는 편집 화면이에요. 바꾼 내용은 이 브라우저에만 남아요.', 'The editor without a PC. Changes stay in this browser only.');
-  var langs = document.createElement('span');
-  langs.className = 'demo-langs';
-  [['en', 'English'], ['ko', '한국어']].forEach(function (x) {
-    var b = document.createElement('button');
-    b.textContent = x[1];
-    if (x[0] === LANG) b.className = 'on';
-    b.onclick = function () { if (x[0] !== LANG) setLang(x[0]); };
-    langs.appendChild(b);
-  });
-  var reset = document.createElement('button');
-  reset.className = 'demo-reset';
-  reset.textContent = S('처음 상태로', 'Start over');
-  reset.onclick = function () {
-    if (!confirm(S('바꾼 내용을 지우고 처음 상태로 돌아갈까요?', 'Clear your changes and start over?'))) return;
-    try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ }
-    location.reload();
-  };
-  bar.appendChild(tag);
-  bar.appendChild(note);
-  bar.appendChild(langs);
-  bar.appendChild(reset);
+  // the demo strip in the header (bar.js)
   var brand = document.querySelector('header .brand');
-  brand.parentNode.insertBefore(bar, brand.nextSibling);
+  brand.parentNode.insertBefore(demoBar('editor', function () {
+    try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ }
+  }), brand.nextSibling);
 })();

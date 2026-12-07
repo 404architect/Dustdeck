@@ -1,7 +1,10 @@
-# Builds the web demo of the button editor: dist\demo\ (index.html and its files).
-# The demo is the real editor from web\ with demo\mock.js standing in for the PC: it opens a
-# starter deck (deck-rs\defaults) in English or Korean and keeps changes in the browser. Nothing
-# from this PC goes in.
+# Builds the web demo: dist\demo\ with two pages.
+#   index.html   the PC's button editor (web\edit.*), with demo\mock.js standing in for the PC
+#   tablet.html  the tablet screen (web\index.html + app.js) in an iPad frame, with
+#                demo\tablet-mock.js answering on sample data (media, notifications, bookmarks,
+#                PC status, windows, sound; buttons and the touchpad do nothing)
+# Both use the starter decks (deck-rs\defaults) plus demo\extra-pages.json, in English or Korean.
+# Nothing from this PC goes in.
 #   -Publish  also copy it to the 404architect site (public\demo\dustdeck); deploying that site is
 #             a separate step.
 param([switch]$Publish)
@@ -19,40 +22,57 @@ $out = Join-Path $root 'dist\demo'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 $utf8 = New-Object System.Text.UTF8Encoding $false
+function Save($name, $text) { [IO.File]::WriteAllText((Join-Path $out $name), $text, $utf8) }
 
-# themes (both languages) and the version, from the program itself
+# themes, version and the decks (editor form and tablet form), from the program itself
 $meta = Join-Path $out 'meta.json'
-Start-Process -FilePath $exe -ArgumentList '--demo-data', "`"$meta`"" -Wait -WindowStyle Hidden
+Start-Process -FilePath $exe -ArgumentList '--demo-data', "`"$meta`"", "`"$root\demo\extra-pages.json`"" -Wait -WindowStyle Hidden
 if (-not (Test-Path $meta)) { throw 'dustdeck.exe --demo-data wrote nothing' }
 $metaText = [IO.File]::ReadAllText($meta)
-$version = ($metaText | ConvertFrom-Json).version
+$data = $metaText | ConvertFrom-Json
+if (-not $data.decks.en.tablet -or -not $data.decks.ko.tablet) { throw 'demo data has no tablet decks' }
+$version = $data.version
+# cache key for the files: the version plus the build time, so a rebuilt demo is never served stale
+$stamp = "$version-" + (Get-Date -Format 'yyMMddHHmmss')
 Remove-Item $meta
-$en = [IO.File]::ReadAllText("$root\deck-rs\defaults\deck.en.json")
-$ko = [IO.File]::ReadAllText("$root\deck-rs\defaults\deck.ko.json")
-[IO.File]::WriteAllText("$out\demo-data.js", "var DEMO = { meta: $metaText, decks: { en: $en, ko: $ko } };`n", $utf8)
+Save 'demo-data.js' "var DEMO = $metaText;`n"
 
-foreach ($f in 'edit.js', 'edit.css', 'i18n.js', 'icons.js', 'icon.png') { Copy-Item "$root\web\$f" "$out\$f" }
-Copy-Item "$root\demo\mock.js", "$root\demo\demo.css" $out
+foreach ($f in 'edit.js', 'edit.css', 'app.js', 'style.css', 'i18n.js', 'icons.js', 'icon.png') { Copy-Item "$root\web\$f" "$out\$f" }
+foreach ($f in 'mock.js', 'tablet-mock.js', 'bar.js', 'demo.css') { Copy-Item "$root\demo\$f" "$out\$f" }
 
-# the page: language from ?lang=, then the last choice, then the browser; paths made relative
-$html = [IO.File]::ReadAllText("$root\web\edit.html")
-$pick = "<script>var LANG = (function () { var q = /[?&]lang=(en|ko)/.exec(location.search), s = null;" +
+# language: ?lang=, then the last choice, then the browser
+$pick = "var LANG = (function () { var q = /[?&]lang=(en|ko)/.exec(location.search), s = null;" +
     " try { s = localStorage.getItem('dustdeck.demo.lang'); } catch (e) {}" +
     " return q ? q[1] : s === 'en' || s === 'ko' ? s : /^ko/i.test(navigator.language || '') ? 'ko' : 'en'; })();" +
-    " document.documentElement.lang = LANG;</script>"
-$html = $html.Replace("<script>var LANG = '{{lang}}';</script>", $pick)
-$html = $html.Replace('{{lang}}', 'en').Replace('{{v}}', $version)
-$html = $html.Replace('href="/', 'href="').Replace('src="/', 'src="')
-$html = $html.Replace('<script src="edit.js', "<script src=`"demo-data.js?v=$version`"></script>`n<script src=`"mock.js?v=$version`"></script>`n<script src=`"edit.js")
-$html = $html.Replace('</head>', "<link rel=`"stylesheet`" href=`"demo.css?v=$version`">`n<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a Stream Deck-like controller for your PC.`">`n</head>")
-if ($html -match '\{\{') { throw 'edit.html still has a {{placeholder}} the demo does not fill' }
-[IO.File]::WriteAllText("$out\index.html", $html, $utf8)
+    " document.documentElement.lang = LANG;"
+function Page($src, $before, $extraHead) {
+    $html = [IO.File]::ReadAllText($src)
+    $html = $html.Replace("<script>var LANG = '{{lang}}';</script>", "<script>$pick</script>")
+    $html = $html.Replace('{{lang}}', 'en').Replace('{{v}}', $stamp)
+    $html = $html.Replace('href="/', 'href="').Replace('src="/', 'src="')
+    $html = $html.Replace("<script src=`"$before", (($script:demoScripts | ForEach-Object { "<script src=`"$_`?v=$stamp`"></script>`n" }) -join '') + "<script src=`"$before")
+    if ($extraHead) { $html = $html.Replace('</head>', "$extraHead`n</head>") }
+    if ($html -match '\{\{') { throw "$src still has a {{placeholder}} the demo does not fill" }
+    return $html
+}
+$script:demoScripts = 'demo-data.js', 'bar.js', 'mock.js'
+Save 'index.html' (Page "$root\web\edit.html" 'edit.js' ("<link rel=`"stylesheet`" href=`"demo.css?v=$stamp`">`n" +
+    "<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a Stream Deck-like controller for your PC.`">"))
+$script:demoScripts = 'demo-data.js', 'tablet-mock.js'
+Save 'tablet-app.html' (Page "$root\web\index.html" 'app.js' $null)
+$tablet = [IO.File]::ReadAllText("$root\demo\tablet.html").Replace('{{v}}', $stamp).Replace('{{lang-pick}}', $pick)
+if ($tablet -match '\{\{') { throw 'demo\tablet.html still has a {{placeholder}}' }
+Save 'tablet.html' $tablet
 
-# every server call the editor makes must be answered by mock.js (or turned down there on purpose)
-$used = [regex]::Matches([IO.File]::ReadAllText("$root\web\edit.js"), "api\('(/api/[a-z/]+)'") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
-$mock = [IO.File]::ReadAllText("$root\demo\mock.js")
-$missing = $used | Where-Object { $mock -notmatch [regex]::Escape("$_'") }
-if ($missing) { Write-Warning "demo\mock.js does not answer: $($missing -join ', ') (the demo will say it cannot do these)" }
+# every server call the pages make should be answered by their stand-in (or turned down there on purpose)
+function Check($js, $mock, $pattern) {
+    $used = [regex]::Matches([IO.File]::ReadAllText("$root\web\$js"), $pattern) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+    $text = [IO.File]::ReadAllText("$root\demo\$mock")
+    $missing = $used | Where-Object { $text -notmatch [regex]::Escape("$_'") }
+    if ($missing) { Write-Warning "demo\$mock does not answer: $($missing -join ', ') (the demo turns these down)" }
+}
+Check 'edit.js' 'mock.js' "api\('(/api/[a-z/]*[a-z])'"
+Check 'app.js' 'tablet-mock.js' "request\('GET', '(/api/[a-z][a-z/]*)"
 
 # nothing personal in the demo
 $private = 'deck.json*', 'token.txt', 'address.txt', 'nas.json', 'deck.log*', '*.bak', '.env*'
