@@ -246,7 +246,7 @@ fn youtube(target: &str, key: &str, gen: u64) {
                 continue;
             }
         };
-        let r = match web_chat(&video, gen) {
+        let r = match web_chat(target, &video, gen) {
             Err(Broken(e)) if !key.is_empty() => {
                 crate::log!("youtube web chat failed ({e}); using the API key");
                 match live_chat_id(&video, key) {
@@ -356,7 +356,9 @@ fn web_message(a: &Value) -> Option<Value> {
 }
 
 /// Reads a stream's chat through the page youtube.com shows in its chat popout.
-fn web_chat(video: &str, gen: u64) -> Result<(), WebErr> {
+/// When `target` is a channel, its live stream is looked up again every minute: YouTube keeps an
+/// ended stream's chat open for a long time, so without that a new stream would never be picked up.
+fn web_chat(target: &str, video: &str, gen: u64) -> Result<(), WebErr> {
     let page = crate::net::request("GET", &format!("https://www.youtube.com/live_chat?is_popout=1&v={video}"), &web_headers(), None, 15)
         .map_err(|e| Soft(e, 30))?;
     if page.status != 200 {
@@ -382,7 +384,27 @@ fn web_chat(video: &str, gen: u64) -> Result<(), WebErr> {
     headers.push(("X-Youtube-Client-Name".into(), "1".into()));
     headers.push(("X-Youtube-Client-Version".into(), version.clone()));
     let mut fails = 0;
+    let channel = fixed_video(target).is_none();
+    let mut checked = Instant::now();
+    let mut gone = 0; // checks in a row that found the channel not live
     loop {
+        if channel && checked.elapsed() >= Duration::from_secs(60) {
+            checked = Instant::now();
+            match channel_live(target) {
+                Ok(Some(now)) if now != video => {
+                    crate::log!("youtube: the channel is live on another stream now; switching");
+                    return Err(Soft(crate::tr!("새 방송으로 옮기는 중", "Moving to the new stream"), 0));
+                }
+                // twice in a row, so one odd answer from YouTube does not drop a working chat
+                Ok(None) => {
+                    gone += 1;
+                    if gone >= 2 {
+                        return Err(Soft(crate::tr!("방송이 끝났어요", "The stream ended"), 30));
+                    }
+                }
+                _ => gone = 0, // the same stream, or the check failed: keep reading
+            }
+        }
         // YouTube says how long to wait; kept between 1.5 and 10 seconds
         if !wait_ms_alive(wait_ms.clamp(1500, 10000), gen) {
             return Ok(());
@@ -442,18 +464,32 @@ fn is_video_id(s: &str) -> bool {
 /// A video id, a watch/live/youtu.be address, or a channel (@handle, UC... id, channel address):
 /// for a channel, the stream that is live on it now.
 fn video_id(target: &str) -> Result<String, String> {
+    if let Some(id) = fixed_video(target) {
+        return Ok(id);
+    }
+    channel_live(target)?.ok_or_else(|| crate::tr!("지금 방송 중이 아니에요", "Not live right now"))
+}
+
+/// The one stream a video id or video address names; None for a channel.
+fn fixed_video(target: &str) -> Option<String> {
     let t = target.trim().trim_end_matches('/');
     if is_video_id(t) {
-        return Ok(t.to_string());
+        return Some(t.to_string());
     }
     for mark in ["v=", "youtu.be/", "/live/", "/shorts/"] {
         if let Some(i) = t.find(mark) {
             let id: String = t[i + mark.len()..].chars().take(11).collect();
             if is_video_id(&id) {
-                return Ok(id);
+                return Some(id);
             }
         }
     }
+    None
+}
+
+/// The stream live on a channel now (None: not live). Err: no such channel, or no answer.
+fn channel_live(target: &str) -> Result<Option<String>, String> {
+    let t = target.trim().trim_end_matches('/');
     let page = if t.starts_with("http") {
         format!("{t}/live")
     } else if t.starts_with('@') {
@@ -469,10 +505,7 @@ fn video_id(target: &str) -> Result<String, String> {
     }
     let html = String::from_utf8_lossy(&r.body);
     let canon = html.split("<link rel=\"canonical\" href=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("");
-    match canon.split("watch?v=").nth(1).map(|s| s.chars().take(11).collect::<String>()) {
-        Some(id) if is_video_id(&id) => Ok(id),
-        _ => Err(crate::tr!("지금 방송 중이 아니에요", "Not live right now")),
-    }
+    Ok(canon.split("watch?v=").nth(1).map(|s| s.chars().take(11).collect::<String>()).filter(|id| is_video_id(id)))
 }
 
 fn api(path: &str, key: &str) -> Result<Value, (String, u64)> {
