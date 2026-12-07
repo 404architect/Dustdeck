@@ -184,7 +184,7 @@ var EN = {
   '사용 중 · ': 'In use · ',
   '출력 장치 · ': 'Output · ',
   '음소거': 'Muted',
-  '모든 앱': 'All apps',
+  '소리 페이지로 ›': 'Sound page ›',
 
   // tablet: buttons and player
   '한 번 더 누르면 실행해요: ': 'Tap again to run: ',

@@ -2041,7 +2041,7 @@
     var back = div('sback'), el = div('ssheet');
     el.innerHTML = '<div class="phead"><span class="ptitle">' + T('소리') + '</span><div class="pill pbtn sclose">' + T('닫기') + '</div></div>' +
       '<div class="scroll"></div>';
-    var close = el.firstChild.lastChild, all = div('pill pbtn sall', T('모든 앱'));
+    var close = el.firstChild.lastChild, all = div('pill pbtn sall', T('소리 페이지로 ›'));
     if (soundPage() >= 0) el.firstChild.appendChild(all);  // floats left of 닫기
     document.body.appendChild(back);
     document.body.appendChild(el);
