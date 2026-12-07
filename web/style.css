@@ -11,29 +11,29 @@ html, body {
 /* ---------- square keys */
 .key {
   position: absolute; box-sizing: border-box; overflow: hidden;
-  border-radius: 18px; background-color: #26282c;
+  border-radius: 22px; background-color: #222428;
   -webkit-transition: -webkit-transform 0.08s ease-out, background-color 0.25s;
   transition: transform 0.08s ease-out, background-color 0.25s;
 }
-.key.empty { background-color: #17181b; }
-.key .kicon { position: absolute; left: 50%; color: #c9cdd3; }
+.key.empty { background-color: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04); }
+.key .kicon { position: absolute; left: 50%; color: rgba(255, 255, 255, 0.86); }
 .key .kicon svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .key .kicon img { width: 100%; height: 100%; border-radius: 10px; }
 .key .klabel {
   position: absolute; left: 8px; right: 8px; top: 50%; margin-top: -0.65em;
-  text-align: center; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center; font-weight: 500; color: rgba(255, 255, 255, 0.9); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.key .ksub { position: absolute; left: 8px; right: 8px; bottom: 10%; text-align: center; color: rgba(255, 255, 255, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.key .ksub { position: absolute; left: 8px; right: 8px; bottom: 10%; text-align: center; color: rgba(255, 255, 255, 0.36); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .key.has-icon .klabel { top: auto; bottom: 13%; margin-top: 0; }
 .key.has-icon .ksub { bottom: auto; top: 7%; }
 .key.down { -webkit-transform: scale(0.94); transform: scale(0.94); background-color: #30343b; }
 /* the kind of thing a button does gives it a quiet color of its own (no color picked by hand) */
-.key.cat-window { background-color: #29253a; } .key.cat-window .kicon { color: #bba8f2; }
-.key.cat-app { background-color: #1e2a3a; } .key.cat-app .kicon { color: #90b9ee; }
-.key.cat-web { background-color: #1d2f27; } .key.cat-web .kicon { color: #8fd3ab; }
-.key.cat-media { background-color: #34222f; } .key.cat-media .kicon { color: #efa5ca; }
-.key.cat-file { background-color: #322c1c; } .key.cat-file .kicon { color: #e8ca7c; }
-.key.cat-alert { background-color: #3a2224; } .key.cat-alert .kicon { color: #f09b95; }
+.key.cat-window { background-color: #26242f; } .key.cat-window .kicon { color: #bba8f2; }
+.key.cat-app { background-color: #20262f; } .key.cat-app .kicon { color: #90b9ee; }
+.key.cat-web { background-color: #202823; } .key.cat-web .kicon { color: #8fd3ab; }
+.key.cat-media { background-color: #2a2229; } .key.cat-media .kicon { color: #efa5ca; }
+.key.cat-file { background-color: #29261e; } .key.cat-file .kicon { color: #e8ca7c; }
+.key.cat-alert { background-color: #2e2224; } .key.cat-alert .kicon { color: #f09b95; }
 .key.cat-window.down, .key.cat-app.down, .key.cat-web.down, .key.cat-media.down, .key.cat-file.down, .key.cat-alert.down { background-color: #3a3d44; }
 /* a program's own icon: full color, no rounding of its own */
 .key .kicon.exe img { border-radius: 0; }
@@ -213,23 +213,24 @@ html, body {
 #bm-search { position: absolute; right: 20px; top: 14px; width: 210px; height: 48px; box-sizing: border-box; padding: 0 16px;
   border: 0; border-radius: 24px; background: #1a1d22; color: #fff; font-size: 18px; -webkit-appearance: none; }
 
-/* PC status cards: two per row */
-.scard { box-sizing: border-box; display: inline-block; vertical-align: top; width: 48.5%; margin: 0 3% 14px 0; padding: 16px 18px 18px;
-  background: #1a1d22; border-radius: 14px; }
+/* PC status: calm cards - a big number with a small unit, a thin bar that only takes a color when it matters */
+.scard { box-sizing: border-box; display: inline-block; vertical-align: top; width: 48.5%; margin: 0 3% 14px 0; padding: 18px 20px 20px;
+  background: rgba(255, 255, 255, 0.045); border-radius: 20px; }
 .scard:nth-child(2n) { margin-right: 0; }
 .scard.wide { width: 100%; margin-right: 0; }
-.stitle { font-size: 16px; font-weight: 600; color: #8b9099; }
-.sbig { font-size: 44px; font-weight: 700; color: #fff; line-height: 56px; margin-top: 2px; white-space: nowrap; }
-.sside { font-size: 24px; color: #b9bec6; margin-left: 14px; font-weight: 600; }
-.snet { font-size: 30px; }
-.ssub { font-size: 16px; color: #8b9099; margin-top: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.smeter { position: relative; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); margin-top: 8px; overflow: hidden; }
-.sfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: #5fbf7a; }
-.sfill.warm { background: #e8a33d; }
-.sfill.hot { background: #e06666; }
+.stitle { font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.5); }
+.sbig { font-size: 46px; font-weight: 600; color: #fff; line-height: 56px; margin-top: 6px; white-space: nowrap; letter-spacing: -1px; }
+.sunit { font-size: 0.5em; font-weight: 500; color: rgba(255, 255, 255, 0.55); margin-left: 2px; letter-spacing: 0; }
+.sside { font-size: 20px; color: rgba(255, 255, 255, 0.55); margin-left: 12px; font-weight: 500; letter-spacing: 0; }
+.snet { font-size: 0.8em; }
+.ssub { font-size: 15px; color: rgba(255, 255, 255, 0.42); margin-top: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.smeter { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); margin-top: 12px; overflow: hidden; }
+.sfill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: rgba(255, 255, 255, 0.82); }
+.sfill.warm { background: #ff9f0a; }
+.sfill.hot { background: #ff453a; }
 .sdisk { margin-top: 14px; }
-.sdname { font-size: 19px; font-weight: 700; color: #fff; }
-.sdval { float: right; font-size: 16px; color: #b9bec6; line-height: 26px; }
+.sdname { font-size: 17px; font-weight: 600; color: #fff; }
+.sdval { float: right; font-size: 15px; color: rgba(255, 255, 255, 0.5); line-height: 26px; }
 
 /* ---------- now-playing strip above the tab bar (height = NOWBAR in app.js) */
 #nowbar { position: absolute; left: 0; right: 0; bottom: 116px; height: 80px; background: rgba(22, 25, 30, 0.92);
@@ -591,8 +592,9 @@ html, body {
 #bar.rail.right { box-shadow: inset 1px 0 0 #222429; }
 
 /* PC shutdown: a button in the status header, and the choice of when in a box over the page */
-.pill.pwhead { background: rgba(224, 102, 102, 0.18); color: #ffc9c9; }
-.pill.pwhead.down { background: rgba(224, 102, 102, 0.32); }
+.pill.pwhead { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.75);
+  height: 52px; line-height: 52px; padding: 0 22px; margin-top: 12px; font-size: 17px; font-weight: 500; }
+.pill.pwhead.down { background: rgba(255, 255, 255, 0.1); }
 .pill.pwhead.on { background: #c0392b; color: #fff; }
 .sback.pwback { bottom: 0; z-index: 8; }
 .pwpick { position: absolute; left: 50%; top: 50%; width: 600px; max-width: 90%; box-sizing: border-box; z-index: 9;
@@ -604,20 +606,19 @@ html, body {
 .pwpick .pwbtn:nth-child(3n) { margin-right: 0; }
 .pwnote { font-size: 16px; color: #8b9099; margin-top: 4px; line-height: 1.4; }
 .pwpick .pwclose { position: absolute; right: 20px; top: 18px; margin: 0; }
-.sage { float: right; font-weight: 400; font-size: 14px; color: #6f747b; }
+.sage { float: right; font-weight: 400; font-size: 13px; color: rgba(255, 255, 255, 0.32); }
 
 /* PC status, tidier: a disk is one line (name, bar, space); wide screens get three cards a row */
-.sdisk { position: relative; height: 26px; margin-top: 12px; }
+.sdisk { position: relative; height: 26px; margin-top: 14px; }
 .sdisk .sdname { position: absolute; left: 0; top: 0; line-height: 26px; }
-.sdisk .smeter { position: absolute; left: 52px; right: 200px; top: 7px; margin: 0; }
+.sdisk .smeter { position: absolute; left: 52px; right: 200px; top: 10px; margin: 0; }
 .sdisk .sdval { position: absolute; right: 0; top: 0; width: 186px; text-align: right; white-space: nowrap; }
-.scols3 .scard { width: 31.3%; margin: 0 3% 12px 0; padding: 14px 16px 16px; }
+.scols3 .scard { width: 31.3%; margin: 0 3% 14px 0; padding: 16px 18px 18px; }
 .scols3 .scard:nth-child(2n) { margin-right: 3%; }
 .scols3 .scard:nth-child(3n) { margin-right: 0; }
 .scols3 .scard.wide { width: 100%; margin-right: 0; }
-.scols3 .sbig { font-size: 38px; line-height: 48px; }
-.scols3 .snet { font-size: 26px; }
-.scols3 .sside { font-size: 20px; margin-left: 10px; }
+.scols3 .sbig { font-size: 40px; line-height: 50px; }
+.scols3 .sside { font-size: 18px; margin-left: 10px; }
 .panel.status .scroll { padding-bottom: 4px; }
 
 /* explorer tree: an arrow before folders that hold folders (fold / unfold) */

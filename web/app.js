@@ -1749,10 +1749,12 @@
   }
   function meter(pct) {
     pct = Math.max(0, Math.min(100, pct || 0));
-    var c = pct >= 85 ? 'hot' : pct >= 60 ? 'warm' : '';
+    var c = pct >= 92 ? 'hot' : pct >= 80 ? 'warm' : '';
     return '<div class="smeter"><div class="sfill ' + c + '" style="width:' + pct + '%"></div></div>';
   }
   function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  // a reading as a big number with its unit small beside it: '16%' -> 16 + small %, '16시간 48분' -> 16 시간 48 분
+  function num(t) { return esc(t).replace(/([^\d.\s]+)/g, '<span class="sunit">$1</span>'); }
   function card(title, big, sub, extra) {
     return '<div class="scard"><div class="stitle">' + esc(title) + '</div><div class="sbig">' + big + '</div>' +
       (extra || '') + '<div class="ssub">' + sub + '</div></div>';
@@ -1769,17 +1771,17 @@
     // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
     list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
     if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
-    var html = card('CPU', Math.round(d.cpu) + '%', T('코어 {n}개', { n: d.cores }), meter(d.cpu));
-    html += card(T('메모리'), Math.round(d.mem_percent) + '%', fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
+    var html = card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }), meter(d.cpu));
+    html += card(T('메모리'), num(Math.round(d.mem_percent) + '%'), fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
     var g = d.gpu;
     if (g) {
       var vram = g.mem_total ? g.mem_used / g.mem_total * 100 : 0;
-      html += card('GPU', Math.round(g.load || 0) + '%' + (g.temp !== null ? '<span class="sside">' + Math.round(g.temp) + '°C</span>' : ''),
+      html += card('GPU', num(Math.round(g.load || 0) + '%') + (g.temp !== null ? '<span class="sside">' + Math.round(g.temp) + '°C</span>' : ''),
         esc(g.name.replace('NVIDIA GeForce ', '')) + (g.power !== null ? ' · ' + Math.round(g.power) + 'W' : ''), meter(g.load));
-      html += card(T('그래픽 메모리'), Math.round(vram) + '%', (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', meter(vram));
+      html += card(T('그래픽 메모리'), num(Math.round(vram) + '%'), (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', meter(vram));
     }
-    html += card(T('네트워크'), '<span class="snet">↓ ' + fmtBytes(d.down) + '/s</span>', '↑ ' + fmtBytes(d.up) + '/s', '');
-    html += card(T('켜진 시간'), '<span class="snet">' + fmtUptime(d.uptime) + '</span>', T('마지막 부팅 이후'), '');
+    html += card(T('네트워크'), '<span class="sunit">↓ </span>' + num(fmtBytes(d.down) + '/s'), '↑ ' + fmtBytes(d.up) + '/s', '');
+    html += card(T('켜진 시간'), '<span class="snet">' + num(fmtUptime(d.uptime)) + '</span>', T('마지막 부팅 이후'), '');
     var disks = '';
     for (var i = 0; i < d.disks.length; i++) {
       var k = d.disks[i];
