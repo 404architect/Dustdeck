@@ -2311,7 +2311,17 @@
     var W = viewW(), H = window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
     var box = $('pl-artbox'), info = $('pl-info'), art;
-    if (W >= H) {
+    // browser video: the video itself is on the PC, so no cover beside the controls; the title and
+    // the buttons take the middle of the page instead
+    box.style.display = player && player.browser ? 'none' : '';
+    if (player && player.browser) {
+      var vw = Math.min(W - pad * 2, 760);
+      art = 0;
+      info.style.left = Math.floor((W - vw) / 2) + 'px';
+      info.style.top = pad + 'px';
+      info.style.width = vw + 'px';
+      info.style.height = (H - pad * 2) + 'px';
+    } else if (W >= H) {
       // the controls beside the cover need their row of buttons in one line: about 470 px for music
       // (shuffle, repeat, three volume), 540 px for browser video (two speeds, pin, three volume)
       art = Math.max(160, Math.min(H - pad * 2, Math.floor(W * 0.44), W - pad * 3 - (player && player.browser ? 540 : 470)));
