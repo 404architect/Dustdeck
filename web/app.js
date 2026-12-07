@@ -2271,9 +2271,16 @@
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
       pic.style.display = 'block';
+      // a small picture beside the title: square covers stay square, video frames up to 16:9
+      var shape = ratio >= 1.1 ? Math.min(ratio, 16 / 9) : 1;
+      if (player && player.artRatio !== shape) { player.artRatio = shape; layoutPlayer(); }
       tint(img);
     };
-    img.onerror = function () { var pic = $('pl-pic'); if (pic) pic.style.display = 'none'; };
+    img.onerror = function () {
+      var pic = $('pl-pic');
+      if (pic) pic.style.display = 'none';
+      if (player && player.artRatio) { player.artRatio = 0; layoutPlayer(); }
+    };
 
     bindCmd('pl-prev', 'prev');
     bindCmd('pl-play', 'playpause');
@@ -2311,9 +2318,17 @@
     var W = viewW(), H = window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
     var info = $('pl-info'), vw = Math.min(W - pad * 2, 760);
-    // no cover box beside the controls, for music or video: the title and the buttons take the
-    // middle of the page, and the cover only tints the background
-    $('pl-artbox').style.display = 'none';
+    // no big cover beside the controls, for music or video: the title and the buttons take the
+    // middle of the page, with the cover small beside the title (and tinting the background)
+    var box = $('pl-artbox'), meta = $('pl-meta'), r = (player && player.artRatio) || 0;
+    var th = vw < 540 ? 84 : 112;
+    box.style.display = r ? '' : 'none';
+    box.style.width = Math.round(th * r) + 'px';
+    box.style.height = th + 'px';
+    box.style.left = Math.floor((W - vw) / 2) + 'px';
+    box.style.top = pad + 'px';
+    meta.style.paddingLeft = r ? (Math.round(th * r) + 22) + 'px' : '';
+    meta.style.minHeight = r ? th + 'px' : '';
     info.style.left = Math.floor((W - vw) / 2) + 'px';
     info.style.top = pad + 'px';
     info.style.width = vw + 'px';
@@ -2521,6 +2536,7 @@
       } else {
         $('pl-pic').style.display = 'none';
         player.root.style.backgroundColor = '';
+        if (player.artRatio) { player.artRatio = 0; layoutPlayer(); }
       }
     }
     progress();
