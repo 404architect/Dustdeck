@@ -268,6 +268,91 @@ pub fn open_bookmark(id: &str) -> Res<()> {
     shell_open(b.exe, Some(&params)).or_else(|_| shell_open(&b.url, None))
 }
 
+// ---------------------------------------------------------------- automatic backups
+
+// Before a save changes deck.json, the old file goes to backups/deck-YYYYMMDD-HHMMSS.json: at most
+// one every few minutes, but always when pages or menus are about to disappear. The newest
+// BACKUP_KEEP are kept; the editor's 백업 tab lists them and puts one back.
+const BACKUP_EVERY: u64 = 5 * 60;
+const BACKUP_KEEP: usize = 100;
+
+fn backup_dir() -> std::path::PathBuf {
+    util::path("backups")
+}
+
+fn backup_name_ok(n: &str) -> bool {
+    n.len() == 25 && n.starts_with("deck-") && n.ends_with(".json")
+        && n[5..20].chars().enumerate().all(|(i, c)| if i == 8 { c == '-' } else { c.is_ascii_digit() })
+}
+
+/// Backup file names, newest first.
+fn backup_names() -> Vec<String> {
+    let mut v: Vec<String> = fs::read_dir(backup_dir()).into_iter().flatten().flatten()
+        .filter_map(|e| e.file_name().into_string().ok()).filter(|n| backup_name_ok(n)).collect();
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    v
+}
+
+/// Pages plus menus: when the new deck has fewer than the old, something is being taken away.
+fn shrinks(old: &[u8], new: &Value) -> bool {
+    let count = |d: &Value| d.get("pages").and_then(Value::as_array).map_or(0, |ps| {
+        ps.len() + ps.iter().map(|p| p.get("sections").and_then(Value::as_array).map_or(0, Vec::len)).sum::<usize>()
+    });
+    serde_json::from_slice::<Value>(old).is_ok_and(|o| count(new) < count(&o))
+}
+
+fn snapshot(old: &[u8], force: bool) {
+    let dir = backup_dir();
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let names = backup_names();
+    let fresh = names.first().and_then(|n| fs::metadata(dir.join(n)).ok()?.modified().ok())
+        .is_some_and(|t| util::now_secs().saturating_sub(util::secs(t)) < BACKUP_EVERY);
+    if fresh && !force {
+        return;
+    }
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let name = format!("deck-{:04}{:02}{:02}-{:02}{:02}{:02}.json", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    if fs::write(dir.join(&name), old).is_err() {
+        return;
+    }
+    for n in backup_names().into_iter().skip(BACKUP_KEEP) {
+        let _ = fs::remove_file(dir.join(n));
+    }
+}
+
+/// [{name, time "2026-12-07 18:12:34", pages, menus, buttons}], newest first.
+pub fn backups_json() -> Value {
+    let list: Vec<Value> = backup_names().into_iter().map(|n| {
+        let d = fs::read(backup_dir().join(&n)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).unwrap_or(Value::Null);
+        let pages = d.get("pages").and_then(Value::as_array).cloned().unwrap_or_default();
+        let grids = pages.iter().flat_map(|p| {
+            let secs = p.get("sections").and_then(Value::as_array).cloned().unwrap_or_default();
+            if secs.is_empty() { vec![p.clone()] } else { secs }
+        });
+        let buttons: usize = grids.map(|g| g.get("buttons").and_then(Value::as_array).map_or(0, |b| b.iter().filter(|x| !x.is_null()).count())).sum();
+        let menus: usize = pages.iter().map(|p| p.get("sections").and_then(Value::as_array).map_or(0, Vec::len)).sum();
+        let s = &n[5..20];
+        let time = format!("{}-{}-{} {}:{}:{}", &s[0..4], &s[4..6], &s[6..8], &s[9..11], &s[11..13], &s[13..15]);
+        json!({"name": n, "time": time, "pages": pages.len(), "menus": menus, "buttons": buttons})
+    }).collect();
+    json!({"ok": true, "backups": list})
+}
+
+/// Puts a backup back as deck.json (the current file is backed up first, so this can be undone too).
+pub fn restore_backup(name: &str) -> Res<()> {
+    if !backup_name_ok(name) {
+        return Err(crate::tr!("백업 이름이 잘못됐어요", "Not a backup name"));
+    }
+    let bytes = fs::read(backup_dir().join(name)).msg()?;
+    let deck: Value = serde_json::from_slice(&bytes).msg()?;
+    if let Ok(cur) = fs::read(util::path("deck.json")) {
+        snapshot(&cur, true);
+    }
+    save_deck(&deck)
+}
+
 // ---------------------------------------------------------------- saving
 
 pub fn save_deck(new: &Value) -> Res<()> {
@@ -290,6 +375,7 @@ pub fn save_deck(new: &Value) -> Res<()> {
     let _w = util::CFG_WRITE.lock();
     let p = util::path("deck.json");
     if let Ok(old) = fs::read(&p) {
+        snapshot(&old, shrinks(&old, new));
         fs::write(util::path("deck.json.bak"), old).msg()?;
     }
     let tmp = util::path("deck.json.tmp");

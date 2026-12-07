@@ -67,6 +67,17 @@ pub fn list_json() -> Value {
     })).collect())
 }
 
+/// For the web demo: every theme with both names, and the program's version.
+pub fn demo_json() -> Value {
+    json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "themes": THEMES.iter().map(|t| json!({
+            "key": t.key, "ko": t.ko, "en": t.en,
+            "dark": [t.dark.0, t.dark.1], "light": [t.light.0, t.light.1], "black": t.black, "white": t.white, "acc": [t.acc.0, t.acc.1, t.acc.2],
+        })).collect::<Vec<_>>(),
+    })
+}
+
 /// A color as the current theme draws it ("#rrggbb" in, "#rrggbb" out); anything else unchanged.
 pub fn color(c: &str) -> String {
     match (current(), parse_hex(c)) {

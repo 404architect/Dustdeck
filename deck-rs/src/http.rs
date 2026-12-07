@@ -145,7 +145,11 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         return match path {
             "/edit" | "/edit.html" => html("edit.html"),
             // the file's version (its change time): the editor reloads when it changes elsewhere
-            "/api/edit/version" => ok(util::load_config().map(|(_, v)| json!({"ok": true, "version": v})).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
+            // "panel": one the tablet asked the open editor to show (handed out once)
+            "/api/edit/version" => {
+                let panel = crate::actions::EDITOR_PANEL.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+                ok(util::load_config().map(|(_, v)| json!({"ok": true, "version": v, "panel": panel})).unwrap_or_else(|e| json!({"ok": false, "error": e})))
+            }
             "/api/edit/deck" => match util::load_config() {
                 Ok((cfg, version)) => {
                     let names: Vec<String> = cfg.get("lights").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
@@ -155,6 +159,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
                 }
                 Err(e) => ok(json!({"ok": false, "error": e})),
             },
+            "/api/edit/backups" => ok(editor::backups_json()),
             "/api/edit/apps" => match editor::start_apps() {
                 Ok(apps) => ok(json!({"ok": true, "apps": apps})),
                 Err(e) => ok(json!({"ok": false, "error": e})),
@@ -281,6 +286,8 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
                     .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()})),
             },
             "icon" => editor::save_icon(util::s(req, "data")).map(|n| json!({"ok": true, "name": n})),
+            "restore" => editor::restore_backup(util::s(req, "name"))
+                .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()})),
             // page files: the pictures go along as base64 and get new names on the other PC
             "export" => Ok(json!({"ok": true, "images": editor::export_images(req.get("pages").unwrap_or(&Value::Null))})),
             "import" => editor::import_images(req.get("images").unwrap_or(&Value::Null)).map(|m| json!({"ok": true, "names": m})),
@@ -308,14 +315,38 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
             // Opens the editor in the PC's default browser; the editor itself stays PC-only.
             let port = util::load_config().ok().and_then(|(c, _)| c.get("port").and_then(Value::as_u64)).unwrap_or(8090);
             crate::log!("editor opened from tablet");
-            let r = crate::actions::open_editor(port);
+            // "panel": "settings" opens it on the settings (the tablet's "turn this off" in its follow question)
+            let panel = if util::s(req, "panel") == "settings" { "settings" } else { "" };
+            let r = crate::actions::open_editor_at(port, panel);
             result(r.map(|_| json!({"ok": true})))
         }
         "/api/press" => press(req),
+        "/api/stay" => result(set_stay(req)),
         "/api/power" => result(power(req)),
         "/api/remote" => result(util::load_config().and_then(|(cfg, _)| crate::remote::command(req, &cfg))),
         _ => err(404, "not found"),
     }
+}
+
+/// The tablet's "don't ask on this tab again": marks a page, or one menu of it, with "stay".
+/// {"page": 2, "section": 1 | null, "value": true}. Only that one flag is touched.
+fn set_stay(req: &Value) -> Res<Value> {
+    let (mut cfg, _) = util::load_config()?;
+    let idx = |k: &str| req.get(k).and_then(Value::as_u64).map(|v| v as usize);
+    let missing = || crate::tr!("그 페이지를 찾지 못했어요", "That page was not found");
+    let pi = idx("page").ok_or_else(missing)?;
+    let mut target = cfg.get_mut("pages").and_then(|p| p.get_mut(pi)).ok_or_else(missing)?;
+    if let Some(s) = idx("section") {
+        target = target.get_mut("sections").and_then(|x| x.get_mut(s)).ok_or_else(missing)?;
+    }
+    let obj = target.as_object_mut().ok_or_else(missing)?;
+    if req.get("value").and_then(Value::as_bool).unwrap_or(true) {
+        obj.insert("stay".into(), json!(true));
+    } else {
+        obj.remove("stay");
+    }
+    crate::editor::save_deck(&cfg)?;
+    Ok(json!({"ok": true}))
 }
 
 fn press(req: &Value) -> Reply {

@@ -49,6 +49,13 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&found).unwrap_or_default());
         return;
     }
+    // For the web demo (make-demo.ps1): the themes in both languages and the version, to a file.
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == "--demo-data") {
+        let out = args.get(i + 1).cloned().unwrap_or_else(|| "demo-data.json".into());
+        let _ = std::fs::write(out, serde_json::to_string_pretty(&theme::demo_json()).unwrap_or_default());
+        return;
+    }
     // First run: start from a ready-made deck in the PC's language.
     let deck = util::path("deck.json");
     let first_run = !deck.exists();

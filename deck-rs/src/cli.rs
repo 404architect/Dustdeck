@@ -99,7 +99,7 @@ const ACTIONS: &str = r#"{
   "page":    {"type": "page", "page": "page name"},
   "wol":     {"type": "wol", "mac": "00:11:22:33:44:55"},
   "http":    {"type": "http", "method": "GET | POST | PUT | PATCH | DELETE", "url": "http://homeassistant.local:8123/api/services/light/toggle", "headers": {"Authorization": "Bearer TOKEN"}, "body": {"entity_id": "light.desk"}, "note": "a web request (Home Assistant, n8n, webhooks); body: text, or JSON (sent as application/json); any 2xx answer is success"},
-  "multi":   {"type": "multi", "actions": [{"type": "hotkey", "keys": "ctrl+c"}, {"type": "hotkey", "keys": "ctrl+v"}], "delay": 80}
+  "multi":   {"type": "multi", "actions": [{"type": "hotkey", "keys": "ctrl+c"}, {"type": "wait", "ms": 300}, {"type": "hotkey", "keys": "ctrl+v"}], "delay": 80, "note": "steps in order, delay ms between them; wait: a pause of ms"},
 }"#;
 
 fn main() {

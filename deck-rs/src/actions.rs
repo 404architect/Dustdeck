@@ -42,10 +42,22 @@ fn editor_window() -> Option<input::Hwnd> {
 /// new browser tab when there is none. A new tab is raised too once it has loaded, since Windows
 /// won't let a background program raise a window (the browser would only blink on the taskbar).
 pub fn open_editor(port: u64) -> Res<()> {
+    open_editor_at(port, "")
+}
+
+/// A panel the editor that is already open should switch to; it picks it up on its next
+/// version check (every 2 seconds) and it is handed out once.
+pub static EDITOR_PANEL: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// The same, opening on one of the editor's panels ("settings"): a new tab through its address,
+/// an open one through EDITOR_PANEL.
+pub fn open_editor_at(port: u64, panel: &str) -> Res<()> {
     if let Some(hwnd) = editor_window() {
+        if let Ok(mut p) = EDITOR_PANEL.lock() { *p = panel.to_string(); }
         return input::focus_window(hwnd);
     }
-    shell_open(&format!("http://127.0.0.1:{port}/edit"), None)?;
+    let hash = if panel.is_empty() { String::new() } else { format!("#{panel}") };
+    shell_open(&format!("http://127.0.0.1:{port}/edit{hash}"), None)?;
     std::thread::spawn(|| {
         for _ in 0..20 {
             sleep(Duration::from_millis(250));
@@ -154,6 +166,11 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
             }
             Ok(())
         }
+        // a pause inside a sequence ("multi"), at most a minute
+        "wait" => {
+            sleep(Duration::from_millis(num(action.get("ms")).unwrap_or(500.0).clamp(0.0, 60_000.0) as u64));
+            Ok(())
+        }
         "wol" => crate::nas::wake(util::s(action, "mac")),
         "nas" => crate::nas::power(util::s(action, "cmd")),
         "page" => Ok(()), // handled by the tablet
@@ -247,7 +264,13 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
                                   "columns": or(p.get("columns"), 4), "rows": or(p.get("rows"), 5),
                                   "apps": page_apps(p), "buttons": public_buttons(p.get("buttons"), &names),
                                   // left menu item height: small, normal (default), large or fit
-                                  "menuSize": util::s(p, "menuSize")});
+                                  "menuSize": util::s(p, "menuSize"),
+                                  // never offer to follow the PC away from this page ("don't ask on this tab")
+                                  "stay": p.get("stay").and_then(Value::as_bool).unwrap_or(false),
+                                  // never turn to this page for the program in front
+                                  "noFollow": p.get("noFollow").and_then(Value::as_bool).unwrap_or(false),
+                                  // switched off: kept in deck.json, left out of the tablet's tab bar
+                                  "hidden": p.get("hidden").and_then(Value::as_bool).unwrap_or(false)});
             // A page with sections shows a menu on the left; each menu item has its own key grid.
             if let Some(secs) = p.get("sections").and_then(Value::as_array).filter(|s| !s.is_empty()) {
                 item["sections"] = secs
@@ -260,7 +283,11 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
                         json!({"name": util::s(sec, "name"), "icon": util::s(sec, "icon"), "group": util::s(sec, "group"),
                                "type": sec.get("type").and_then(Value::as_str).unwrap_or("buttons"),
                                "columns": or(sec.get("columns"), 4), "rows": or(sec.get("rows"), 4),
-                               "apps": apps, "buttons": public_buttons(sec.get("buttons"), &names)})
+                               "apps": apps, "buttons": public_buttons(sec.get("buttons"), &names),
+                               "stay": sec.get("stay").and_then(Value::as_bool).unwrap_or(false),
+                               "noFollow": sec.get("noFollow").and_then(Value::as_bool).unwrap_or(false),
+                               // switched off: kept in deck.json, left out of the tablet's menu
+                               "hidden": sec.get("hidden").and_then(Value::as_bool).unwrap_or(false)})
                     })
                     .collect();
             }

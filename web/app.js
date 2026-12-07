@@ -337,15 +337,23 @@
       if (st === 401) return;  // the pairing screen is up
       if (st !== 200 || !data) { setTimeout(loadDeck, 3000); return; }
       deck = data;
-      if (page >= deck.pages.length) page = 0;
+      page = shownPage(page);
       render();
       tick();
     });
   }
 
+  // the page itself if it is on, else the first page that is on (one always is)
+  function shownPage(i) {
+    if (i >= deck.pages.length || i < 0) i = 0;
+    if (!deck.pages[i].hidden) return i;
+    for (var j = 0; j < deck.pages.length; j++) if (!deck.pages[j].hidden) return j;
+    return i;
+  }
+
   function playerPage() {
     if (!deck) return -1;
-    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'player') return i;
+    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'player' && !deck.pages[i].hidden) return i;
     return -1;
   }
 
@@ -524,7 +532,10 @@
   function sectionOf(pg) {
     var n = 0;
     try { n = parseInt(localStorage.getItem('deck.sec.' + pg), 10) || 0; } catch (e) { /* private mode */ }
-    return Math.min(n, deck.pages[pg].sections.length - 1);
+    var secs = deck.pages[pg].sections;
+    n = Math.min(n, secs.length - 1);
+    if (secs[n].hidden) for (var i = 0; i < secs.length; i++) if (!secs[i].hidden) return i;  // switched off: the first one on
+    return n;
   }
 
   // Menus that share a "group" name become one menu item whose grids are tabs above the keys.
@@ -532,6 +543,7 @@
   function menuEntries(secs) {
     var out = [], byGroup = {};
     for (var i = 0; i < secs.length; i++) {
+      if (secs[i].hidden) continue;  // switched off in the editor
       var g = secs[i].group;
       if (g && byGroup.hasOwnProperty(g)) { out[byGroup[g]].members.push(i); continue; }
       if (g) byGroup[g] = out.length;
@@ -1968,7 +1980,7 @@
 
   function soundPage() {
     if (!deck) return -1;
-    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'sound') return i;
+    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'sound' && !deck.pages[i].hidden) return i;
     return -1;
   }
 
@@ -2269,7 +2281,24 @@
     }
     box.style.width = art + 'px';
     box.style.height = art + 'px';
-    if (parseInt(info.style.width, 10) < 540) addClass(player.root, 'narrow');
+    if (parseInt(info.style.width, 10) < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
+    spreadControls();
+  }
+
+  // prev / play / next sit in the middle of the row with -10 / +10 at its ends (hidden on a
+  // narrow music layout). Spread them so the gaps between all of them are even, instead of a
+  // fixed 14px that leaves them bunched up in a wide row.
+  function spreadControls() {
+    if (!player) return;
+    var cw = $('pl-info').offsetWidth, prev = $('pl-prev'), play = $('pl-play'), next = $('pl-next');
+    if (player.browser) { prev.style.margin = next.style.margin = play.style.margin = ''; return; }
+    var edges = !hasClass(player.root, 'narrow');
+    // four gaps either way: edge|prev|play|next|edge, or the two outer margins and the two inner gaps
+    var used = 92 * 2 + 108 + (edges ? 96 * 2 : 0);
+    var gap = Math.max(8, Math.min(72, Math.floor((cw - used) / 4)));
+    play.style.margin = '0';
+    prev.style.margin = '0 ' + gap + 'px 0 0';
+    next.style.margin = '0 0 0 ' + gap + 'px';
   }
 
   // Browser video gets speed, fullscreen and close; music apps get prev/next and, when the app
@@ -2283,6 +2312,7 @@
       if (hasClass(els[i], 'music-only')) els[i].style.display = on ? 'none' : '';
     }
     if (on) addClass(player.root, 'video'); else removeClass(player.root, 'video');
+    spreadControls();
     fitMeta();
   }
 
@@ -2501,6 +2531,7 @@
         showUpdate(data.update);
         if (deck) checkWinDone(data.windone);
         if (deck && data.version !== deck.version) loadDeck(); else applyLights();
+        $('fpause').style.display = deck && deck.autopage && followPaused() ? 'block' : 'none';
         if (deck && deck.autopage && data.front) followFront(data.front);
       } else if (++failures >= 2) {
         setOnline(false);
@@ -2512,23 +2543,88 @@
   // "autopage": when another program comes to the front on the PC, open the page (or menu item)
   // whose buttons drive it. Only on a change of program, and not while the tablet is being used,
   // so a page picked by hand stays put until the user switches programs again.
-  var followed = null;
+  // It asks first: a box at the top counts down 10 seconds and then turns, unless the user says
+  // to stay, or never to ask on this tab (the tab gets "stay" in deck.json; the editor undoes it).
+  var followed = null, ask = null, ASK_SECONDS = 10;
 
   function followFront(app) {
     if (app === followed) return;
     if (Date.now() - lastActivity < 4000 || sheet || pairing) return;  // try again on a later poll
     followed = app;
-    var t = frontTarget(app);
-    if (!t) return;
+    closeAsk();  // a question about the program before is out of date
+    var here = whereNow(), t = frontTarget(app);
+    if (followPaused() || here.obj.stay || !t || isAt(t)) return;
+    askFollow(t, here);
+  }
+
+  // The open page, or its open menu item: { page, sec (null without a menu), obj (its deck entry) }.
+  function whereNow() {
+    var p = deck.pages[page];
+    if (p.sections && p.sections.length) { var s = sectionOf(page); return { page: page, sec: s, obj: p.sections[s] }; }
+    return { page: page, sec: null, obj: p };
+  }
+
+  function isAt(t) {
+    return t.page === page && (t.sec === null || sectionOf(page) === t.sec);
+  }
+
+  function moveTo(t) {
     if (t.sec !== null) {
-      var secs = deck.pages[t.page].sections, e = entryOf(menuEntries(secs), t.sec);
-      if (t.page === page && sectionOf(page) === t.sec) return;
+      var e = entryOf(menuEntries(deck.pages[t.page].sections), t.sec);
       remember('deck.sec.' + t.page, t.sec);
       if (e.members.length > 1) remember('deck.grp.' + t.page + '.' + e.name, t.sec);
-    } else if (t.page === page) {
-      return;
     }
     if (t.page !== page) go(t.page); else render();
+  }
+
+  function askFollow(t, here) {
+    var name = t.sec !== null ? deck.pages[t.page].sections[t.sec].name : deck.pages[t.page].name;
+    var el = $('ask'), left = ASK_SECONDS;
+    el.innerHTML = '';
+    el.appendChild(div('ak-title', T('자동으로 넘어가도록 설정하셨습니다')));
+    var sub = div('ak-sub', T('{n}초 뒤 {name} 화면으로 전환됩니다', { n: left, name: name }));
+    el.appendChild(sub);
+    var row = div('ak-btns'), stay = div('pill', T('여기 머물기')), now = div('pill ak-go', T('지금 넘어가기')),
+      never = div('pill', T('이 탭에서는 묻지 않기')), off = div('pill', T('잠시 끄기'));
+    row.appendChild(stay); row.appendChild(now); row.appendChild(never); row.appendChild(off);
+    el.appendChild(row);
+    el.style.display = 'block';
+    timeBar(el, ASK_SECONDS * 1000);
+    // the user may have moved on by hand meanwhile: then the countdown doesn't drag them off
+    var stillHere = function () { return page === here.page && (here.sec === null || sectionOf(page) === here.sec); };
+    ask = { timer: setInterval(function () {
+      left -= 1;
+      if (left > 0) { sub.textContent = T('{n}초 뒤 {name} 화면으로 전환됩니다', { n: left, name: name }); return; }
+      closeAsk();
+      if (stillHere()) moveTo(t);
+    }, 1000) };
+    onTap(stay, closeAsk);
+    onTap(now, function () { closeAsk(); moveTo(t); });
+    onTap(never, function () {
+      closeAsk();
+      here.obj.stay = true;
+      request('POST', '/api/stay', { page: here.page, section: here.sec, value: true }, function (st, data) {
+        if (st === 200 && data && data.ok) toast(T('이 탭에서는 다시 묻지 않아요 · 편집기에서 되돌릴 수 있어요'), true);
+        else toast((data && data.error) || T('PC에 연결할 수 없어요'));
+      });
+    });
+    // nothing follows until the pill at the top is tapped (kept on this tablet only)
+    onTap(off, function () { closeAsk(); setFollowPaused(true); });
+  }
+
+  function followPaused() { return recall('deck.follow.paused') === '1'; }
+
+  function setFollowPaused(on) {
+    remember('deck.follow.paused', on ? '1' : '');
+    $('fpause').style.display = on ? 'block' : 'none';
+    toast(on ? T('페이지 넘기기를 잠시 껐어요 · 위의 표시를 누르면 다시 켜져요') : T('페이지 넘기기를 다시 켰어요'), true);
+  }
+
+  function closeAsk() {
+    if (!ask) return;
+    clearInterval(ask.timer);
+    ask = null;
+    $('ask').style.display = 'none';
   }
 
   // The current page's menu items first, then the pages in order.
@@ -2538,9 +2634,10 @@
     for (i = 0; i < deck.pages.length; i++) if (i !== page) order.push(i);
     for (i = 0; i < order.length; i++) {
       var p = deck.pages[order[i]];
+      if (p.hidden) continue;
       if (p.sections && p.sections.length) {
-        for (j = 0; j < p.sections.length; j++) if (has(p.sections[j])) return { page: order[i], sec: j };
-      } else if (has(p)) {
+        for (j = 0; j < p.sections.length; j++) if (!p.sections[j].noFollow && !p.sections[j].hidden && has(p.sections[j])) return { page: order[i], sec: j };
+      } else if (!p.noFollow && has(p)) {
         return { page: order[i], sec: null };
       }
     }
@@ -2620,6 +2717,8 @@
   function openPlayer() { var i = playerPage(); if (i >= 0) go(i); }
   onTap($('nb-art'), openPlayer);
   onTap($('nb-text'), openPlayer);
+  $('fpause').textContent = T('페이지 넘기기 꺼짐 · 다시 켜기');
+  onTap($('fpause'), function () { setFollowPaused(false); });
   bindCmd('nb-prev', function () { return nowVideo ? 'back10' : 'prev'; });
   bindCmd('nb-play', 'playpause');
   bindCmd('nb-next', function () { return nowVideo ? 'fwd10' : 'next'; });

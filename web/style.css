@@ -159,7 +159,7 @@ html, body {
 .adot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; background: #5fbf7a; margin-right: 6px; vertical-align: 2px; }
 .mpct { position: absolute; left: 0; right: 0; top: 40px; line-height: 44px; text-align: center; font-size: 19px; font-weight: 700; color: #e8eaee; }
 .mstrip.muted .mpct { color: #e06666; font-size: 14px; }
-.abtn { position: absolute; width: 44px; height: 44px; border-radius: 22px; background: rgba(255, 255, 255, 0.08);
+.abtn { position: absolute; z-index: 1; width: 44px; height: 44px; border-radius: 22px; background: rgba(255, 255, 255, 0.08);
   text-align: center; line-height: 42px; font-size: 26px; color: #fff; }
 .abtn.down { background: rgba(255, 255, 255, 0.2); }
 .abtn svg { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; fill: #fff; }
@@ -244,6 +244,11 @@ html, body {
 .ctl.nb.main { width: 64px; height: 64px; border-radius: 32px; background: #fff; }
 .ctl.nb.main svg { fill: #15171b; }
 .ctl.nb.main.down { background-color: #d9d9d9; }
+/* on its side the strip is wide: give prev / play / next / volume room to breathe */
+@media (orientation: landscape) {
+  .ctl.nb { margin-left: 30px; }
+  #nb-text { right: 410px; }
+}
 #status { float: right; height: 72px; line-height: 72px; padding: 0 18px 0 4px; }
 #dot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; background: #5fbf7a; margin-right: 10px; vertical-align: 3px; }
 #dot.bad { background: #e06666; }
@@ -364,6 +369,23 @@ html, body {
   background: #3a2222; color: #f3d6d6; border-radius: 10px; padding: 12px 16px;
   font-size: 16px; display: none; z-index: 5; overflow: hidden;
 }
+/* "turn to the page for the program in front?" box at the top, counting down (app.js askFollow) */
+#ask { position: absolute; left: 50%; top: 18px; width: 720px; max-width: 96%; box-sizing: border-box; z-index: 6; display: none;
+  -webkit-transform: translateX(-50%); transform: translateX(-50%); text-align: center; white-space: nowrap;
+  background: #23272e; border: 1px solid #3a3f47; border-radius: 18px; padding: 16px 14px 20px; overflow: hidden;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.75); }
+#ask .tbar { background: #e8a33d; opacity: 0.8; }
+.ak-title { font-size: 21px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; }
+.ak-sub { font-size: 16px; color: #e8a33d; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; }
+.ak-btns { margin-top: 14px; }
+#ask .pill { height: 56px; line-height: 56px; padding: 0 16px; margin: 0 4px; font-size: 17px; }
+#ask .pill.ak-go { background: #fff; color: #15171b; }
+#ask .pill.ak-go.down { background: #d9d9d9; }
+/* "page following is paused" pill, top middle; tapping it turns following back on */
+#fpause { position: absolute; left: 50%; top: 8px; z-index: 6; display: none; -webkit-transform: translateX(-50%); transform: translateX(-50%);
+  height: 40px; line-height: 40px; padding: 0 18px; border-radius: 20px; white-space: nowrap; font-size: 16px; font-weight: 600;
+  background: #3a3020; color: #f0c674; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5); }
+#fpause.down { background: #4a3d28; }
 .tbar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: currentColor; opacity: 0.45; }
 #night { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: #000; display: none; z-index: 10; text-align: center; }
 /* the idle screen's content drifts a little every minute so no pixel stays lit (OLED burn-in) */

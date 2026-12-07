@@ -11,6 +11,8 @@ open a web browser, it will do.
 Dustdeck is one small program on your PC. Nothing to install on the tablet, no ads, no account, no cloud.
 Everything stays on your home network.
 
+**[Try the button editor in your browser →](https://404architect.com/demo/dustdeck/)** It is a demo with no PC behind it, so nothing runs, but every screen works.
+
 <p align="center">
 <img src="docs/screenshots/tablet-photo.png" width="45%" alt="Dustdeck running on an iPad 2">
 </p>
