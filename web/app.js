@@ -2312,8 +2312,9 @@
     var pad = Math.round(Math.min(W, H) * 0.06);
     var box = $('pl-artbox'), info = $('pl-info'), art;
     if (W >= H) {
-      // the controls beside the cover need about 470 px (shuffle, repeat and three volume buttons in one row)
-      art = Math.max(160, Math.min(H - pad * 2, Math.floor(W * 0.44), W - pad * 3 - 470));
+      // the controls beside the cover need their row of buttons in one line: about 470 px for music
+      // (shuffle, repeat, three volume), 540 px for browser video (two speeds, pin, three volume)
+      art = Math.max(160, Math.min(H - pad * 2, Math.floor(W * 0.44), W - pad * 3 - (player && player.browser ? 540 : 470)));
       box.style.left = pad + 'px';
       box.style.top = Math.floor((H - art) / 2) + 'px';
       info.style.left = (pad * 2 + art) + 'px';
@@ -2364,7 +2365,7 @@
       if (hasClass(els[i], 'music-only')) els[i].style.display = on ? 'none' : '';
     }
     if (on) addClass(player.root, 'video'); else removeClass(player.root, 'video');
-    spreadControls();
+    layoutPlayer(); // video's button row is wider, so the cover gives up some room
     fitMeta();
   }
 

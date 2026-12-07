@@ -307,6 +307,10 @@ html, body {
 #player .tools .group.left .ctl { margin: 0 16px 0 0; }
 #player.split .tools .group.right { float: right; }
 #player.split .tools .group.right .ctl { margin: 0 0 0 16px; }
+/* browser video has six buttons in that row: a little tighter, so they stay on one line */
+#player.video .ctl.speed { width: 92px; }
+#player.video .tools .group.left .ctl { margin-right: 10px; }
+#player.video.split .tools .group.right .ctl { margin-left: 10px; }
 /* Shuffle / repeat when switched on */
 #player .tools .ctl.small.on { background: #fff; }
 #player .tools .ctl.small.on svg .line { stroke: #15171b; }
