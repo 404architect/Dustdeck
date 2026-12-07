@@ -2271,9 +2271,6 @@
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
       pic.style.display = 'block';
-      // a wide picture (a video frame) gets a box of its own shape instead of a square with bars
-      var wide = ratio >= 1.1 ? Math.min(ratio, 16 / 9) : 1;
-      if (player && player.artRatio !== wide) { player.artRatio = wide; layoutPlayer(); }
       tint(img);
     };
     img.onerror = function () { var pic = $('pl-pic'); if (pic) pic.style.display = 'none'; };
@@ -2313,44 +2310,15 @@
   function layoutPlayer() {
     var W = viewW(), H = window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
-    var box = $('pl-artbox'), info = $('pl-info'), art;
-    // browser video: the video itself is on the PC, so no cover beside the controls; the title and
-    // the buttons take the middle of the page instead
-    box.style.display = player && player.browser ? 'none' : '';
-    if (player && player.browser) {
-      var vw = Math.min(W - pad * 2, 760);
-      art = 0;
-      info.style.left = Math.floor((W - vw) / 2) + 'px';
-      info.style.top = pad + 'px';
-      info.style.width = vw + 'px';
-      info.style.height = (H - pad * 2) + 'px';
-    } else if (W >= H) {
-      // the controls beside the cover need their row of buttons in one line: about 470 px for music
-      // (shuffle, repeat, three volume), 540 px for browser video (two speeds, pin, three volume)
-      art = Math.max(160, Math.min(H - pad * 2, Math.floor(W * 0.44), W - pad * 3 - (player && player.browser ? 540 : 470)));
-      box.style.left = pad + 'px';
-      box.style.top = Math.floor((H - art) / 2) + 'px';
-      info.style.left = (pad * 2 + art) + 'px';
-      info.style.top = pad + 'px';
-      info.style.width = (W - art - pad * 3) + 'px';
-      info.style.height = (H - pad * 2) + 'px';
-    } else {
-      // the controls below need their full height; the cover takes what is left
-      var need = $('pl-bottom').offsetHeight + 90;  // controls + title / artist
-      art = Math.max(120, Math.min(W - pad * 2, Math.floor(H * 0.42), H - pad * 3 - need));
-      box.style.left = Math.floor((W - art) / 2) + 'px';
-      box.style.top = pad + 'px';
-      info.style.left = pad + 'px';
-      info.style.top = (art + pad * 2) + 'px';
-      info.style.width = (W - pad * 2) + 'px';
-      info.style.height = (H - art - pad * 3) + 'px';
-    }
-    // a wide cover keeps the box's width and loses height, centred where the square was
-    var tall = Math.floor(art / ((player && player.artRatio) || 1));
-    box.style.width = art + 'px';
-    box.style.height = tall + 'px';
-    if (tall < art) box.style.top = (parseInt(box.style.top, 10) + Math.floor((art - tall) / 2)) + 'px';
-    if (parseInt(info.style.width, 10) < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
+    var info = $('pl-info'), vw = Math.min(W - pad * 2, 760);
+    // no cover box beside the controls, for music or video: the title and the buttons take the
+    // middle of the page, and the cover only tints the background
+    $('pl-artbox').style.display = 'none';
+    info.style.left = Math.floor((W - vw) / 2) + 'px';
+    info.style.top = pad + 'px';
+    info.style.width = vw + 'px';
+    info.style.height = (H - pad * 2) + 'px';
+    if (vw < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
     spreadControls();
   }
 
@@ -2553,7 +2521,6 @@
       } else {
         $('pl-pic').style.display = 'none';
         player.root.style.backgroundColor = '';
-        if (player.artRatio !== 1) { player.artRatio = 1; layoutPlayer(); }
       }
     }
     progress();
