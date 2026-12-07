@@ -982,6 +982,8 @@
   }
 
   function linkRow(b, depth, sub) {
+    // the address beside a name only when it says something the name doesn't (claude.ai · claude.ai says it twice)
+    if (sub && String(b.name || '').toLowerCase().replace(/^www\./, '') === String(sub).toLowerCase().replace(/^www\./, '')) sub = '';
     var r = bmRow(depth, '', favIcon(b), b.name, sub);
     onTap(r, openBookmark(b.id, r));
     return r;
