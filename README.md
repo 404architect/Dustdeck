@@ -46,10 +46,20 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   left (only the bookmarks bar unfolded; tap a folder to unfold it), its sites on the right, and the
   ones you open most at the top.
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
-- **Open windows**: the PC's windows like Alt+Tab, each with its program's icon. Tap one to bring
-  it to the front; minimize or close it from the tablet. When a window behind others finishes
+- **Open windows**: a list of the PC's windows like Alt+Tab, each with its program's icon. Tap one
+  and its actions fold out under it: bring to front, left or right half, maximize, move to the other
+  monitor, minimize, close. When a window behind others finishes
   something and flashes its taskbar button (a terminal's bell, a build, an AI coding agent that is
   done), the tablet says so and marks that window until you look at it.
+- **Window arranging**: buttons that put the window in front on a half or a quarter of the screen,
+  in the middle, maximized or on the next monitor; gather every window onto the main monitor; turn
+  the monitors off.
+- **Saved window layouts**: arrange your windows once, save them under a name ("Work", "Stream"),
+  and one button puts every program back where it was, size and monitor included.
+- **Monitor setups**: save which monitors are on, which one is the main one, and each one's
+  resolution and refresh rate, then switch with one tap (say, one 4K screen for work, three for
+  games). If the screens go dark, nothing sticks: unless you tap **Keep** on the tablet within
+  15 seconds, the old setup comes back.
 - **Timer and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a stopwatch with
   laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
 - **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap
@@ -102,7 +112,7 @@ Anything with a web browser that is still on your Wi-Fi. Dustdeck was built and 
 | An old phone | Works too; the buttons just get smaller |
 
 The original iPad (2010, iOS 5) is too old. If you try a device that isn't listed, tell us how it went in
-[Discussions](https://github.com/404architect/dustdeck/discussions).
+[Discussions](https://github.com/404architect/Dustdeck/discussions).
 
 ### Android tablets
 
@@ -123,7 +133,7 @@ Nothing to install from the Play Store: Dustdeck opens in the browser, the same 
 6. If the screen still goes dark or the page stops updating, turn off **Power saving** for the tablet.
 
 Dustdeck was built on an iPad 2, so Android has had less testing. If something looks wrong, tell us the
-tablet model and Android version in [Discussions](https://github.com/404architect/dustdeck/discussions).
+tablet model and Android version in [Discussions](https://github.com/404architect/Dustdeck/discussions).
 
 ## Quick start (no tech skills needed)
 
@@ -139,7 +149,7 @@ tablet model and Android version in [Discussions](https://github.com/404architec
 
 That's it. The tablet walks you through 5 to 7 after it connects. Step by step:
 
-**1. Download.** Go to [Releases](https://github.com/404architect/dustdeck/releases/latest) and
+**1. Download.** Go to [Releases](https://github.com/404architect/Dustdeck/releases/latest) and
 download `Dustdeck-<version>-windows-x64.zip`.
 
 **2. Unzip.** Unzip it into a folder of your own, such as `Documents\Dustdeck`.
@@ -322,7 +332,8 @@ For OBS on another PC, add this to `deck.json`:
 | `open` | `{"type":"open","target":"%USERPROFILE%\\Downloads"}`: files, folders, URLs |
 | `run` | `{"type":"run","path":"calc.exe","args":[]}` |
 | `text` | `{"type":"text","text":"Hello"}` |
-| `window` | `{"type":"window","cmd":"left"}`: `left`, `right`, `maximize`, `restore`, `minimize` |
+| `window` | `{"type":"window","cmd":"left"}`: `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`, `maximize`, `restore`, `minimize`, `next-monitor`, `topmost`; for all windows `gather` (onto the main monitor) and `monitors-off`; `{"type":"window","cmd":"layout","layout":"Work"}` puts back a saved layout (`"layouts"` in `deck.json`, saved from the editor) |
+| `display` | `{"type":"display","name":"Gaming"}`: switches to a saved monitor setup (`"displays"` in `deck.json`, saved from the editor); undone after 15 seconds unless kept on the tablet |
 | `media` | `{"type":"media","cmd":"playpause"}`: also `next`, `prev` |
 | `sound` | `{"type":"sound","cmd":"panel"}`: also `mute`, `micmute`, `cycle`, `device` with `"device":"Speakers"` |
 | `obs` | see above |
@@ -414,8 +425,8 @@ the server reads `web/` from disk, so edits there show up without a rebuild.
 
 ## Questions and bugs
 
-Ask questions and share ideas in [Discussions](https://github.com/404architect/dustdeck/discussions).
-Report bugs in [Issues](https://github.com/404architect/dustdeck/issues).
+Ask questions and share ideas in [Discussions](https://github.com/404architect/Dustdeck/discussions).
+Report bugs in [Issues](https://github.com/404architect/Dustdeck/issues).
 
 ## License
 

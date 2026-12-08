@@ -26,6 +26,11 @@ PC에는 Rust로 만든 작은 프로그램 하나만 돌고, 태블릿에는 �
 - 화면: Safari 9에서 돌도록 ES5 + XHR로 작성 (`web/`, 서버가 디스크에서 읽어 보내므로 고치면 바로 반영)
 - 조명: Yeelight LAN 제어 (포트 55443)
 - AI 설정: Claude Code·Gemini CLI 같은 AI에게 말로 부탁하면 버튼을 만들어 준다 ([방법](#cli-ai에게-버튼-맡기기)).
+- 윈도우 배치: 앞에 있는 윈도우를 화면 절반·4분할·가운데·최대화·다음 모니터로 보내고, 모든 윈도우를 주 모니터로 모으고, 모니터를 끈다.
+- 윈도우 배치 저장: 윈도우를 한 번 늘어놓고 이름("작업", "방송")을 붙여 저장하면, 버튼 하나로 모든 프로그램이 그 자리·크기·모니터로 돌아간다.
+- 모니터 구성 저장: 켤 모니터, 주 모니터, 해상도, 주사율을 저장해 두고 한 번에 바꾼다. 화면이 안 나와도 걱정 없다: 15초 안에 태블릿에서 **그대로 두기**를 누르지 않으면 원래대로 돌아간다.
+- 탁상 시계와 알람: 그냥 두거나 PC를 끄면 태블릿이 시계(숫자·플립·아날로그·침대맡 디지털)가 되고, 태블릿에서 알람을 맞출 수 있다.
+- 트레이에서 업데이트: 새 버전이 나오면 트레이 메뉴에서 한 번 누르면 받아서 바꾸고 다시 켠다.
 
 <p align="center">
 <img src="docs/screenshots/tablet-photo.png" height="380" alt="아이패드2에서 돌아가는 Dustdeck"> <img src="docs/screenshots/media-player-ko.png" height="380" alt="재생 화면: 가운데 큰 커버와 흐린 배경, 재생 버튼">
@@ -58,7 +63,7 @@ Dustdeck은 방식이 달라요.
 | 아마존 파이어 태블릿 | 기본 브라우저(Silk)로 열어 주세요 |
 | 안 쓰는 옛날 스마트폰 | 돼요. 버튼이 작아질 뿐이에요 |
 
-1세대 아이패드(2010년, iOS 5)는 너무 오래돼서 안 돼요. 목록에 없는 기기로 써 보셨다면 [Discussions](https://github.com/404architect/dustdeck/discussions)에 알려 주세요.
+1세대 아이패드(2010년, iOS 5)는 너무 오래돼서 안 돼요. 목록에 없는 기기로 써 보셨다면 [Discussions](https://github.com/404architect/Dustdeck/discussions)에 알려 주세요.
 
 ### 안드로이드 태블릿
 
@@ -76,7 +81,7 @@ Dustdeck은 방식이 달라요.
 6. 그래도 화면이 꺼지거나 화면이 멈춰 있으면 **절전 모드**를 꺼 주세요.
 
 Dustdeck은 아이패드2에서 만들어서 안드로이드는 시험이 덜 됐어요. 이상한 점이 있으면 태블릿 모델과 안드로이드 버전을
-[Discussions](https://github.com/404architect/dustdeck/discussions)에 알려 주세요.
+[Discussions](https://github.com/404architect/Dustdeck/discussions)에 알려 주세요.
 
 ## 쉬운 사용법 (개발자가 아니어도 돼요)
 
@@ -92,7 +97,7 @@ Dustdeck은 아이패드2에서 만들어서 안드로이드는 시험이 덜 �
 
 이러면 완성이에요. 5~7번은 연결이 끝나면 태블릿이 화면으로 안내해 줘요. 하나씩 보면:
 
-**1. 내려받기.** [Releases](https://github.com/404architect/dustdeck/releases/latest)에서 `Dustdeck-<버전>-windows-x64.zip`을 받아요.
+**1. 내려받기.** [Releases](https://github.com/404architect/Dustdeck/releases/latest)에서 `Dustdeck-<버전>-windows-x64.zip`을 받아요.
 
 **2. 압축 풀기.** `문서\Dustdeck`처럼 내 폴더에 풀어요. 버튼 설정은 `%APPDATA%\Dustdeck`에 따로 저장돼서, 업데이트하거나 폴더를 옮겨도 그대로 남아요.
 
@@ -313,7 +318,7 @@ PC 브라우저에서 `http://127.0.0.1:8090/edit`를 연다(트레이 아이콘
   마이크 채널은 기본 마이크의 입력 크기와 음소거라서, 디스코드·회의 앱 등 그 마이크를 쓰는 모든 앱에 적용된다. 음소거하면 버튼이 빨갛게 바뀐다.
 - 빠른 소리 창: 지금 재생 막대의 소리 설정(스피커+톱니) 버튼이나 `{"type":"sound"}` 버튼을 누르면 어느 페이지에서든 전체 볼륨·출력 장치·지금 소리 나는 앱이 위로 뜬다.
 - 소리 버튼 동작: `{"type":"sound","cmd":"device","device":"Realtek"}`(이름에 그 글자가 든 장치로 바꾸기), `"cycle"`(가상 장치를 빼고 다음 장치로), `"mute"`(PC 전체 음소거 켜고 끄기), `"micmute"`(마이크 음소거 켜고 끄기).
-- `{"name": "창", "type": "windows"}`: PC에 열린 창을 Alt+Tab처럼(최근에 쓴 순서, 프로그램 아이콘과 함께) 보여준다. 누르면 그 창이 앞으로 오고, 옆의 −는 최소화, ×는 한 번 더 누르면 닫기. 지금 목록에 있는 창만 다룰 수 있다.
+- `{"name": "창", "type": "windows"}`: PC에 열린 창을 Alt+Tab처럼(최근에 쓴 순서, 프로그램 아이콘과 함께) 보여준다. 목록에서 하나를 누르면 그 아래로 동작이 펼쳐진다: 앞으로, 왼쪽·오른쪽 절반, 최대화, 다른 모니터로(모니터가 둘 이상일 때), 최소화, 윈도우 닫기. 지금 목록에 있는 윈도우만 다룰 수 있다.
   뒤에 있던 창이 작업을 끝내고 작업 표시줄 버튼을 깜빡이면(터미널 벨, 빌드 완료, Claude Code 같은 AI가 일을 끝냈을 때)
   태블릿에 "작업이 끝났어요" 알림이 뜨고, 이 탭에 숫자가 붙고, 그 창이 주황색으로 표시된다. 그 창을 앞으로 가져오면 표시가 사라진다.
   Claude Code는 `/config`에서 알림 방식을 터미널 벨(`terminal_bell`)로 해 두면 끝날 때 깜빡인다.
@@ -360,7 +365,8 @@ PC가 다시 켜지면 저절로 버튼 화면으로 돌아온다.
 | type | 예시 | 설명 |
 |---|---|---|
 | `hotkey` | `{"type":"hotkey","keys":"ctrl+shift+m"}` | 단축키. `repeat`로 반복 |
-| `window` | `{"type":"window","cmd":"left"}` | 앞에 있는 창 배치: `left`·`right`(화면 절반), `maximize`(다시 누르면 원래 크기), `restore`, `minimize` |
+| `window` | `{"type":"window","cmd":"left"}` | 앞에 있는 윈도우 배치: `left`·`right`(화면 절반), `top-left`·`top-right`·`bottom-left`·`bottom-right`(4분할), `center`, `maximize`(다시 누르면 원래 크기), `restore`, `minimize`, `next-monitor`, `topmost`(항상 위). 모든 윈도우: `gather`(주 모니터로 모으기), `monitors-off`. `{"type":"window","cmd":"layout","layout":"작업"}`은 저장한 배치 불러오기(`deck.json`의 `"layouts"`, 편집 화면에서 저장) |
+| `display` | `{"type":"display","name":"게임"}` | 저장한 모니터 구성으로 바꾸기(`deck.json`의 `"displays"`, 편집 화면에서 저장). 15초 안에 태블릿에서 그대로 두지 않으면 되돌아감 |
 | `text` | `{"type":"text","text":"안녕하세요"}` | 글자 입력 |
 | `open` | `{"type":"open","target":"C:\\dev"}` | 파일·폴더·URL 열기 |
 | `run` | `{"type":"run","path":"calc.exe","args":[]}` | 프로그램 실행 |
@@ -443,8 +449,8 @@ GitHub Actions에서 빌드만 확인했으니 거친 부분이 있을 수 있�
 
 ## 질문 · 버그 제보
 
-질문이나 아이디어는 [Discussions](https://github.com/404architect/dustdeck/discussions)에,
-버그는 [Issues](https://github.com/404architect/dustdeck/issues)에 남겨 주세요.
+질문이나 아이디어는 [Discussions](https://github.com/404architect/Dustdeck/discussions)에,
+버그는 [Issues](https://github.com/404architect/Dustdeck/issues)에 남겨 주세요.
 
 ## 라이선스
 
