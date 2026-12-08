@@ -266,9 +266,14 @@ const ACTION_CARDS = [
 ];
 const cardOf = (type) => ACTION_CARDS.find((c) => c[0] === type) || ACTION_CARDS[ACTION_CARDS.length - 1];
 
+// A little picture of a page: buttons only, or a menu down the left with buttons beside it.
+const pagePic = (menu) => h('div', { class: 'pgpic' + (menu ? ' menu' : '') },
+  menu ? h('div', { class: 'pg-menu' }, [0, 1, 2, 3].map((i) => h('i', { class: i === 0 ? 'on' : '' }))) : null,
+  h('div', { class: 'pg-keys' }, Array.from({ length: menu ? 6 : 8 }, () => h('i'))));
+
 const PAGE_CARDS = [
-  ['buttons', T('버튼판'), 'grid', T('버튼을 칸에 맞춰 늘어놓아요')],
-  ['menu', T('왼쪽 메뉴 + 버튼판'), 'sliders', T('왼쪽 메뉴를 누를 때마다 버튼판이 바뀌어요')],
+  ['buttons', T('버튼판'), 'grid', T('버튼 한 판만 있어요. 버튼이 많지 않을 때 좋아요.'), pagePic(false)],
+  ['menu', T('왼쪽 메뉴 + 버튼판'), 'sliders', T('왼쪽에 메뉴가 생기고, 메뉴마다 버튼판이 따로 있어요. 버튼이 많아서 나눠 담을 때 좋아요. 예: 윈도우 · 웹 · AI'), pagePic(true)],
   ['player', T('미디어 재생'), 'play', T('지금 나오는 음악 · 영상을 크게 보여줘요')],
   ['sound', T('소리'), 'soundset', T('스피커와 프로그램별 볼륨')],
   ['notify', T('알림'), 'bell', T('PC에 온 알림을 보여줘요')],
@@ -1022,9 +1027,9 @@ function nameField(label, obj, onName) {
 
 // Page and menu panels come in tabs, so nothing sits folded away at the bottom. The tab picked
 // stays while other pages and menus are picked (going through menus to set their programs).
-// Pages and menus have three tabs like a key's (동작 / 모양 / 누르기): what is in it, how it
-// looks (name and icon, as on a key), and the rest (programs that open it, groups, export).
-const PANEL_TABS = [['content', T('내용')], ['basic', T('모양')], ['more', T('더 보기')]];
+// Pages and menus have two tabs: what is in it, and the rest (programs that open it, groups,
+// export). The name and icon are changed from the head, as on a key (see shownSwitch).
+const PANEL_TABS = [['content', T('담는 것')], ['more', T('자동 열기 · 기타')]];
 function panelTabs() {
   const cur = PANEL_TABS.some(([k]) => k === state.panelTab) ? state.panelTab : 'content';
   const bar = h('div', { class: 'seg settings-tabs' }, PANEL_TABS.map(([k, label]) =>
@@ -1088,18 +1093,26 @@ function shownSwitch(title, item, list, lastMsg, del, head) {
   if (head) {
     const tile = h('div', { class: 'preview' }, h('div', { class: 'slot big' },
       h('div', { class: 'ic' }, iconNode(head.icon)), h('div', { class: 'lb' }, item.name || '')));
-    return h('div', { class: 'b-head' }, tile, h('div', { class: 'b-name' }, kicker(head.kicker), title), sw,
-      del ? binBtn(del.label, del.fn) : null);
+    return h('div', { class: 'b-head' }, lookOpener(tile), lookOpener(h('div', { class: 'b-name' }, kicker(head.kicker), title)), sw,
+      editBtn(), del ? binBtn(del.label, del.fn) : null);
   }
   return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
+// Name and icon (and a key's look) are changed from the head: pressing the tile, the name or
+// "수정" opens the fields right under it; pressing again closes them. It stays open while other
+// items are picked, so a row of keys can be renamed one after another.
+const toggleLook = () => { state.editLook = !state.editLook; renderPanel(); };
+const lookOpener = (el) => { el.classList.add('look-open'); el.title = T('이름과 아이콘 바꾸기'); el.addEventListener('click', toggleLook); return el; };
+const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('닫기') : T('수정'));
+const lookBox = (...kids) => state.editLook ? h('div', { class: 'look-box' }, ...kids) : null;
 // the name on the small tile in a panel's head follows the name being typed
 const headTile = (name) => { const lb = document.querySelector('#panel .b-head .preview .lb'); if (lb) lb.textContent = name; };
 const offNote = (item) => item.hidden
   ? h('p', { class: 'note off-note' }, T('꺼져 있어요. 태블릿에는 안 보이지만 버튼은 그대로 남아 있어요. 다시 켜면 돌아와요.')) : null;
-const cards = (list, onPick, cur) => h('div', { class: 'cards' }, list.map(([v, name, icon, desc]) =>
-  h('button', { class: 'card' + (v === cur ? ' on' : ''), onclick: () => onPick(v) },
-    h('span', { class: 'cic' }, iconNode(icon)), h('b', {}, name), h('small', {}, desc))));
+// pic: a little picture shown in place of the icon, where words alone don't tell two apart
+const cards = (list, onPick, cur) => h('div', { class: 'cards' }, list.map(([v, name, icon, desc, pic]) =>
+  h('button', { class: 'card' + (v === cur ? ' on' : '') + (pic ? ' pic' : ''), onclick: () => onPick(v) },
+    pic ? pic.cloneNode(true) : h('span', { class: 'cic' }, iconNode(icon)), h('b', {}, name), h('small', {}, desc))));
 
 // ---------------------------------------------------------------- right panel: what to show
 
@@ -1442,7 +1455,10 @@ function pagePanel() {
     shownSwitch(title, p, state.deck.pages, T('페이지가 하나는 켜져 있어야 해요'), state.deck.pages.length > 1 ? { label: T('이 페이지 지우기'), fn: () => {
       state.deck.pages.splice(state.page, 1);
       changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
-    } } : null, { kicker: p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭'), icon: pageIcon(p) }), offNote(p), tabs].filter(Boolean);
+    } } : null, { kicker: p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭'), icon: pageIcon(p) }), offNote(p),
+    lookBox(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
+      h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') })),
+    tabs].filter(Boolean);
   if (tab === 'more') {
     const groups = [...new Set(state.deck.pages.map((x) => x.group).filter(Boolean))];
     out.push(h('label', {}, T('프로그램 연결')));
@@ -1455,12 +1471,6 @@ function pagePanel() {
       h('p', { class: 'note' }, T('같은 묶음 이름을 적은 페이지끼리 아래 탭 한 칸으로 합쳐지고, 화면 위쪽 탭으로 나뉘어요.')),
       h('button', { class: 'wide', onclick: () => exportPages([p], 'dustdeck-' + p.name) }, T('이 페이지 파일로 내보내기')),
       h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
-    return out;
-  }
-  if (tab === 'basic') {
-    out.push(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
-      h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') }),
-      h('p', { class: 'note' }, T('탭 순서는 왼쪽 태블릿 화면에서 탭을 끌어서 바꿔요.')));
     return out;
   }
   // 내용: what the page holds
@@ -1503,16 +1513,13 @@ function menuPanel() {
       state.focus = 'help';
       setRows(p, rows, row.secs[0] || p.sections.find((x) => x !== sel));
     } } : null, { kicker: inGroup ? T('왼쪽 메뉴 "{g}" 안의 탭', { g: row.group }) : T('왼쪽 메뉴'),
-      icon: sel.icon || (sel.type === 'bookmarks' ? 'bookmark' : sel.type === 'chat' ? 'chat' : 'grid') }), offNote(sel), tabs].filter(Boolean);
+      icon: sel.icon || (sel.type === 'bookmarks' ? 'bookmark' : sel.type === 'chat' ? 'chat' : 'grid') }), offNote(sel),
+    lookBox(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; headTile(n); }),
+      h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); renderPanel(); })),
+    tabs].filter(Boolean);
   if (tab === 'more') {
     return out.concat(h('label', {}, T('프로그램 연결')), followFields(sel, sel.type ? null : T('이 메뉴를 열 프로그램')),
       menuMore(p, rows, row, ri, sel, inGroup));
-  }
-  if (tab === 'basic') {
-    out.push(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; headTile(n); }),
-      h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); renderPanel(); }),
-      h('p', { class: 'note' }, T('메뉴와 탭의 순서는 왼쪽 태블릿 화면에서 끌어서 바꿔요.')));
-    return out;
   }
   // 내용: its kind, then what that kind holds
   out.push(h('label', {}, T('종류')), h('select', { onchange: (e) => {
@@ -1672,22 +1679,21 @@ function buttonPanel() {
   const pressNote = { once: T('누르면 바로 해요.'), twice: T('실수로 누르지 않게, 한 번 더 눌러야 해요.'),
     long: T('실수로 누르지 않게, 0.5초 넘게 누르고 있어야 해요. 짧게 누르면 안내만 떠요.') }[pressNow];
 
-  // three tabs: what it does, how it looks, how it is pressed. The key and its name stay on top.
-  const TABS = [['action', T('동작')], ['look', T('모양')], ['press', T('누르기')]];
+  // two tabs: what it does, and how it must be pressed. Its look opens from the head.
+  const TABS = [['action', T('하는 일')], ['press', T('누르는 법')]];
   const tab = TABS.some(([k]) => k === state.buttonTab) ? state.buttonTab : 'action';
   const tabs = h('div', { class: 'seg settings-tabs' }, TABS.map(([k, t]) =>
     h('button', { class: k === tab ? 'on' : '', onclick: () => { state.buttonTab = k; renderPanel(); } }, t)));
   // deleting is about the key itself, whatever tab is open: it sits in the head, beside its name
   const del = binBtn(T('이 버튼 지우기'), () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); });
-  const head = [h('div', { class: 'b-head' }, preview, h('div', { class: 'b-name' }, kicker(T('버튼')), titleEl(b.label || T('이름 없음'))), del), tabs];
-  if (tab === 'look') return [...head,
-    h('label', {}, T('이름')), label,
+  const head = [h('div', { class: 'b-head' }, lookOpener(preview), lookOpener(h('div', { class: 'b-name' }, kicker(T('버튼')), titleEl(b.label || T('이름 없음')))), editBtn(), del),
+    lookBox(h('label', {}, T('이름')), label,
     h('label', {}, T('작은 글씨 (이름 아래)')),
     h('input', { value: b.sub || '', placeholder: T('비워 둬도 돼요'), oninput: (e) => { b.sub = e.target.value; refresh(); } }),
     h('label', {}, T('아이콘')), icons,
     h('button', { style: 'margin-top:6px', onclick: () => upload.click() }, T('내 그림 올리기')), upload,
-    h('label', {}, T('배경색')), swatches,
-  ];
+    h('label', {}, T('배경색')), swatches),
+    tabs].filter(Boolean);
   if (tab === 'press') return [...head,
     h('label', {}, T('누르는 방식')), pressSeg,
     h('p', { class: 'note' }, pressNote),

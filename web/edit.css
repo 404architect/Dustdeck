@@ -283,6 +283,15 @@ label.check.toggle { margin-top: 20px; font-size: 15px; padding: 12px; border: 1
 .card.on { border-color: var(--accent); }
 .card b { font-size: 15px; font-weight: 600; color: var(--text); }
 .card small { font-size: 14px; color: var(--muted); line-height: 1.4; }
+/* a little picture of a page on its card: a tablet frame with buttons, and a menu down the left */
+.pgpic { display: flex; gap: 4px; width: 100%; height: 64px; padding: 5px; margin-bottom: 6px; box-sizing: border-box;
+  border-radius: 8px; background: #0c0d0f; box-shadow: inset 0 0 0 1px var(--line); }
+.pg-menu { flex: none; width: 22%; display: flex; flex-direction: column; gap: 3px; padding-right: 4px; border-right: 1px solid var(--line); }
+.pg-menu i { flex: 1; border-radius: 3px; background: rgba(255, 255, 255, .07); }
+.pg-menu i.on { background: rgba(255, 255, 255, .25); }
+.pg-keys { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.pgpic.menu .pg-keys { grid-template-columns: repeat(3, 1fr); }
+.pg-keys i { border-radius: 3px; background: rgba(255, 255, 255, .2); }
 .cic { width: 24px; height: 24px; color: var(--text2); display: flex; margin-bottom: 8px; }
 .cic span { display: flex; width: 100%; }
 .cic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -399,6 +408,13 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
   background: none; color: #e06666; cursor: pointer; font-size: 13px; white-space: nowrap; }
 .p-del:hover { color: #e06666; background: rgba(224, 102, 102, .1); }
 .p-del[data-armed] { color: #fff; background: #c94f4f; }
+/* 수정: beside 지우기, opens the name and icon under the head; the tile and name open it too */
+.p-edit { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line, #333); border-radius: 8px;
+  background: none; color: inherit; cursor: pointer; font-size: 13px; white-space: nowrap; }
+.p-edit:hover, .p-edit.on { background: rgba(255, 255, 255, .08); }
+.look-open { cursor: pointer; border-radius: 10px; }
+.look-open:hover { outline: 1px dashed rgba(255, 255, 255, .25); outline-offset: 3px; }
+.look-box { margin: 0 0 14px; padding: 4px 14px 14px; border: 1px solid var(--line, #333); border-radius: 12px; }
 .m-tab.off { opacity: .45; }
 .m-tab.off .m-tl { text-decoration: line-through; }
 .note.off-note { color: var(--warn, #e0a030); }
