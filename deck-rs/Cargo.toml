@@ -1,6 +1,6 @@
 [package]
 name = "dustdeck"
-version = "2.0.15"
+version = "2.0.16"
 edition = "2021"
 description = "LAN button panel server for old iPads (Windows)"
 
