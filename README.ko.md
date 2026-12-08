@@ -40,6 +40,10 @@ PC에는 Rust로 만든 작은 프로그램 하나만 돌고, 태블릿에는 �
 <img src="docs/screenshots/buttons-web.png" width="19%" alt="왼쪽 메뉴가 있는 버튼판"> <img src="docs/screenshots/buttons-lights.png" width="19%" alt="조명 버튼"> <img src="docs/screenshots/buttons-video-player.png" width="19%" alt="동영상 플레이어 단축키"> <img src="docs/screenshots/pc-status.png" width="19%" alt="PC 상태"> <img src="docs/screenshots/notifications.png" width="19%" alt="윈도우 알림">
 </p>
 
+<p align="center">
+<img src="docs/screenshots/windows-ko.png" width="24%" alt="윈도우 제어: 누르면 동작이 펼쳐짐(앞으로, 절반, 최대화, 다른 모니터, 최소화, 닫기)"> <img src="docs/screenshots/monitor-setup-ko.png" width="24%" alt="모니터 구성을 바꾸면 태블릿이 그대로 둘지 묻고, 15초 뒤 원래대로"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="탁상 시계 모양: 숫자, 플립, 아날로그, 침대맡 디지털"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="타이머">
+</p>
+
 ## 듀얼 모니터로 쓰면 안 되나요?
 
 유튜브에는 구형 태블릿을 듀얼 모니터로 쓰는 방법이 대부분이에요. 그런데 그러려면 케이블로 연결해야 하고,

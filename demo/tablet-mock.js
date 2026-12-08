@@ -105,7 +105,7 @@
       else if (b.cmd === 'min') { w.min = true; w.front = false; }
       else { for (var j = 0; j < wins.length; j++) wins[j].front = false; w.front = true; w.min = false; w.done = false; }
     }
-    return { ok: true, windows: wins };
+    return { ok: true, windows: wins, monitors: 2, arrange: true };
   }
 
   // ---- sound
@@ -170,7 +170,7 @@
       if (path === '/api/notify') return notifyList();
       if (path === '/api/status') return status();
       if (path === '/api/bookmarks') return bookmarks();
-      if (path === '/api/windows') return { ok: true, windows: wins };
+      if (path === '/api/windows') return { ok: true, windows: wins, monitors: 2, arrange: true };
       if (path === '/api/sound') return snd;
       if (path === '/api/running') return { ok: true, app: '' };
       if (path === '/api/chat') return { ok: false, error: S('데모에는 방송 채팅이 없어요', 'No stream chat in the demo') };

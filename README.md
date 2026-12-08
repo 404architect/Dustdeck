@@ -84,6 +84,10 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   in the tray menu downloads it, swaps the program files and restarts.
 - Korean and English interface.
 
+<p align="center">
+<img src="docs/screenshots/windows.png" width="24%" alt="Open windows: tap one and its actions fold out (front, halves, maximize, other screen, minimize, close)"> <img src="docs/screenshots/monitor-setup.png" width="24%" alt="After switching monitor setups the tablet asks: keep it, or it goes back in 15 seconds"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="Desk clock faces: numbers, flip, analog, bedside digital"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="Timer with one-tap presets">
+</p>
+
 ## Why not just use it as a second monitor?
 
 Most videos about old tablets show how to turn them into a second screen. That needs a cable, and on
