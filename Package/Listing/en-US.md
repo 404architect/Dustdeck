@@ -18,6 +18,7 @@ That dusty tablet in your drawer finally has a job.
 • Turns an old tablet or phone into a touch button panel for your PC
 • Works in the tablet's web browser, even on an iPad 2 (iOS 9): nothing to install on the tablet
 • Media, sound, notifications, bookmarks, PC status, windows, touchpad, timer and stream chat
+• Set up by AI: tell an AI assistant on your PC what you want, and it builds the buttons with the included dustdeck-cli tool
 • Over your home Wi-Fi: the tablet stays on its own charger, no cable to the PC
 • Free. No ads, no account, no cloud.
 
@@ -41,8 +42,8 @@ On the PC, from the tablet
 For streamers
 Switch OBS scenes, start and stop recording or streaming, mute sources; buttons light up while they are live. Twitch and YouTube live chat on the tablet, with paid messages highlighted.
 
-Set up in plain words
-Edit buttons in the editor that opens in your browser, or ask an AI coding assistant to build them for you with the included dustdeck-cli command.
+Set up by asking an AI
+Dustdeck comes with dustdeck-cli, a command-line tool made for AI assistants. If you use an AI assistant that can run commands on your PC, just say what you want: "an OBS page with a button for each scene", "a Games menu with what I have installed", "volume buttons for my music app". It looks up your installed programs, OBS scenes and sound devices by itself and builds the buttons; every change is checked before it is saved and reaches the tablet in seconds. No button format to learn. Prefer to do it yourself? The button editor opens in your browser: click a slot and pick what it should do.
 
 Private by design
 Dustdeck works only on your home network. The tablet pairs with a one-time number from the PC, and nothing is sent to us. Open source under the MIT license.
@@ -70,7 +71,8 @@ After installing, open Dustdeck from the Start menu. The button editor opens and
 12. Twitch and YouTube live chat
 13. Timer and stopwatch
 14. Nine color themes, English and Korean
-15. Home network only: no account, no cloud
+15. Set up by AI: the included dustdeck-cli lets an AI assistant build your buttons
+16. Home network only: no account, no cloud
 
 ## Search terms
 
@@ -80,7 +82,7 @@ old tablet
 hotkeys
 streaming controller
 media controller
-touch control panel
+AI button setup
 
 ## Screenshots (captions)
 

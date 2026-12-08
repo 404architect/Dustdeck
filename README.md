@@ -11,6 +11,12 @@ open a web browser, it will do.
 Dustdeck is one small program on your PC. Nothing to install on the tablet, no ads, no account, no cloud.
 Everything stays on your home network.
 
+**Set it up by just asking an AI.** Dustdeck comes with `dustdeck-cli`, a command-line tool, so an AI
+assistant on your PC (Claude Code, Gemini CLI, Codex and the like) can build and change your buttons for you.
+Say what you want ("an OBS page with a button per scene", "a Games menu with what I have installed"); it
+looks up your programs, scenes and sound devices itself. No button format to learn
+([how](#let-an-ai-assistant-set-up-your-buttons)).
+
 **[Try the demo in your browser →](https://404architect.com/demo/dustdeck/)** It has the tablet screen (media, notifications, bookmarks, PC status, touchpad) and the PC editor running on sample data. There is no PC behind it, so nothing actually runs.
 
 <p align="center">
