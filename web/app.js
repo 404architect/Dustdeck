@@ -520,6 +520,8 @@
     ts.bottom = RAILSIDE ? (s + TABGAP * 2) + 'px' : '0';
     ts.overflowY = RAILSIDE ? 'auto' : '';
     ts.webkitOverflowScrolling = RAILSIDE ? 'touch' : '';
+    // the page stops touch scrolling outside areas marked 'scroll' (no rubber-banding of the whole app)
+    tabs.className = RAILSIDE ? 'scroll' : '';
     sizeTileContent(s);
     // a long name ("Notifications" on a small tile) gets a smaller font before it is cut off;
     // measured on a loose copy of the text, since the label itself clips to whole pixels
