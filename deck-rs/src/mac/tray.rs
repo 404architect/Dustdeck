@@ -85,9 +85,9 @@ pub fn run(port: u64, url: String) {
     let menu = Menu::new();
     let _ = menu.append_items(&[&open, &address, &log, &PredefinedMenuItem::separator(), &quit]);
 
-    let mut builder = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("Dustdeck").with_icon_as_template(true);
+    let mut builder = TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("Dustdeck");
     match icon() {
-        Some(i) => builder = builder.with_icon(i),
+        Some(i) => builder = builder.with_icon_templated(i),
         None => builder = builder.with_title("Dustdeck"),
     }
     let _tray = match builder.build() {
