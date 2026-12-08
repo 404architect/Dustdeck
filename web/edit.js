@@ -1335,7 +1335,7 @@ function chatFields(p) {
 }
 
 function newPagePanel() {
-  return [kicker(T('아래 탭')), titleEl(T('어떤 페이지를 만들까요?')), cards(PAGE_CARDS, newPage),
+  return [kicker(T('페이지')), titleEl(T('어떤 페이지를 만들까요?')), cards(PAGE_CARDS, newPage),
     h('h3', { class: 'sub-h' }, T('다른 곳에서 만든 페이지')), importButton(),
     h('p', { class: 'note' }, T('내보낸 페이지 파일(.json)이나 다른 PC의 deck.json을 고르면 그 페이지들이 뒤에 붙어요. 그림도 함께 와요.'))];
 }
@@ -1458,7 +1458,7 @@ function pagePanel() {
     shownSwitch(title, p, state.deck.pages, T('페이지가 하나는 켜져 있어야 해요'), state.deck.pages.length > 1 ? { label: T('이 페이지 지우기'), fn: () => {
       state.deck.pages.splice(state.page, 1);
       changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
-    } } : null, { kicker: p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭'), icon: pageIcon(p) }), offNote(p),
+    } } : null, { kicker: p.group ? T('페이지 · 묶음 "{g}"', { g: p.group }) : T('페이지'), icon: pageIcon(p) }), offNote(p),
     lookBox(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
       h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') })),
     tabs].filter(Boolean);
@@ -1467,11 +1467,11 @@ function pagePanel() {
     out.push(h('label', {}, T('프로그램 연결')));
     if (hasMenu(p)) out.push(h('p', { class: 'note' }, T('왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 "더 보기" 탭을 보세요.')));
     else out.push(followFields(p, isButtons(p) ? T('이 페이지를 열 프로그램') : null));
-    out.push(h('label', {}, T('묶음 (아래 탭 한 칸으로 합치기)')),
+    out.push(h('label', {}, T('묶음 (페이지 칸 하나로 합치기)')),
       h('input', { value: p.group || '', list: 'page-group-names', placeholder: T('없음'),
         onchange: (e) => { const g = e.target.value.trim(); if (g) p.group = g; else delete p.group; changed(); renderAll(); } }),
       h('datalist', { id: 'page-group-names' }, groups.map((g) => h('option', { value: g }))),
-      h('p', { class: 'note' }, T('같은 묶음 이름을 적은 페이지끼리 아래 탭 한 칸으로 합쳐지고, 화면 위쪽 탭으로 나뉘어요.')),
+      h('p', { class: 'note' }, T('같은 묶음 이름을 적은 페이지끼리 왼쪽 페이지 칸 하나로 합쳐지고, 화면 위쪽 탭으로 나뉘어요.')),
       h('button', { class: 'wide', onclick: () => exportPages([p], 'dustdeck-' + p.name) }, T('이 페이지 파일로 내보내기')),
       h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
     return out;
