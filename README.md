@@ -63,7 +63,10 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 - **A calm look**: a quiet dark screen where the buttons carry the color, tinted by
   what they do (windows, programs, websites, media, files, power). Buttons that start a program show
   that program's own icon. Nine color themes to pick from.
-- **Update notice**: once a day Dustdeck checks GitHub and tells you when a new version is out.
+- **Desk clock and alarm**: left alone, or with the PC off, the tablet becomes a clock (numbers,
+  flip, analog or a bedside digital face) with an alarm you set on the tablet itself.
+- **Updates from the tray**: once a day Dustdeck checks GitHub; when a new version is out, one click
+  in the tray menu downloads it, swaps the program files and restarts.
 - Korean and English interface.
 
 ## Why not just use it as a second monitor?
@@ -214,8 +217,10 @@ the zip, so you can check that your download is the one published here
 treat that network as **Private** (Settings → Network → your connection → Private network). If you
 dismissed the firewall question, allow `dustdeck.exe` in Windows Security → Firewall → Allow an app.
 
-**Updating:** quit Dustdeck from the tray, unzip the new version over the old folder, start it
-again. Your `deck.json`, icons and pairing are kept.
+**Updating:** right-click the tray icon → **Update to 2.x.x** (or **Check for updates**). Dustdeck
+downloads the new version, replaces its program files and starts again. Your `deck.json`, icons and
+pairing are kept. By hand: quit Dustdeck from the tray, unzip the new version over the old folder,
+start it again.
 
 ## Editing buttons
 
@@ -328,11 +333,19 @@ and `"hold": {action}` (run when the button is held down).
 A page or menu item opens for the programs in its `"apps": ["photoshop.exe"]`, or, without that, for
 the `"app"` of its hotkey buttons.
 
-After 10 minutes untouched the tablet shows an **idle screen**: a clock, the date and what's playing,
-on black. Set the time in the editor's Settings, or `"idle": minutes` in `deck.json`
-(`0` turns it off). The text moves a little every minute so nothing burns into OLED screens. A tap
-brings the buttons back without pressing one. In the `"night": {"start": "23:00", "end": "07:00"}`
-hours it comes up after 3 minutes and is dimmer.
+After 10 minutes untouched, or half a minute after the PC goes off, the tablet shows an **idle
+screen**: a clock, the date and what's playing, on black. When the PC is back, the buttons come back
+by themselves. In the editor's Settings → **Clock** pick the face (numbers, flip, analog, bedside
+digital), its size and the time (`"idle": minutes` in `deck.json`, `0` turns it off), and
+**Show it on the tablet** to see it there at once. On OLED screens the clock moves a little every
+minute so nothing burns in (on Auto, older iPads, which are all LCD, keep it still). A tap brings
+the buttons back without pressing one. In the `"night": {"start": "23:00", "end": "07:00"}` hours it
+comes up after 3 minutes and is dimmer.
+
+**Alarm**: tap **Alarm** at the bottom of the idle screen, set the time and switch it on. It rings
+every day at that time, also with the PC off, as long as the page stays open and the tablet's
+screen doesn't lock. **Snooze** puts it off 5 minutes. iPads stay silent while the side switch is
+on mute (the screen still flashes).
 
 The Sound page's mixer has a **Mic** channel next to the PC volume: the default microphone's level and
 mute, which every app that records from it hears.
@@ -345,8 +358,9 @@ mute, which every app that records from it hears.
 - The editor only answers the PC itself.
 - `token.txt` holds the pairing key. **Disconnect all tablets** in the tray menu makes a new one.
 - Once a day Dustdeck asks GitHub (`api.github.com`) for the number of the latest release. Nothing
-  about you or your buttons is sent, and nothing is downloaded: it only tells you. Turn it off in the
-  editor's Settings (**Tell me when a new version is out**) or with `dustdeck-cli updates off`.
+  about you or your buttons is sent. Nothing is downloaded until you pick **Update** in the tray menu,
+  and then only the release's zip from GitHub. Turn the check off in the editor's Settings
+  (**Tell me when a new version is out**) or with `dustdeck-cli updates off`.
 
 ## Notes
 

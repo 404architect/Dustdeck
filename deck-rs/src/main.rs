@@ -102,7 +102,18 @@ fn main() {
     http::set_token(token);
     http::set_address(&url);
 
-    let server = match tiny_http::Server::http(format!("0.0.0.0:{port}")) {
+    // After an update the old process is still ending: wait a little for it to let the port go.
+    let after_update = std::env::args().any(|a| a == "--after-update");
+    let mut bound = tiny_http::Server::http(format!("0.0.0.0:{port}"));
+    for _ in 0..(if after_update { 40 } else { 0 }) {
+        if bound.is_ok() {
+            break;
+        }
+        thread::sleep(std::time::Duration::from_millis(250));
+        bound = tiny_http::Server::http(format!("0.0.0.0:{port}"));
+    }
+    update::clean_up();
+    let server = match bound {
         Ok(s) => std::sync::Arc::new(s),
         Err(e) => {
             // Usually Dustdeck is already running and the user started it again looking for it:

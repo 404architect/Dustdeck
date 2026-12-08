@@ -68,7 +68,18 @@
   function removeClass(el, c) {
     el.className = (' ' + el.className + ' ').replace(' ' + c + ' ', ' ').replace(/^\s+|\s+$/g, '');
   }
+  // offlineSince: when the PC stopped answering (0 while it answers). Half a minute without the PC
+  // turns the tablet into the idle clock (see tick); when the PC is back, the buttons come back.
+  var offlineSince = 0;
+  // clockNow: the editor asked for the idle clock; it stays up until the tablet is touched
+  var showClockSeen = null, clockNow = false;
   function setOnline(ok) {
+    if (!ok && !offlineSince) offlineSince = Date.now();
+    if (ok && offlineSince) {
+      offlineSince = 0;
+      lastActivity = Date.now();  // the PC is back: leave the clock for the buttons
+      tick();
+    }
     var b = $('editbtn');
     if (!b) return;
     if (ok) { removeClass(b, 'off'); removeClass($('dot'), 'bad'); } else { addClass(b, 'off'); addClass($('dot'), 'bad'); }
@@ -1332,18 +1343,24 @@
       tm.end = 0;
       tm.left = 0;
       tmSave();
-      ring();
+      ring(T('{d} 타이머', { d: minsText(Math.round(tm.dur / 60000)) }), '00:00', false);
     }
+    alarmCheck();
     if (tmEls) tmDraw();
     if (nightOn) setText('n-timer', tm.end ? T('타이머') + ' ' + countText(tmLeft()) : '');
   }
 
-  function ring() {
+  // The whole-screen call for the timer and the alarm. snooze: offer "again in 5 minutes".
+  function ring(title, sub, snooze) {
     ringing = true;
     lastActivity = Date.now();
+    hideAlarmPanel();
     if (nightOn) tick();  // wake the idle screen
     var el = $('ring');
-    $('r-sub').textContent = minsText(Math.round(tm.dur / 60000));
+    $('r-title').textContent = title;
+    $('r-sub').textContent = sub;
+    $('r-snooze').style.display = snooze ? 'inline-block' : 'none';
+    $('r-ok').textContent = snooze ? T('중단') : T('확인');
     el.style.display = 'block';
     var n = 0;
     beep();
@@ -1359,6 +1376,81 @@
     $('ring').style.display = 'none';
     $('ring').className = '';
     if (tmEls) tmDraw();
+  }
+
+  // ---- alarm. Set on the tablet from the idle screen and kept there (localStorage), so it rings
+  // with the PC off too, as long as this page stays open and the iPad's screen does not lock.
+  // Every day at the time while it is on; "5 minutes again" puts it off once.
+  var alarm = { on: false, time: '07:00', snooze: 0, last: '' };
+  (function () {
+    try {
+      var a = JSON.parse(localStorage.getItem('deck.alarm') || 'null');
+      if (a && typeof a.time === 'string') alarm = a;
+    } catch (e) { /* start with none */ }
+  })();
+  function alarmSave() { remember('deck.alarm', JSON.stringify(alarm)); drawAlarm(); }
+
+  function alarmCheck() {
+    if (ringing) return;
+    var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes()), key = now.toDateString() + ' ' + alarm.time;
+    if (alarm.on && hm === alarm.time && alarm.last !== key) {
+      alarm.last = key;
+      alarm.snooze = 0;
+      alarmSave();
+      ring(T('알람'), alarm.time, true);
+    } else if (alarm.snooze && Date.now() >= alarm.snooze) {
+      alarm.snooze = 0;
+      alarmSave();
+      ring(T('알람'), alarm.time, true);
+    }
+  }
+
+  // a small alarm clock (two bells, a face with hands, feet)
+  var ALARM_SVG = '<svg viewBox="0 0 24 24"><path d="M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 9.5V13l2.5 1.5M3.5 6.5l3-3M20.5 6.5l-3-3M7.5 19l-2 2.5M16.5 19l2 2.5"/></svg>';
+
+  function drawAlarm() {
+    var el = $('n-alarm');
+    el.className = alarm.on || alarm.snooze ? 'on' : '';
+    // what is set (and how long until it rings), then the button that opens the alarm settings
+    var st;
+    if (alarm.snooze) st = T('{t}에 다시 울려요', { t: pad(new Date(alarm.snooze).getHours()) + ':' + pad(new Date(alarm.snooze).getMinutes()) });
+    else if (alarm.on) st = alarm.time + '  ·  ' + untilText(alarm.time);
+    else st = T('알람 꺼짐');
+    var html = '<span class="na-st">' + ALARM_SVG + esc(st) + '</span><span class="na-btn">' + esc(T('알람 설정')) + '</span>';
+    if (el.innerHTML !== html) el.innerHTML = html;
+    if ($('n-apanel').style.display !== 'block') return;
+    var p = alarm.time.split(':');
+    setText('ap-h', p[0]);
+    setText('ap-m', p[1]);
+    $('ap-on').className = alarm.on ? 'on' : '';
+    $('ap-note').textContent = alarm.on ? T('매일 {t}에 울려요 ({u}). PC가 꺼져도 울리니 이 화면을 켜 둔 채로 두세요.', { t: alarm.time, u: untilText(alarm.time) })
+      : T('켜면 매일 이 시간에 울려요.');
+  }
+
+  // "in 7 h 45 min" until the next hh:mm
+  function untilText(hm) {
+    var p = hm.split(':'), now = new Date(), m = (parseInt(p[0], 10) * 60 + parseInt(p[1], 10) - now.getHours() * 60 - now.getMinutes() + 1440) % 1440 || 1440;
+    var h = Math.floor(m / 60);
+    return h ? T('{h}시간 {m}분 뒤', { h: h, m: m % 60 }) : T('{m}분 뒤', { m: m });
+  }
+
+  function alarmShift(dh, dm) {
+    var p = alarm.time.split(':'), t = (parseInt(p[0], 10) * 60 + parseInt(p[1], 10) + dh * 60 + dm + 1440) % 1440;
+    if (dm) t = Math.round(t / 5) * 5 % 1440;  // minutes go in fives
+    alarm.time = pad(Math.floor(t / 60)) + ':' + pad(t % 60);
+    alarm.on = true;
+    alarm.snooze = 0;
+    alarm.last = '';
+    audioUnlock();
+    alarmSave();
+  }
+
+  function showAlarmPanel() { audioUnlock(); $('n-apanel').style.display = 'block'; drawAlarm(); }
+  function hideAlarmPanel() { $('n-apanel').style.display = 'none'; }
+
+  function alarmUi(t) {
+    for (var n = t; n && n !== document; n = n.parentNode) if (n.id === 'n-alarm' || n.id === 'n-apanel') return true;
+    return false;
   }
 
   function buildTimer() {
@@ -1486,7 +1578,7 @@
     var form = document.createElement('form'), input = document.createElement('input'), send = div('rsend', 'Enter');
     form.className = 'rform';
     input.className = 'rtext';
-    input.setAttribute('placeholder', T('치는 대로 PC에 바로 들어가요'));
+    input.setAttribute('placeholder', T('눌러서 키보드 열기'));
     input.setAttribute('autocomplete', 'off');
     input.setAttribute('autocorrect', 'off');
     input.setAttribute('autocapitalize', 'off');
@@ -2655,6 +2747,11 @@
         }
         showUpdate(data.update);
         if (deck) checkWinDone(data.windone);
+        // the editor's "show on the tablet" button: the idle clock now (the first number seen is only noted)
+        if (typeof data.showClock === 'number') {
+          if (showClockSeen !== null && data.showClock > showClockSeen) { clockNow = true; tick(); }
+          showClockSeen = data.showClock;
+        }
         if (deck && data.version !== deck.version) loadDeck(); else applyLights();
         $('fpause').style.display = deck && deck.autopage && followPaused() ? 'block' : 'none';
         if (deck && deck.autopage && data.front) followFront(data.front);
@@ -2775,7 +2872,8 @@
 
   // The idle screen: a clock, the date and what's playing, on black. It comes up when the tablet
   // has not been touched for deck.idle minutes (10 if not set, 0 = never), or for 3 minutes in
-  // the night hours (deck.night), dimmer then. The first touch only wakes it.
+  // the night hours (deck.night), dimmer then, and when the PC has been off for half a minute.
+  // The first touch only wakes it.
   var DAYS = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var driftAt = 0;
@@ -2785,14 +2883,23 @@
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAYS.ko[d.getDay()] + '요일';
   }
 
+  // Whether the idle screen drifts: deck.clock.move if set in the editor; otherwise only where the
+  // screen might be OLED. An iPad on iOS 12 or older is always LCD (the first OLED iPad came with
+  // iPadOS 17, and newer iPads don't say their model), so those keep still.
+  function clockMoves() {
+    var m = deck && deck.clock && deck.clock.move;
+    if (m === true || m === false) return m;
+    var ua = navigator.userAgent, ios = parseInt((/OS (\d+)_/.exec(ua) || [])[1], 10) || 0;
+    return !(/iPad|iPhone|iPod/.test(ua) && ios && ios <= 12);
+  }
+
   function idleMinutes() {
     var v = deck && deck.idle;
     return typeof v === 'number' ? v : 10;
   }
 
   function tick() {
-    var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes());
-    setText('n-clock', hm);
+    var now = new Date();
     setText('n-date', dateLine(now));
     var n = deck && deck.night, idle = Date.now() - lastActivity, night = false, show;
     if (n && n.start && n.end) {
@@ -2800,27 +2907,46 @@
       night = s < e ? (m >= s && m < e) : (m >= s || m < e);
     }
     var mins = idleMinutes();
-    show = !!deck && !pairing && ((night && idle > 180000) || (mins > 0 && idle > mins * 60000));
+    // no PC for half a minute (and not just touched): a desk clock until the PC is back
+    var pcOff = offlineSince && Date.now() - offlineSince > 30000 && idle > 30000;
+    show = !!deck && !pairing && (clockNow || pcOff || (night && idle > 180000) || (mins > 0 && idle > mins * 60000));
     if (show !== nightOn) {
       nightOn = show;
+      driftAt = 0;
       $('night').style.display = show ? 'block' : 'none';
+      if (show) drawAlarm(); else hideAlarmPanel();
       driftAt = 0;
     }
     if (!show) return;
     $('night').className = night ? '' : 'day';
-    // move to a new spot about once a minute, within a box that keeps it on screen
+    drawAlarm();
+    if (window.deckClock) {
+      var ch = window.deckClock.draw($('n-clock'), deck.clock, now, 1, night);
+      $('n-clock').style.top = (30 - ch) + 'px';
+      // centre the clock and the date on the screen; the song, timer and alarm lines hang below
+      $('n-box').style.marginTop = -Math.round((108 - ch) / 2) + 'px';  // 108: the date's foot (36 + 42) + 30
+    }
+    // move to a new spot about once a minute, within a box that keeps it on screen (OLED burn-in);
+    // screens that can't burn in (see clockMoves) stay put in the middle
     if (Date.now() - driftAt > 60000) {
       driftAt = Date.now();
-      var dx = Math.round((Math.random() - 0.5) * Math.min(160, window.innerWidth * 0.2));
-      var dy = Math.round((Math.random() - 0.5) * Math.min(240, window.innerHeight * 0.3));
+      var moves = clockMoves();
+      var dx = moves ? Math.round((Math.random() - 0.5) * Math.min(70, window.innerWidth * 0.1)) : 0;
+      var dy = moves ? Math.round((Math.random() - 0.5) * Math.min(70, window.innerHeight * 0.1)) : 0;
       var tr = 'translate(' + dx + 'px,' + dy + 'px)', box = $('n-box');
       box.style.webkitTransform = tr;
       box.style.transform = tr;
+      var al = $('n-alarm');  // the alarm line moves along (only sideways and up: it sits at the bottom)
+      tr = 'translate(' + dx + 'px,' + Math.min(0, dy) + 'px)';
+      al.style.webkitTransform = tr;
+      al.style.transform = tr;
     }
   }
 
-  function activity() {
+  function activity(e) {
+    if (nightOn && e && alarmUi(e.target)) return;  // setting the alarm keeps the idle screen up
     lastActivity = Date.now();
+    clockNow = false;
     if (nightOn) tick();
   }
 
@@ -2863,6 +2989,18 @@
   setInterval(tick, 5000);
   setInterval(tmCheck, 250);
   onTap($('ring'), ringStop);
+  onTap($('r-snooze'), function () {
+    alarm.snooze = Date.now() + 5 * 60000;
+    alarmSave();
+    ringStop();
+  });
+  onTap($('n-alarm'), showAlarmPanel);
+  onTap($('ap-h+'), function () { alarmShift(1, 0); });
+  onTap($('ap-h-'), function () { alarmShift(-1, 0); });
+  onTap($('ap-m+'), function () { alarmShift(0, 5); });
+  onTap($('ap-m-'), function () { alarmShift(0, -5); });
+  onTap($('ap-on'), function () { alarm.on = !alarm.on; alarm.snooze = 0; alarm.last = ''; audioUnlock(); alarmSave(); });
+  onTap($('ap-done'), hideAlarmPanel);
   if (param('k')) {
     // an old bookmark with the key in it: keep the key, drop it from the address
     remember('deck.key', key);

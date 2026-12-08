@@ -357,6 +357,8 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
            "tabSide": cfg.get("tabSide").and_then(Value::as_str).unwrap_or("left"),
            // minutes untouched before the idle screen (clock) comes up; 0 = never, absent = 10
            "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
+           // the idle clock's look: {"font": "thin" | "bold" | "round" | "serif" | "mono", "size": "s" | "m" | "l" | "xl"}
+           "clock": cfg.get("clock").cloned().unwrap_or(Value::Null),
            "version": version, "pages": out})
 }
 

@@ -34,8 +34,18 @@ fn split_url(url: &str) -> Result<(bool, String, u16, String), String> {
     Ok((secure, host, port, path))
 }
 
-/// One request. headers: ("Name", "value") pairs. Waits at most `timeout_s` seconds.
+/// One request. headers: ("Name", "value") pairs. Waits at most `timeout_s` seconds. Reads at
+/// most about 4 MB of the answer.
 pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8]>, timeout_s: i32) -> Result<Response, String> {
+    fetch(method, url, headers, body, timeout_s, 4 << 20)
+}
+
+/// A file download (the update zip): like a GET request, reading up to 100 MB.
+pub fn download(url: &str, timeout_s: i32) -> Result<Response, String> {
+    fetch("GET", url, &[], None, timeout_s, 100 << 20)
+}
+
+fn fetch(method: &str, url: &str, headers: &[(String, String)], body: Option<&[u8]>, timeout_s: i32, max: usize) -> Result<Response, String> {
     use windows::core::PCWSTR;
     use windows::Win32::Networking::WinHttp::*;
     let (secure, host, port, path) = split_url(url)?;
@@ -84,7 +94,7 @@ pub fn request(method: &str, url: &str, headers: &[(String, String)], body: Opti
             loop {
                 let mut got = 0u32;
                 WinHttpReadData(req, buf.as_mut_ptr().cast(), buf.len() as u32, &mut got).map_err(|e| e.message())?;
-                if got == 0 || out.len() > 4 << 20 {
+                if got == 0 || out.len() > max {
                     break;
                 }
                 out.extend_from_slice(&buf[..got as usize]);

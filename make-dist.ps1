@@ -24,7 +24,7 @@ New-Item -ItemType Directory -Force "$out\web" | Out-Null
 
 Copy-Item "$root\deck-rs\target\release\dustdeck.exe", "$root\deck-rs\target\release\dustdeck-cli.exe" $out
 Copy-Item "$root\fullscreen.ps1", "$root\README.md", "$root\README.ko.md", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.txt" $out
-$webFiles = 'index.html', 'app.js', 'style.css', 'icons.js', 'i18n.js', 'icon.png', 'edit.html', 'edit.js', 'edit.css'
+$webFiles = 'index.html', 'app.js', 'style.css', 'icons.js', 'clock.js', 'i18n.js', 'icon.png', 'edit.html', 'edit.js', 'edit.css'
 foreach ($f in $webFiles) { Copy-Item "$root\web\$f" "$out\web\$f" }
 
 # Nothing personal may end up in the package.

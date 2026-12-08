@@ -14,6 +14,9 @@ pub fn balloon_link(title: &str, _text: &str, url: &str) {
     balloon(title, url);
 }
 
+/// Nothing to tidy on macOS: the menu bar item goes with the process.
+pub fn remove_icon() {}
+
 /// A Notification Center message (used for the pairing number).
 pub fn balloon(title: &str, text: &str) {
     let script = format!(

@@ -70,9 +70,13 @@ fn html(name: &str) -> Reply {
     }
 }
 
+/// Counts the editor's "show the clock on the tablet" presses; the tablet shows its idle clock
+/// when the number it sees in /api/state goes up.
+static SHOW_CLOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn static_type(path: &str) -> Option<&'static str> {
     Some(match path {
-        "/app.js" | "/icons.js" | "/edit.js" | "/i18n.js" => "application/javascript; charset=utf-8",
+        "/app.js" | "/icons.js" | "/clock.js" | "/edit.js" | "/i18n.js" => "application/javascript; charset=utf-8",
         "/style.css" | "/edit.css" => "text/css; charset=utf-8",
         _ => return None,
     })
@@ -211,6 +215,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
             "update": crate::update::available(&cfg),
             "windone": crate::winlist::done(),
+            "showClock": SHOW_CLOCK.load(std::sync::atomic::Ordering::Relaxed),
             // the program in front, for pages that follow it ("autopage")
             "front": if cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false) { json!(input::process_name(input::foreground())) } else { Value::Null },
         })),
@@ -297,6 +302,11 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
             "import" => editor::import_images(req.get("images").unwrap_or(&Value::Null)).map(|m| json!({"ok": true, "names": m})),
             // "Make a pairing number" in the editor, for when the tablet's number screen has none to show.
             "pair" => crate::pair::start("the editor").map(|_| json!({"ok": true})),
+            // settings' "Show on the tablet": the idle clock comes up there now, to see the chosen look
+            "showclock" => {
+                SHOW_CLOCK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(json!({"ok": true}))
+            }
             "test" => util::load_config().and_then(|(cfg, _)| run_action(req.get("action").unwrap_or(&Value::Null), &cfg)).map(|_| json!({"ok": true})),
             _ => return err(404, "not found"),
         });

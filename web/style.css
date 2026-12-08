@@ -117,25 +117,26 @@ html, body {
 .psub { font-size: 16px; font-weight: 600; color: #8b9099; margin: 18px 0 10px; }
 .psub:first-child { margin-top: 4px; }
 
-.ncard { position: relative; background: rgba(255, 255, 255, 0.045); border-radius: 18px; padding: 14px 120px 16px 78px; margin-bottom: 12px;
-  min-height: 108px; box-sizing: border-box; }
+.ncard { position: relative; background: rgba(255, 255, 255, 0.045); border-radius: 18px; padding: 14px 188px 16px 78px; margin-bottom: 12px;
+  min-height: 92px; box-sizing: border-box; }
 /* the sending app, at the left edge */
 .nicon { position: absolute; left: 18px; top: 16px; width: 44px; height: 44px; border-radius: 11px;
   background: rgba(255, 255, 255, 0.1) no-repeat center; background-size: 36px 36px;
   color: rgba(255, 255, 255, 0.7); font-size: 22px; font-weight: 600; line-height: 44px; text-align: center; }
 .nicon.img { background-color: transparent; background-size: 44px 44px; border-radius: 0; }
 /* open on the PC (the main action) above close */
-.nopen { position: absolute; right: 10px; top: 10px; height: 44px; line-height: 44px; min-width: 64px; padding: 0 16px; box-sizing: border-box;
-  border-radius: 22px; background: rgba(255, 255, 255, 0.9); color: #111; font-size: 16px; font-weight: 600; text-align: center; }
+/* open and close side by side at the right, big enough for a finger */
+.nopen { position: absolute; right: 96px; top: 50%; margin-top: -26px; width: 80px; height: 52px; line-height: 52px; box-sizing: border-box;
+  border-radius: 14px; background: rgba(255, 255, 255, 0.9); color: #111; font-size: 17px; font-weight: 600; text-align: center; }
 .nopen.down { background: rgba(255, 255, 255, 0.6); }
 .napp { font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.42); }
 .ntitle { font-size: 20px; font-weight: 600; color: #fff; margin-top: 4px; }
 .nbody { font-size: 17px; line-height: 24px; color: rgba(255, 255, 255, 0.6); margin-top: 4px; max-height: 72px; overflow: hidden; }
-.nx { position: absolute; right: 10px; top: 58px; height: 44px; line-height: 44px; min-width: 64px; padding: 0 16px; box-sizing: border-box; text-align: center; border-radius: 22px;
-  background: transparent; color: rgba(255, 255, 255, 0.5); font-size: 16px; font-weight: 500; }
+.nx { position: absolute; right: 12px; top: 50%; margin-top: -26px; width: 80px; height: 52px; line-height: 52px; box-sizing: border-box; text-align: center; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75); font-size: 17px; font-weight: 600; }
 .nx svg { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
   fill: none; stroke: #8b9099; stroke-width: 2.4; stroke-linecap: round; }
-.nx.down { background: rgba(255, 255, 255, 0.08); }
+.nx.down { background: rgba(255, 255, 255, 0.18); }
 
 /* sound: output devices as a row of square buttons, then a mixer of upright faders
    (widths and the mixer's height are set in app.js) */
@@ -486,11 +487,11 @@ html, body {
 /* the idle screen's content drifts a little every minute so no pixel stays lit (OLED burn-in) */
 #n-box { position: absolute; left: 0; right: 0; top: 50%; height: 0;
   -webkit-transition: -webkit-transform 4s ease-in-out; transition: transform 4s ease-in-out; }
-#n-clock { position: absolute; left: 0; right: 0; top: -130px; font-size: 150px; font-weight: 200; line-height: 160px; color: #3c3c3c; }
-#n-date { position: absolute; left: 0; right: 0; top: 36px; font-size: 24px; color: #303030; }
-#n-now { position: absolute; left: 10%; right: 10%; top: 84px; font-size: 20px; color: #2f2f2f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the clock itself is drawn by clock.js; app.js sets its top so it sits above the date */
+#n-clock { position: absolute; left: 0; right: 0; top: -130px; }
+#n-date { position: absolute; left: 0; right: 0; top: 36px; font-size: 34px; line-height: 42px; color: #303030; }
+#n-now { position: absolute; left: 10%; right: 10%; top: 96px; font-size: 20px; color: #2f2f2f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* in the daytime it is the idle screen: a little brighter */
-#night.day #n-clock { color: #8b8b8b; }
 #night.day #n-date { color: #646464; }
 #night.day #n-now { color: #5a5a5a; }
 
@@ -689,15 +690,68 @@ html, body {
 .tld { position: absolute; right: 8px; color: #8b9099; }
 
 /* the timer's end */
-#ring { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 30; display: none; background: #7a1f16; text-align: center; }
-#ring.on { background: #c0392b; }
-#r-box { position: absolute; left: 0; right: 0; top: 50%; margin-top: -140px; }
-#r-title { font-size: 64px; font-weight: 700; color: #fff; }
-#r-sub { margin-top: 10px; font-size: 26px; color: #ffd9d4; }
-#r-ok { display: inline-block; margin-top: 40px; padding: 0 70px; height: 84px; line-height: 84px; border-radius: 42px;
-  background: #fff; color: #7a1f16; font-size: 28px; font-weight: 700; }
-#n-timer { position: absolute; left: 0; right: 0; top: 124px; font-size: 26px; color: #6b5a3a; }
+/* the timer's and the alarm's call, after the iOS alarm screen: the time large and thin, what it is
+   under it, an orange snooze capsule and a grey stop; the background breathes so it is seen across a room */
+#ring { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 30; display: none; background: #000; text-align: center;
+  font-family: -apple-system, "Helvetica Neue", sans-serif; -webkit-transition: background .5s; transition: background .5s; }
+#ring.on { background: #2a1a00; }
+#r-box { position: absolute; left: 0; right: 0; top: 50%; margin-top: -190px; }
+#r-sub { font-size: 150px; font-weight: 200; line-height: 170px; color: #fff; letter-spacing: -0.03em; }
+#r-title { margin-top: 4px; font-size: 26px; font-weight: 600; color: #ff9f0a; }
+#r-btns { margin-top: 56px; white-space: nowrap; }
+#r-snooze { display: none; vertical-align: top; margin-right: 18px; width: 260px; height: 76px; line-height: 76px; border-radius: 38px;
+  background: #ff9f0a; color: #000; font-size: 24px; font-weight: 600; }
+#r-snooze.down { background: #c77c00; }
+#r-ok { display: inline-block; vertical-align: top; width: 200px; height: 76px; line-height: 76px; border-radius: 38px;
+  background: #3a3a3c; color: #fff; font-size: 24px; font-weight: 600; }
+#ring .down#r-ok, #r-ok.down { background: #545458; }
+#n-timer { position: absolute; left: 0; right: 0; top: 136px; font-size: 26px; color: #6b5a3a; }
 #night.day #n-timer { color: #a08350; }
+/* alarm line at the foot of the idle screen (apart from the clock, which stays centred): what is set,
+   and a capsule that opens the alarm sheet. Tapping it does not wake the deck. */
+#n-alarm { position: absolute; left: 0; right: 0; bottom: 30px; height: 64px; line-height: 64px; white-space: nowrap; pointer-events: none;
+  font-size: 25px; font-weight: 500; letter-spacing: -0.01em; color: #3a3a3c;
+  -webkit-transition: -webkit-transform 4s ease-in-out; transition: transform 4s ease-in-out; }
+#n-alarm span { pointer-events: auto; display: inline-block; vertical-align: top; }
+#n-alarm svg { width: 26px; height: 26px; margin: -4px 9px 0 0; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; }
+#n-alarm.on .na-st { color: #8a5a00; }
+#night.day #n-alarm { color: #636366; }
+#night.day #n-alarm.on .na-st { color: #ff9f0a; }
+.na-btn { margin-left: 20px; padding: 0 28px; height: 56px; line-height: 56px; margin-top: 4px; border-radius: 28px;
+  background: rgba(255, 255, 255, 0.07); color: #6c6c70; font-size: 23px; font-weight: 600; }
+#night.day .na-btn { background: rgba(255, 255, 255, 0.12); color: #aeaeb2; }
+#n-alarm.down .na-btn { background: rgba(255, 255, 255, 0.2); }
+
+/* the alarm sheet, after iOS's own: a dark card, "Done" in orange, steppers and a switch */
+#n-apanel { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; z-index: 2; background: rgba(0, 0, 0, 0.92);
+  font-family: -apple-system, "Helvetica Neue", sans-serif; }
+#ap-sheet { position: absolute; left: 50%; top: 50%; width: 520px; margin: -270px 0 0 -260px; border-radius: 22px; background: #1c1c1e;
+  text-align: center; padding-bottom: 22px; }
+#ap-bar { position: relative; height: 60px; line-height: 60px; border-bottom: 1px solid #2c2c2e; }
+#ap-title { font-size: 19px; font-weight: 600; color: #f2f2f7; }
+#ap-done { position: absolute; right: 8px; top: 6px; height: 48px; line-height: 48px; padding: 0 16px; border-radius: 12px;
+  font-size: 19px; font-weight: 600; color: #ff9f0a; }
+#ap-done.down { background: rgba(255, 159, 10, 0.15); }
+#ap-time { margin: 18px 0 8px; white-space: nowrap; }
+.ap-col, .ap-sep { display: inline-block; vertical-align: middle; }
+.ap-sep { font-size: 84px; font-weight: 200; color: #8e8e93; padding: 0 6px; margin-top: -12px; }
+.ap-num { font-size: 104px; font-weight: 200; line-height: 128px; color: #fff; width: 160px; letter-spacing: -0.02em; }
+.ap-btn { position: relative; width: 64px; height: 64px; margin: 0 auto; border-radius: 32px; background: #2c2c2e; }
+.ap-btn:before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -4px 0 0 -7px;
+  border-left: 3px solid #f2f2f7; border-top: 3px solid #f2f2f7; -webkit-transform: rotate(45deg); transform: rotate(45deg); }
+#ap-h-:before, #ap-m-:before { margin-top: -12px; -webkit-transform: rotate(225deg); transform: rotate(225deg); }
+.ap-btn.down { background: #48484a; }
+#ap-list { margin: 14px 22px 0; border-radius: 12px; background: #2c2c2e; text-align: left; }
+#ap-row { position: relative; height: 60px; line-height: 60px; padding: 0 18px; font-size: 19px; color: #f2f2f7; }
+/* iOS switch */
+#ap-on { position: absolute; right: 14px; top: 12px; width: 60px; height: 36px; border-radius: 18px; background: #39393d;
+  -webkit-transition: background .2s; transition: background .2s; }
+#ap-on i { position: absolute; left: 2px; top: 2px; width: 32px; height: 32px; border-radius: 16px; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); -webkit-transition: -webkit-transform .2s; transition: transform .2s; }
+#ap-on.on { background: #30d158; }
+#ap-on.on i { -webkit-transform: translateX(24px); transform: translateX(24px); }
+#ap-note { margin: 10px 30px 0; font-size: 15px; line-height: 20px; color: #8e8e93; text-align: left; }
 
 /* remote: touchpad, mouse buttons, keyboard */
 .panel.remote { left: 0; }

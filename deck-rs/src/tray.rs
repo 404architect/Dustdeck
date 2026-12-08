@@ -31,6 +31,7 @@ const ID_REVOKE: usize = 6;
 const ID_CODE: usize = 7;
 const ID_NETWORK: usize = 8;
 const ID_UPDATE: usize = 9;
+const ID_CHECK: usize = 10;
 
 struct Tray {
     port: u64,
@@ -295,8 +296,12 @@ fn menu(hwnd: HWND) {
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         }
         let newer = crate::update::newer();
-        if let Some((v, _)) = &newer {
-            let line = wide(&crate::tr!("새 버전 {v} 받기", "Get the new version {v}"));
+        if crate::update::busy() {
+            let line = wide(&crate::tr!("업데이트하는 중…", "Updating…"));
+            let _ = AppendMenuW(m, MF_STRING | MF_GRAYED, ID_UPDATE, PCWSTR(line.as_ptr()));
+            let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
+        } else if let Some((v, _)) = &newer {
+            let line = wide(&crate::tr!("새 버전 {v}로 업데이트", "Update to {v}"));
             let _ = AppendMenuW(m, MF_STRING, ID_UPDATE, PCWSTR(line.as_ptr()));
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         }
@@ -311,6 +316,9 @@ fn menu(hwnd: HWND) {
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         let check = if autostart_on() { MF_CHECKED } else { MF_UNCHECKED };
         let _ = AppendMenuW(m, MF_STRING | check, ID_AUTOSTART, PCWSTR(wide(&crate::tr!("윈도우 시작 시 자동 실행", "Start with Windows")).as_ptr()));
+        if !util::packaged() && !crate::update::busy() && newer.is_none() {
+            let _ = AppendMenuW(m, MF_STRING, ID_CHECK, PCWSTR(wide(&crate::tr!("업데이트 확인", "Check for updates")).as_ptr()));
+        }
         let _ = AppendMenuW(m, MF_STRING, ID_REVOKE, PCWSTR(wide(&crate::tr!("연결된 아이패드 모두 끊기", "Disconnect all tablets")).as_ptr()));
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(m, MF_STRING, ID_QUIT, PCWSTR(wide(&crate::tr!("종료", "Quit")).as_ptr()));
@@ -323,11 +331,7 @@ fn menu(hwnd: HWND) {
         match picked {
             ID_EDIT => open_editor(t),
             ID_COPY => copy_text(&t.url),
-            ID_UPDATE => {
-                if let Some((_, url)) = newer {
-                    let _ = crate::actions::shell_open(&url, None);
-                }
-            }
+            ID_UPDATE | ID_CHECK => crate::update::update_now(),
             // Settings page with the connection, whose properties hold the Public / Private switch
             ID_NETWORK => {
                 let _ = crate::actions::shell_open("ms-settings:network-status", None);
@@ -353,6 +357,15 @@ fn menu(hwnd: HWND) {
             }
             _ => {}
         }
+    }
+}
+
+/// Takes the icon away before the program ends (an update restarting it): otherwise a dead icon
+/// stays in the tray until the mouse passes over it.
+pub fn remove_icon() {
+    let h = HWND_NUM.load(Ordering::Relaxed);
+    if h != 0 {
+        let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &icon_data(HWND(h as *mut _))) };
     }
 }
 

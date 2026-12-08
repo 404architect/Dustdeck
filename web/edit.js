@@ -845,6 +845,37 @@ function settingsPanel(part) {
     sessionStorage.setItem('deck.edit.reopen', 'settings');
     location.reload();
   } }, h('option', { value: 'ko', selected: LANG === 'ko' }, '한국어'), h('option', { value: 'en', selected: LANG === 'en' }, 'English'));
+  const clock = state.deck.clock || {};
+  // a small tablet-shaped preview of the idle screen (landscape, about a third of an iPad's size)
+  const pvTime = h('div', { class: 'cp-time' }), pvDate = h('div', { class: 'cp-date' });
+  const preview = h('div', { class: 'clock-pv' }, h('div', { class: 'cp-box' }, pvTime, pvDate));
+  const drawPreview = () => {
+    const c = state.deck.clock || {}, k = 0.3125, now = new Date();
+    if (window.deckClock) {
+      const ch = window.deckClock.draw(pvTime, c, now, k, false);
+      pvTime.style.top = 30 * k - ch + 'px';
+      pvTime.parentNode && (pvTime.parentNode.style.marginTop = -Math.round((108 * k - ch) / 2) + 'px');
+    }
+    pvDate.textContent = LANG === 'en'
+      ? now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+      : (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + '일월화수목금토'[now.getDay()] + '요일';
+    clockFont.disabled = (c.style || 'digital') !== 'digital';
+  };
+  const setClock = (k, v) => { state.deck.clock = Object.assign({}, state.deck.clock || {}, { [k]: v }); drawPreview(); changed(); };
+  const clockFont = h('select', { onchange: (e) => setClock('font', e.target.value) },
+    [['thin', T('얇게 (기본)')], ['bold', T('굵게')], ['round', T('둥글게')], ['serif', T('명조')], ['mono', T('디지털 (고정폭)')]]
+      .map(([v, t]) => h('option', { value: v, selected: v === (clock.font || 'thin') }, t)));
+  const clockStyle = h('select', { onchange: (e) => { setClock('style', e.target.value); renderPanel(); } },
+    [['digital', T('숫자 (기본)')], ['flip', T('플립 시계')], ['analog', T('바늘 시계')], ['lcd', T('디지털 알람시계')]]
+      .map(([v, t]) => h('option', { value: v, selected: v === (clock.style || 'digital') }, t)));
+  const moveNow = clock.move === true ? 'on' : clock.move === false ? 'off' : 'auto';
+  const clockMove = h('select', { onchange: (e) => setClock('move', e.target.value === 'auto' ? null : e.target.value === 'on') },
+    [['auto', T('자동 (태블릿에 맞게)')], ['on', T('움직이기')], ['off', T('움직이지 않기')]]
+      .map(([v, t]) => h('option', { value: v, selected: v === moveNow }, t)));
+  const clockSize = h('select', { onchange: (e) => setClock('size', e.target.value) },
+    [['s', T('작게')], ['m', T('보통 (기본)')], ['l', T('크게')], ['xl', T('아주 크게')]]
+      .map(([v, t]) => h('option', { value: v, selected: v === (clock.size || 'm') }, t)));
+  drawPreview();
   const idleNow = typeof state.deck.idle === 'number' ? state.deck.idle : 10;
   const idleSel = h('select', { onchange: (e) => { state.deck.idle = +e.target.value; changed(); } },
     [0, 1, 3, 5, 10, 30, 60].map((m) => h('option', { value: m, selected: m === idleNow }, m ? T('{n}분 뒤', { n: m }) : T('쓰지 않기'))));
@@ -891,8 +922,8 @@ function settingsPanel(part) {
     kicker(T('전체')), titleEl(T('태블릿 연결')),
     h('div', { id: 'connect' }),
   ];
-  // settings come in tabs: general, following the program in use on the PC, colors, backup
-  const TABS = [['general', T('일반')], ['follow', T('프로그램 연결')], ['colors', T('화면 색')], ['backup', T('백업')]];
+  // settings come in tabs: general, the idle clock, following the program in use on the PC, colors, backup
+  const TABS = [['general', T('일반')], ['clock', T('시계')], ['follow', T('프로그램 연결')], ['colors', T('화면 색')], ['backup', T('백업')]];
   const tab = TABS.some(([k]) => k === state.settingsTab) ? state.settingsTab : 'general';
   const tabs = h('div', { class: 'seg settings-tabs' }, TABS.map(([k, label]) =>
     h('button', { class: k === tab ? 'on' : '', onclick: () => { state.settingsTab = k; renderPanel(); } }, label)));
@@ -909,6 +940,25 @@ function settingsPanel(part) {
     h('p', { class: 'note' }, T('모든 페이지를 파일 하나로 저장해요. 가져오면 지금 페이지 뒤에 붙어요(바뀌지 않아요).')),
     autoBackups(),
   ];
+  if (tab === 'clock') return [
+    kicker(T('전체')), titleEl(T('설정')), tabs,
+    preview,
+    h('button', { class: 'clock-show', onclick: (e) => {
+      const b = e.currentTarget;
+      api('/api/edit/showclock', {}).then((r) => {
+        b.textContent = r && r.ok ? T('아이패드에 띄웠어요. 화면을 누르면 돌아와요') : T('띄우지 못했어요');
+        setTimeout(() => { b.textContent = T('아이패드에 시계 띄워 보기'); }, 4000);
+      });
+    } }, T('아이패드에 시계 띄워 보기')),
+    h('label', {}, T('시계 모양')), clockStyle,
+    h('label', {}, T('크기')), clockSize,
+    (clock.style || 'digital') === 'digital' ? [h('label', {}, T('글꼴')), clockFont] : null,
+    h('label', {}, T('대기 화면이 뜨는 때')), idleSel,
+    h('p', { class: 'note' }, T('태블릿을 이만큼 안 만지거나 PC가 꺼지면 검은 화면에 시계가 떠요. 누르면 돌아와요.')),
+    h('label', {}, T('조금씩 움직이기 (OLED 화면 보호)')), clockMove,
+    h('p', { class: 'note' }, T('OLED 화면은 같은 자리에 글자가 오래 있으면 자국이 남아서, 시계가 1분마다 조금씩 자리를 옮겨요. 자동이면 옛 아이패드(iOS 12 이하, 모두 LCD)에서는 가운데에 가만히 있어요.')),
+    h('p', { class: 'note' }, T('알람은 아이패드의 대기 화면 아래 "알람 설정"을 눌러 맞춰요. PC가 꺼져도 울려요.')),
+  ];
   if (tab === 'follow') return [
     kicker(T('전체')), titleEl(T('설정')), tabs,
     h('label', { class: 'check' }, follow, T('PC에서 쓰는 프로그램에 맞춰 페이지 넘기기')),
@@ -921,10 +971,8 @@ function settingsPanel(part) {
     h('label', {}, T('언어')), lang,
     h('label', {}, T('가로로 눕혔을 때 탭 자리')), tabSide,
     h('p', { class: 'note' }, T('태블릿을 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
-    h('label', {}, T('대기 화면 (시계)')), idleSel,
-    h('p', { class: 'note' }, T('태블릿을 이만큼 안 만지면 검은 화면에 시계와 지금 곡만 보여요. 글자가 조금씩 움직여서 화면에 자국이 남지 않아요. 누르면 돌아와요.')),
     h('label', { class: 'check' }, updates, T('새 버전이 나오면 알려주기')),
-    h('p', { class: 'note' }, T('하루에 한 번 GitHub에 최신 버전을 물어봐요. 알려주기만 하고 받는 건 직접 해요. 지금 버전 {v}', { v: state.running })),
+    h('p', { class: 'note' }, T('하루에 한 번 GitHub에 최신 버전을 물어봐요. 새 버전이 있으면 트레이 아이콘 메뉴에서 바로 업데이트할 수 있어요. 지금 버전 {v}', { v: state.running })),
   ];
 }
 

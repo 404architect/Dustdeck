@@ -31,12 +31,20 @@
 <div id="fpause"></div>
 <!-- new Windows notification; tapping it opens the sending app on the PC -->
 <div id="banner"><div id="bn-app"></div><div id="bn-title"></div><div id="bn-body"></div><div id="bn-x" data-t>닫기</div></div>
-<div id="night"><div id="n-box"><div id="n-clock"></div><div id="n-date"></div><div id="n-now"></div><div id="n-timer"></div></div></div>
-<!-- the timer's end: over everything, until tapped -->
-<div id="ring"><div id="r-box"><div id="r-title" data-t>시간이 됐어요</div><div id="r-sub"></div><div id="r-ok" data-t>확인</div></div></div>
+<div id="night"><div id="n-box"><div id="n-clock"></div><div id="n-date"></div><div id="n-now"></div><div id="n-timer"></div></div><div id="n-alarm"></div>
+<div id="n-apanel"><div id="ap-sheet">
+<div id="ap-bar"><div id="ap-title" data-t>알람</div><div id="ap-done" data-t>완료</div></div>
+<div id="ap-time"><div class="ap-col"><div class="ap-btn" id="ap-h+"></div><div class="ap-num" id="ap-h"></div><div class="ap-btn" id="ap-h-"></div></div><div class="ap-sep">:</div><div class="ap-col"><div class="ap-btn" id="ap-m+"></div><div class="ap-num" id="ap-m"></div><div class="ap-btn" id="ap-m-"></div></div></div>
+<div id="ap-list"><div id="ap-row"><span data-t>알람 켜기</span><div id="ap-on"><i></i></div></div></div>
+<div id="ap-note"></div>
+</div></div>
+</div>
+<!-- the timer's or the alarm's call: over everything, until tapped -->
+<div id="ring"><div id="r-box"><div id="r-sub"></div><div id="r-title" data-t>시간이 됐어요</div><div id="r-btns"><div id="r-snooze" data-t>5분 뒤 다시 알림</div><div id="r-ok" data-t>확인</div></div></div></div>
 <script>var LANG = '{{lang}}';</script>
 <script src="/i18n.js?v={{v}}"></script>
 <script src="/icons.js?v={{v}}"></script>
+<script src="/clock.js?v={{v}}"></script>
 <script src="/app.js?v={{v}}"></script>
 </body>
 </html>
