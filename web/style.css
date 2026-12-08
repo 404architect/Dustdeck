@@ -86,7 +86,7 @@ html, body {
 #menu.wide .mitem.noicon .mlabel { left: 18px; }
 
 .tab { position: relative; }
-.tbadge { position: absolute; top: 8px; left: 50%; margin-left: 10px; min-width: 28px; height: 28px; line-height: 28px; padding: 0 7px;
+.tbadge { position: absolute; top: 8px; left: 50%; margin-left: 10px; min-width: 28px; height: 28px; line-height: 28px; padding: 0 7px; box-sizing: border-box;
   border-radius: 12px; background: #e06666; color: #fff; font-size: 16px; font-weight: 700; text-align: center; display: none; }
 .ncard.down { background: rgba(255, 255, 255, 0.08); }
 

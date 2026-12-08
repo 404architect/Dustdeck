@@ -416,7 +416,8 @@
   var LANDSCAPE_TILE = 110;
   // On its side, a column of tabs whose tiles would come out smaller than RAIL_TWO turns into two
   // columns (left to right, then down), so every tab stays one tap away at a usable size.
-  var RAIL_TWO = 76, RAIL_TWO_MAX = 80, RAILCOLS = 1;
+  // deck "railCols": 1 or 2 fixes it either way.
+  var RAIL_TWO = 76, RAIL_TWO_MAX = 96, RAILCOLS = 1;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -431,7 +432,7 @@
     RAILCOLS = 1;
     if (railSide()) {
       var one = Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
-      if (one >= RAIL_TWO) return one;
+      if (deck.railCols === 1 || (deck.railCols !== 2 && one >= RAIL_TWO)) return one;
       RAILCOLS = 2;
       var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
       return Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows));
@@ -535,9 +536,13 @@
   function sizeTileContent(s) {
     var st = $('tilesize');
     if (!st) { st = document.createElement('style'); st.id = 'tilesize'; document.head.appendChild(st); }
-    var ic = Math.round(s * 0.38), fs = Math.max(15, Math.round(s * 0.15));
-    st.textContent = '.ticon{width:' + ic + 'px;height:' + ic + 'px;margin-top:' + Math.round((s - ic - fs * 1.3 - 8) / 2) + 'px}' +
-      '.ticon svg{width:' + ic + 'px;height:' + ic + 'px}.tlabel{font-size:' + fs + 'px;margin-top:8px}';
+    var ic = Math.round(s * 0.38), fs = Math.max(15, Math.round(s * 0.15)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
+    // the count sits on the icon's top right corner, sized with the tile, so it stays inside it
+    var bh = Math.max(18, Math.min(26, Math.round(s * 0.22)));
+    st.textContent = '.ticon{width:' + ic + 'px;height:' + ic + 'px;margin-top:' + top + 'px}' +
+      '.ticon svg{width:' + ic + 'px;height:' + ic + 'px}.tlabel{font-size:' + fs + 'px;margin-top:8px}' +
+      '.tbadge{top:' + Math.max(2, top - Math.round(bh / 3)) + 'px;margin-left:' + Math.round(ic * 0.2) + 'px;min-width:' + bh + 'px;height:' + bh + 'px;' +
+      'line-height:' + bh + 'px;border-radius:' + Math.round(bh / 2) + 'px;font-size:' + Math.round(bh * 0.6) + 'px;padding:0 ' + Math.round(bh / 4) + 'px}';
   }
 
   // A grouped tile opens the page used last in its group.
@@ -619,7 +624,8 @@
 
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
-    var navW = W > H ? 190 : 156, cur = sectionOf(page), secs = p.sections;
+    // beside a two-column tab bar the menu gives up a little width, so the page keeps its room
+    var navW = W > H ? (RAILSIDE && RAILCOLS === 2 ? 168 : 190) : 156, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
     // Items keep a comfortable height; when they don't all fit, the menu scrolls. On its side
     // the screen is short and the menu wide, so each item puts its icon beside the name and

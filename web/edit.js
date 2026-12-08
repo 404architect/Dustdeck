@@ -341,7 +341,12 @@ function renderIpad() {
   const f = state.focus;
 
   const rail = railSide();
-  const tabbar = h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') },
+  // two columns as the tablet does it: chosen in the settings, or on their own when one column of
+  // tiles would come out cramped (the tablet's rule, for a 768-pixel-high screen)
+  const shown = ents.filter((e) => !e.pages.every((i) => state.deck.pages[i].hidden)).length + 1;
+  const two = rail && (state.deck.railCols === 2 || (state.deck.railCols !== 1 && Math.floor((768 - 8 * (shown + 1)) / shown) < 76));
+  const tabbar = h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
+    style: two ? `grid-template-rows: repeat(${Math.ceil(ents.length / 2)}, min-content) 1fr min-content` : '' },
     ents.map((e) => {
       const first = state.deck.pages[e.pages[0]];
       const on = e === curEnt;
@@ -1048,6 +1053,12 @@ function settingsPanel(part) {
   const idleSel = h('select', { onchange: (e) => { state.deck.idle = +e.target.value; changed(); } },
     [0, 1, 3, 5, 10, 30, 60].map((m) => h('option', { value: m, selected: m === idleNow }, m ? T('{n}분 뒤', { n: m }) : T('쓰지 않기'))));
   const sideNow = state.deck.tabSide || 'left';
+  const colsNow = state.deck.railCols || 0;
+  const railCols = h('div', { class: 'seg' }, [[0, T('자동')], [1, T('한 줄')], [2, T('두 줄')]].map(([v, label]) =>
+    h('button', { class: v === colsNow ? 'on' : '', onclick: () => {
+      if (v) state.deck.railCols = v; else delete state.deck.railCols;
+      changed(); renderPanel(); renderIpad();
+    } }, label)));
   const tabSide = h('div', { class: 'seg' }, [['left', T('왼쪽')], ['right', T('오른쪽')], ['bottom', T('아래')]].map(([v, label]) =>
     h('button', { class: v === sideNow ? 'on' : '', onclick: () => {
       if (v === 'left') delete state.deck.tabSide; else state.deck.tabSide = v;
@@ -1139,6 +1150,8 @@ function settingsPanel(part) {
     kicker(T('전체')), titleEl(T('설정')), tabs,
     h('label', {}, T('언어')), lang,
     h('label', {}, T('가로로 눕혔을 때 탭 자리')), tabSide,
+    sideNow !== 'bottom' ? [h('label', {}, T('옆에 세운 탭 줄 수')), railCols,
+      h('p', { class: 'note' }, T('자동이면 탭이 많아 칸이 작아질 때만 두 줄로 바뀌어요. 두 줄은 칸이 커지는 대신 옆 메뉴가 넓어져요.'))] : null,
     h('p', { class: 'note' }, T('태블릿을 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
     h('label', { class: 'check' }, updates, T('새 버전이 나오면 알려주기')),
     h('p', { class: 'note' }, T('하루에 한 번 GitHub에 최신 버전을 물어봐요. 새 버전이 있으면 트레이 아이콘 메뉴에서 바로 업데이트할 수 있어요. 지금 버전 {v}', { v: state.running })),
