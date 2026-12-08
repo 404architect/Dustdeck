@@ -98,7 +98,8 @@ fn login_error(code: i64) -> String {
         402 => crate::tr!("이 계정은 권한이 없어요", "This account isn't allowed to do that"),
         403 | 404 | 406 => crate::tr!("2단계 인증을 쓰는 계정은 안 돼요", "Accounts with 2-step verification can't be used"),
         407 => crate::tr!("NAS가 이 PC를 차단했어요 (자동 차단 목록 확인)", "The NAS blocked this PC (check its auto-block list)"),
-        c => crate::tr!("NAS 로그인 실패 (코드 {c})", "NAS login failed (code {c})"),
+        // not about the account: the NAS was busy, often because it is already shutting down
+        c => crate::tr!("NAS가 지금 로그인을 받지 않아요 (코드 {c}). 이미 꺼지는 중일 수 있어요", "The NAS isn't taking logins right now (code {c}). It may already be shutting down"),
     }
 }
 
@@ -117,7 +118,11 @@ pub fn power(cmd: &str) -> Res<()> {
                                     ("account", &account), ("passwd", &password), ("session", "dustdeck"), ("format", "sid")])?;
     if login.get("success") != Some(&Value::Bool(true)) {
         let code = login.pointer("/error/code").and_then(Value::as_i64).unwrap_or(0);
-        *REFUSED.lock().unwrap() = nas_json_mtime();
+        // only a refusal about the account itself stops further tries; another code (499 while
+        // the NAS is going down after an earlier press) says nothing about the password
+        if matches!(code, 400 | 401 | 403 | 404 | 406 | 407) {
+            *REFUSED.lock().unwrap() = nas_json_mtime();
+        }
         crate::log!("nas login refused: code {code}");
         return Err(login_error(code));
     }

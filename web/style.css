@@ -42,6 +42,11 @@ html, body {
 .key.has-hold:after { content: ''; position: absolute; top: 9px; right: 9px; width: 0; height: 0;
   border-top: 9px solid rgba(255, 255, 255, 0.32); border-left: 9px solid transparent; }
 .key.held { background-color: #3b4048; -webkit-transform: scale(0.9); transform: scale(0.9); }
+/* held down: a bar fills along the bottom in the time a hold takes (HOLD_MS in app.js) */
+.key.has-hold.holding:before { content: ''; position: absolute; left: 0; bottom: 0; height: 6px; width: 0; background: rgba(255, 255, 255, 0.75);
+  -webkit-animation: holdfill 0.5s linear forwards; animation: holdfill 0.5s linear forwards; }
+@-webkit-keyframes holdfill { from { width: 0; } to { width: 100%; } }
+@keyframes holdfill { from { width: 0; } to { width: 100%; } }
 .key.err { box-shadow: inset 0 0 0 3px #e06666; }
 .key.lit { background-color: #d39234; color: #1e1406; }
 .key.lit .kicon { color: #1e1406; }

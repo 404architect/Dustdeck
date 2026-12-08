@@ -153,17 +153,19 @@
 
   // Like onTap, for a button that also does something when held down: after HOLD_MS without
   // moving, hold() runs at once (the finger is still down) and lifting it runs nothing more.
+  // While the finger is down a bar fills along the bottom of the key (.holding), so it shows
+  // how long to keep holding: without it a hold was given up early and read as a tap.
   var HOLD_MS = 500;
 
   function onHold(el, tap, hold) {
     var x0 = 0, y0 = 0, moved = false, held = false, timer = null;
     var start = function (x, y) {
-      moved = false; held = false; x0 = x; y0 = y; addClass(el, 'down');
+      moved = false; held = false; x0 = x; y0 = y; addClass(el, 'down'); addClass(el, 'holding');
       clearTimeout(timer);
       timer = setTimeout(function () {
         if (moved) return;
         held = true;
-        removeClass(el, 'down');
+        removeClass(el, 'down'); removeClass(el, 'holding');
         addClass(el, 'held');
         setTimeout(function () { removeClass(el, 'held'); }, 450);
         hold();
@@ -171,7 +173,7 @@
     };
     var end = function () {
       clearTimeout(timer);
-      removeClass(el, 'down');
+      removeClass(el, 'down'); removeClass(el, 'holding');
       if (!moved && !held) tap();
       held = true;  // a mouseup after the touch must not tap again
     };
@@ -180,16 +182,16 @@
     }, false);
     el.addEventListener('touchmove', function (e) {
       var t = e.touches[0];
-      if (Math.abs(t.pageY - y0) > 10 || Math.abs(t.pageX - x0) > 10) { moved = true; clearTimeout(timer); removeClass(el, 'down'); }
+      if (Math.abs(t.pageY - y0) > 10 || Math.abs(t.pageX - x0) > 10) { moved = true; clearTimeout(timer); removeClass(el, 'down'); removeClass(el, 'holding'); }
     }, false);
     el.addEventListener('touchend', function (e) {
       e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); end();
     }, false);
-    el.addEventListener('touchcancel', function () { moved = true; clearTimeout(timer); removeClass(el, 'down'); }, false);
+    el.addEventListener('touchcancel', function () { moved = true; clearTimeout(timer); removeClass(el, 'down'); removeClass(el, 'holding'); }, false);
     // a mouse (the page opened in a PC browser)
     el.addEventListener('mousedown', function (e) { if (Date.now() - lastTouch > 800) start(e.pageX, e.pageY); }, false);
     el.addEventListener('mouseup', function () { if (Date.now() - lastTouch > 800) end(); }, false);
-    el.addEventListener('mouseleave', function () { clearTimeout(timer); removeClass(el, 'down'); }, false);
+    el.addEventListener('mouseleave', function () { clearTimeout(timer); removeClass(el, 'down'); removeClass(el, 'holding'); }, false);
     el.addEventListener('click', function (e) { e.stopPropagation(); }, false);
   }
 
@@ -2749,7 +2751,7 @@
   // already takes intent).
   // a button that runs only when held: a tap just says how
   function holdHint(b) {
-    return function () { toast(T('길게 누르면 실행해요: ') + b.label); };
+    return function () { toast(T('손을 떼지 말고 막대가 찰 때까지 누르고 있어요: ') + b.label); };
   }
 
   // now: run without the second-tap check (it was held down)
