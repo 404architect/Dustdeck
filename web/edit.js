@@ -432,12 +432,22 @@ function renderIpad() {
   // deck "navSize" scales both left bars together, as navScale() in app.js does
   const k = state.deck.navSize === 'small' ? 0.85 : state.deck.navSize === 'large' ? 1.15 : 1;
   // On its side the bar is a grid of cells a tab can be put in, gaps allowed (deck "railGaps",
-  // the empty cells before the last tab; railCells() in app.js reads them the same way), with a
-  // spare row at the end to drop into. A tab dropped on another swaps places with it; dropped on
-  // an empty cell, it moves there. Standing up, the tabs are a plain row moved like a list.
+  // the empty cells before the last tile), the editor gear one more tile (deck "railEdit", its
+  // cell; absent: after the last tab); railCells() in app.js reads them the same way. While a tile
+  // is dragged a spare row shows at the end to drop into. A tile dropped on another swaps places
+  // with it; dropped on an empty cell, it moves there. Standing up, the tabs are a plain row.
+  const GEAR = 'gear';
   const gaps = rail ? (state.deck.railGaps || []) : [];
+  const gearAt = rail && typeof state.deck.railEdit === 'number' ? state.deck.railEdit : -1;
   const cells = [];
-  for (const e of ents) { while (gaps.includes(cells.length)) cells.push(null); cells.push(e); }
+  for (const e of ents) {
+    while (gaps.includes(cells.length) || cells.length === gearAt) cells.push(cells.length === gearAt ? GEAR : null);
+    cells.push(e);
+  }
+  if (rail) {
+    while (cells.length < gearAt) cells.push(null);
+    if (!cells.includes(GEAR)) cells.push(GEAR);
+  }
   const used = cells.length;
   if (rail) { const per = two ? 2 : 1; while (cells.length < (Math.ceil(used / per) + 1) * per) cells.push(null); }
   const moveCell = (a, b) => {
@@ -449,14 +459,18 @@ function renderIpad() {
     const g = [];
     for (let i = 0; i < last; i++) if (!next[i]) g.push(i);
     if (g.length) state.deck.railGaps = g; else delete state.deck.railGaps;
-    reorderPages(next.filter(Boolean));
+    state.deck.railEdit = next.indexOf(GEAR);
+    reorderPages(next.filter((c) => c && c !== GEAR));
   };
   const moveTab = rail ? moveCell : (a, b) => reorderPages(moveIn(tabEntries(), a, b));
   const tabbar = sortEnd(h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
     style: (two ? `grid-template-rows: repeat(${Math.ceil(cells.length / 2)}, min-content) 1fr min-content;` : '') +
       (rail ? `width: ${((two ? 22 : 13) * k).toFixed(1)}%;` : '') },
     cells.map((e, c) => {
-      if (!e) return sortable(h('div', { class: 'm-tab empty', title: '' }), 'tab', c, moveTab);
+      if (!e) return sortable(h('div', { class: 'm-tab empty' + (c >= used ? ' spare' : ''), title: '' }), 'tab', c, moveTab);
+      // the gear: opens the settings, as it opens the editor on the tablet
+      if (e === GEAR) return sortable(click('m-tab gear', false, f === 'settings', () => select('settings'),
+        h('div', { class: 'm-ti' }, iconNode('gear')), h('div', { class: 'm-tl' }, T('편집'))), 'tab', c, moveTab);
       const first = state.deck.pages[e.pages[0]];
       const on = e === curEnt;
       return sortable(click('m-tab' + (e.pages.every((i) => state.deck.pages[i].hidden) ? ' off' : ''), on, on && f === 'page', () => selectPage(on ? state.page : e.pages[0]),

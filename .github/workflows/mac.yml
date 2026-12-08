@@ -1,13 +1,11 @@
 name: macOS preview
 
+# Built for releases only (a version tag), or by hand from the Actions tab: on every push the
+# shared macOS runners were often busy for the whole 15 minutes and the run failed for that alone.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - "deck-rs/**"
-      - "web/**"
-      - ".github/workflows/mac.yml"
+    tags: ["v*"]
 
 jobs:
   build:

@@ -500,21 +500,25 @@
   function pageEntries() { return menuEntries(deck.pages); }
 
   // The cell of each shown tab on the side bar, which is laid out like the editor shows it:
-  // deck "railGaps" lists cells left empty on purpose, and a tab switched off keeps its cell
-  // (empty here). Along the bottom the tabs simply follow one another.
+  // deck "railGaps" lists cells left empty on purpose, a tab switched off keeps its cell (empty
+  // here), and the editor gear is a tile among them, in cell "railEdit" (absent: after the last
+  // tab); out.gear is its cell. Along the bottom the tabs simply follow one another.
   function railCells() {
     var out = [], gaps = RAILSIDE && deck.railGaps ? deck.railGaps : [], cell = 0, all = menuEntries(deck.pages, true);
+    var gearAt = RAILSIDE && typeof deck.railEdit === 'number' ? deck.railEdit : -1;
     for (var i = 0; i < all.length; i++) {
       if (!RAILSIDE) { if (!all[i].off) out.push(out.length); continue; }
-      while (gaps.indexOf(cell) >= 0) cell++;
+      while (gaps.indexOf(cell) >= 0 || cell === gearAt) cell++;
       if (!all[i].off) out.push(cell);
       cell++;
     }
+    out.gear = gearAt >= 0 ? gearAt : cell;
     return out;
   }
 
   function renderTabs() {
-    var tabs = $('tabs'), entries = pageEntries(), n = entries.length + 1, s = tileSize(), cells = railCells();
+    var tabs = $('tabs'), entries = pageEntries(), n = entries.length + 1, s = tileSize(), cells = railCells(), gear = $('editbtn');
+    if (gear.parentNode === tabs) $('bar').appendChild(gear);  // kept (with its handlers) while the tabs are rebuilt
     tabs.innerHTML = '';
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i], first = deck.pages[e.members[0]];
@@ -534,11 +538,12 @@
       tabs.appendChild(t);
       onTap(t, goEntry(e));
     }
-    placeTile($('editbtn'), n - 1, n, s, true);
-    // on the side the gear has a footer of its own, always in sight, and the tabs above it are a
-    // separate area that scrolls when they don't fit (they are placed from the top of #tabs)
+    // on the side the gear is one more tile among the tabs, in a cell of its own, and the whole
+    // bar scrolls when they don't fit; along the bottom it closes the row
+    if (RAILSIDE) { tabs.appendChild(gear); placeTile(gear, cells.gear, n, s, false); }
+    else placeTile(gear, n - 1, n, s, true);
     var ts = tabs.style;
-    ts.bottom = RAILSIDE ? (s + TABGAP * 2) + 'px' : '0';
+    ts.bottom = '0';
     ts.overflowY = RAILSIDE ? 'auto' : '';
     ts.overflowX = RAILSIDE ? 'hidden' : '';
     ts.webkitOverflowScrolling = RAILSIDE ? 'touch' : '';
@@ -553,7 +558,7 @@
       onTap(more, function () { var t = $('tabs'); t.scrollTop = t.scrollTop + t.clientHeight - tileSize(); setTimeout(tabMore, 300); });
       tabs.addEventListener('scroll', tabMore, false);
     }
-    more.style.bottom = (s + TABGAP * 2) + 'px';
+    more.style.bottom = '0';
     // and tabs scrolled off the top: the same count at the top ("▴ 2 more"); a tap scrolls up
     if (!$('tabless')) {
       var less = div('');

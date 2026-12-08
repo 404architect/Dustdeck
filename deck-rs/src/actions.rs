@@ -392,6 +392,8 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
            // cells of the side bar left empty on purpose (the editor's free placement)
            "railGaps": cfg.get("railGaps").and_then(Value::as_array)
                .map(|g| g.iter().filter_map(Value::as_u64).filter(|n| *n < 200).collect::<Vec<_>>()).unwrap_or_default(),
+           // the cell of the editor gear among the side tabs (absent: after the last tab)
+           "railEdit": cfg.get("railEdit").and_then(Value::as_u64).filter(|n| *n < 200).map_or(Value::Null, |n| json!(n)),
            "navSize": cfg.get("navSize").and_then(Value::as_str).filter(|v| *v == "small" || *v == "large").map_or(Value::Null, |v| json!(v)),
            // minutes untouched before the idle screen (clock) comes up; 0 = never, absent = 10
            "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
