@@ -1095,8 +1095,8 @@ function shownSwitch(title, item, list, lastMsg, del, head) {
   if (head) {
     const tile = h('div', { class: 'preview' }, h('div', { class: 'slot big' },
       h('div', { class: 'ic' }, iconNode(head.icon)), h('div', { class: 'lb' }, item.name || '')));
-    return h('div', { class: 'b-head' }, lookOpener(tile), h('div', { class: 'b-name' }, h('div', { class: 'b-kick' }, kicker(head.kicker), sw), lookOpener(title)),
-      editBtn(), del ? binBtn(del.label, del.fn) : null);
+    return h('div', { class: 'b-head' }, lookOpener(tile), lookOpener(h('div', { class: 'b-name' }, kicker(head.kicker), title)),
+      h('div', { class: 'b-acts' }, sw, h('div', { class: 'b-btns' }, editBtn(), del ? binBtn(del.label, del.fn) : null)));
   }
   return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
