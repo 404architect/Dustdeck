@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Template for the Microsoft Store (MSIX) build. make-dist.ps1 fills in the {TOKENS}.
+     Identity Name / Publisher must be copied from Partner Center (Product identity).
+     The logos in Assets\ follow the tray icon (deck-rs\src\tray.rs, make_icon). -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap uap3 rescap desktop">
+
+  <Identity Name="{IDENTITY_NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Dustdeck</DisplayName>
+    <PublisherDisplayName>{PUBLISHER_DISPLAY_NAME}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="ko-kr" />
+  </Resources>
+
+  <Applications>
+    <!-- The server: tray icon, the tablet's web pages, and the button editor in the browser. -->
+    <Application Id="Dustdeck" Executable="dustdeck.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Dustdeck"
+        Description="Turns an old tablet into a button panel for your PC"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Start with Windows; switched from the tray menu, or in Settings > Apps > Startup. -->
+        <desktop:Extension Category="windows.startupTask" Executable="dustdeck.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="DustdeckStartup" Enabled="false" DisplayName="Dustdeck" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+    <!-- The command line tool AI assistants use to edit the buttons: "dustdeck-cli" in any terminal. -->
+    <Application Id="DustdeckCli" Executable="dustdeck-cli.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Dustdeck CLI"
+        Description="Edit Dustdeck buttons from the command line"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+      <Extensions>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="dustdeck-cli.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="dustdeck-cli.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- The tablet connects to the PC over the home network; OBS, lights and stream chat. -->
+    <Capability Name="internetClient" />
+    <Capability Name="internetClientServer" />
+    <Capability Name="privateNetworkClientServer" />
+    <!-- Reads Windows notifications to show them on the tablet (asks the user first). -->
+    <uap3:Capability Name="userNotificationListener" />
+    <!-- A desktop (Win32) program: it sends keys, reads the media session and runs programs. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

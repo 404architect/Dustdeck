@@ -1,0 +1,38 @@
+# Dustdeck privacy policy
+
+Last updated: December 8, 2026
+
+Dustdeck is a program for Windows that shows buttons on a tablet's web browser over your home
+network. This policy covers the program from the Microsoft Store and from GitHub.
+
+## What Dustdeck collects
+
+Nothing. Dustdeck has no account, no analytics, no ads and no crash reporting. We, the makers of
+Dustdeck, receive no information about you or how you use it.
+
+## What stays on your PC
+
+To do its job, Dustdeck reads and keeps some things on your own PC only:
+
+- Your buttons and settings, in `Documents\Dustdeck` (Store version) or `%APPDATA%\Dustdeck`.
+- A pairing key for each tablet you connect, so it can reconnect without the number.
+- While a tablet is connected: what is playing, your Windows notifications (only if you allow it
+  in Windows), browser bookmarks, open windows and PC status. These are sent only to your paired
+  tablet, over your home network, and are not stored beyond what the screen shows.
+
+## Connections Dustdeck makes
+
+- **Your tablet**, on your home network.
+- **Services you set up yourself**, only when you use them: OBS on your PC, smart lights and a Synology NAS on your
+  network, Twitch and YouTube to read the live chat of a channel you name, and websites a button of
+  yours opens.
+- **GitHub**, once a day, to check for a new version. The Microsoft Store version does not do this;
+  the Store updates it.
+
+## Removing your data
+
+Uninstall Dustdeck and delete the `Dustdeck` folder named above.
+
+## Contact
+
+Questions: https://github.com/404architect/dustdeck/discussions

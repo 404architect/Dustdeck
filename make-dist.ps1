@@ -1,6 +1,14 @@
 # Builds the release package: dist\Dustdeck-<version>\ and dist\Dustdeck-<version>-windows-x64.zip.
 # Only the program and its web files go in. Personal files (deck.json, token.txt, nas.json,
 # address.txt, logs, uploaded icons) stay out; the server writes a starter deck.json on first run.
+# Also dist\Dustdeck-<version>-x64.msix, the unsigned package for the Microsoft Store (the Store
+# signs it). Pass the three values under Partner Center > Product identity; the Identity Name
+# default is a placeholder until the name is reserved there, and the Store rejects it.
+param(
+    [string]$IdentityName = '404architect.Dustdeck',
+    [string]$Publisher = 'CN=2E8F13B0-E0F9-4256-A275-CCBA8BFA0843',
+    [string]$PublisherDisplayName = '404architect'
+)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
@@ -31,6 +39,28 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path $out -DestinationPath $zip
 Write-Host "package: $zip"
 Get-ChildItem -Recurse $out | Select-Object @{n = 'file'; e = { $_.FullName.Substring($out.Length + 1) } }, Length | Format-Table -AutoSize
+
+# --- Microsoft Store package (MSIX): the same files, plus the manifest and the logos ---
+$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kitsin\*d\makeappx.exe" -ErrorAction SilentlyContinue |
+    Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+if (-not $makeappx) {
+    Write-Warning 'Windows SDK (makeappx.exe) not found - skipped the MSIX package.'
+} else {
+    $stage = Join-Path $root 'dist\msix-stage'
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    Copy-Item -Recurse $out $stage
+    Copy-Item -Recurse "$root\Package\Assets" (Join-Path $stage 'Assets')
+    $manifest = (Get-Content "$root\Package\AppxManifest.xml" -Raw).
+        Replace('{IDENTITY_NAME}', $IdentityName).Replace('{PUBLISHER}', $Publisher).
+        Replace('{PUBLISHER_DISPLAY_NAME}', $PublisherDisplayName).Replace('{VERSION}', "$version.0")
+    [IO.File]::WriteAllText((Join-Path $stage 'AppxManifest.xml'), $manifest, (New-Object System.Text.UTF8Encoding $false))
+    $msix = Join-Path $root "dist\$name-x64.msix"
+    if (Test-Path $msix) { Remove-Item -Force $msix }
+    & $makeappx.FullName pack /d $stage /p $msix /o | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
+    Remove-Item -Recurse -Force $stage
+    Write-Host "store package: $msix"
+}
 
 # The web demo follows each release: rebuilt from these web files and copied into the 404architect
 # site. Putting it online is that site's own deploy.

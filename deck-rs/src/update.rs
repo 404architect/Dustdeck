@@ -1,7 +1,7 @@
 //! New version notice. Once a day (and shortly after start) asks GitHub for the latest release;
 //! when it is newer than this build, the tray says so once and offers the download page, and
 //! the editor and the tablet show it. Nothing is downloaded or replaced: the user does that.
-//! Off with deck.json "updateCheck": false.
+//! Off with deck.json "updateCheck": false, and always off in the Store package (the Store updates it).
 
 use crate::util;
 use serde_json::{json, Value};
@@ -14,7 +14,7 @@ const REPO: &str = "404architect/dustdeck";
 static NEWER: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 fn on(cfg: &Value) -> bool {
-    cfg.get("updateCheck").and_then(Value::as_bool) != Some(false)
+    !util::packaged() && cfg.get("updateCheck").and_then(Value::as_bool) != Some(false)
 }
 
 fn enabled() -> bool {

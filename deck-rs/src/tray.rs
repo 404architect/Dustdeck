@@ -182,6 +182,9 @@ fn startup_link() -> Option<std::path::PathBuf> {
 /// Before the rename the shortcut was "iPad Deck.lnk" and pointed at ipad-deck.exe:
 /// swap it for one with the new name that starts this exe.
 fn rename_old_autostart() {
+    if util::packaged() {
+        return;
+    }
     let Some(link) = startup_link() else { return };
     let old = link.with_file_name("iPad Deck.lnk");
     if old.is_file() {
@@ -192,12 +195,43 @@ fn rename_old_autostart() {
     }
 }
 
+/// The Store package starts with Windows through the StartupTask in its manifest (a shortcut
+/// written by a packaged app would stay inside the package). Changes the task when asked and
+/// says whether it is on. The WinRT waits run on a thread of their own, off the tray's.
+fn package_autostart(change: Option<bool>) -> windows::core::Result<bool> {
+    std::thread::spawn(move || -> windows::core::Result<bool> {
+        use windows::ApplicationModel::{StartupTask, StartupTaskState};
+        let task = StartupTask::GetAsync(&windows::core::HSTRING::from("DustdeckStartup"))?.join()?;
+        match change {
+            Some(true) => {
+                task.RequestEnableAsync()?.join()?;
+            }
+            Some(false) => task.Disable()?,
+            None => {}
+        }
+        let s = task.State()?;
+        Ok(s == StartupTaskState::Enabled || s == StartupTaskState::EnabledByPolicy)
+    })
+    .join()
+    .unwrap_or(Ok(false))
+}
+
 fn autostart_on() -> bool {
+    if util::packaged() {
+        return package_autostart(None).unwrap_or(false);
+    }
     startup_link().is_some_and(|p| p.is_file())
 }
 
 fn set_autostart(on: bool) -> windows::core::Result<()> {
     use windows::core::Interface;
+    if util::packaged() {
+        // Off in Settings > Apps > Startup means only the user can turn it back on there.
+        if package_autostart(Some(on))? != on {
+            let _ = crate::actions::shell_open("ms-settings:startupapps", None);
+        }
+        return Ok(());
+    }
     use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     let Some(link_path) = startup_link() else { return Ok(()) };

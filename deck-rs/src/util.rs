@@ -42,12 +42,68 @@ pub fn base() -> &'static Path {
     })
 }
 
+/// True when this copy runs from the Microsoft Store package (MSIX).
+pub fn packaged() -> bool {
+    static PACKAGED: OnceLock<bool> = OnceLock::new();
+    *PACKAGED.get_or_init(|| {
+        let mut len = 0u32;
+        // APPMODEL_ERROR_NO_PACKAGE (15700) when the exe was started outside a package
+        unsafe { windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName(&mut len, None).0 != 15700 }
+    })
+}
+
+/// Documents\Dustdeck, for the Store package. Windows keeps a packaged app's writes to AppData
+/// inside the package, out of sight of the user, Explorer and the AI assistants that edit
+/// deck.json; Documents is written for real. Settings an earlier zip copy left in
+/// %APPDATA%\Dustdeck come along the first time.
+fn packaged_dir() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
+    let docs = unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
+        let s = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        s?
+    };
+    let dir = Path::new(&docs).join("Dustdeck");
+    if !dir.join("deck.json").is_file() {
+        if let Some(app) = std::env::var_os("APPDATA") {
+            let old = Path::new(&app).join("Dustdeck");
+            if old.join("deck.json").is_file() {
+                let _ = copy_tree(&old, &dir);
+            }
+        }
+    }
+    fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let dest = to.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            copy_tree(&e.path(), &dest)?;
+        } else if !dest.exists() {
+            fs::copy(e.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
 /// Where the user's own files live: deck.json, token.txt, address.txt, nas.json, icons/, the log.
-/// %APPDATA%\Dustdeck, so the program can sit in a folder it may not write to (Program Files).
+/// %APPDATA%\Dustdeck, so the program can sit in a folder it may not write to (Program Files);
+/// Documents\Dustdeck for the Store package (see packaged_dir).
 /// A program folder that already holds a deck.json keeps using it ("portable" setup).
 pub fn data_dir() -> &'static Path {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     DATA.get_or_init(|| {
+        if packaged() {
+            if let Some(dir) = packaged_dir() {
+                return dir;
+            }
+        }
         if base().join("deck.json").is_file() {
             return base().to_path_buf();
         }
