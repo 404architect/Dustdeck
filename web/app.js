@@ -422,9 +422,9 @@
   // Tiles on the side never shrink below these to fit everything in: the tabs scroll instead,
   // with the gear staying put at the bottom.
   var RAIL_MIN = 96, RAIL_TWO_MIN = 84;
-  // On the side the tiles are wider than they are high, so a thumb finds them easily:
-  // TILEW is their width (tileSize() sets it; along the bottom it equals the height).
-  var RAIL_W = 128, RAIL_TWO_W = 104, TILEW = 0;
+  // TILEW is the tiles' width (tileSize() sets it); RAIL_W / RAIL_TWO_W can make side tiles
+  // wider than high (0: square).
+  var RAIL_W = 0, RAIL_TWO_W = 0, TILEW = 0;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -680,7 +680,7 @@
   }
 
   // The section menu: rounded buttons like the side tabs, a fixed width on each side of the screen.
-  var MENU_W = 150, MENU_W_TALL = 150;
+  var MENU_W = 184, MENU_W_TALL = 184;
 
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
@@ -689,11 +689,11 @@
     var entries = menuEntries(secs), active = entryOf(entries, cur);
     // Items are square tiles like the side tabs, the icon over the name; when they don't all
     // fit, the menu scrolls. The page can pick small (short, the icon beside the name), large,
-    // or "fit" (every item shares the menu's height evenly).
+    // or "fit" (a few items share the menu's height; many stay square and scroll).
     var wide = W > H, itemH = navW - 2 * TABGAP, size = p.menuSize;
     if (size === 'small') itemH = wide ? 56 : 68;
     else if (size === 'large') itemH = navW;
-    else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - TABGAP) / entries.length) - TABGAP));
+    else if (size === 'fit') itemH = Math.max(itemH, Math.floor((H - TABGAP) / entries.length) - TABGAP);  // never flatter than square
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
