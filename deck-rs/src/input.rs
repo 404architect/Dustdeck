@@ -374,10 +374,13 @@ pub fn minimize_window(hwnd: Hwnd) {
 }
 
 /// Asks the window to close, as its X button does (it may still ask to save first).
+/// Closes a window the way its X button or Alt+F4 does (SC_CLOSE), not with a bare WM_CLOSE: apps
+/// that live on in the tray (KakaoTalk, Discord) hide to the tray on SC_CLOSE but quit on WM_CLOSE.
+/// For ordinary windows SC_CLOSE becomes WM_CLOSE anyway.
 pub fn close_window(hwnd: Hwnd) {
-    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, SC_CLOSE, WM_SYSCOMMAND};
     unsafe {
-        let _ = PostMessageW(Some(h(hwnd)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        let _ = PostMessageW(Some(h(hwnd)), WM_SYSCOMMAND, WPARAM(SC_CLOSE as usize), LPARAM(0));
     }
 }
 

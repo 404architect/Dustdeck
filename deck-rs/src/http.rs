@@ -78,6 +78,8 @@ fn static_type(path: &str) -> Option<&'static str> {
     Some(match path {
         "/app.js" | "/icons.js" | "/clock.js" | "/edit.js" | "/i18n.js" => "application/javascript; charset=utf-8",
         "/style.css" | "/edit.css" => "text/css; charset=utf-8",
+        "/manifest.json" => "application/manifest+json",
+        "/icon-192.png" | "/icon-512.png" => "image/png",
         _ => return None,
     })
 }

@@ -212,7 +212,7 @@
   // home screen the page runs full screen ("standalone") and the guide stays away.
   function standalone() {
     if (window.navigator.standalone === true) return true;
-    try { return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); } catch (e) { return false; }
+    try { return !!(window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches)); } catch (e) { return false; }
   }
 
   var SHARE_SVG = '<svg viewBox="0 0 24 24" class="a2share"><path d="M12 3v12M8 7l4-4 4 4M6 10H5v11h14V10h-1" class="line"/></svg>';
@@ -228,7 +228,9 @@
       steps = [T('Safari 위쪽의 공유 버튼 {icon}을 누르세요', { icon: SHARE_SVG }), T('\'홈 화면에 추가\'를 누르세요'), T('오른쪽 위 \'추가\'를 누르세요')];
     } else if (/Android/.test(ua)) {
       awake = T('설정 → 디스플레이 → 화면 자동 꺼짐 → 가장 긴 시간 (또는 개발자 옵션 → \'충전 중 화면 켜짐 유지\')');
-      steps = [T('브라우저 오른쪽 위 메뉴(⋮)를 누르세요'), T('\'홈 화면에 추가\' 또는 \'앱 설치\'를 누르세요'), T('\'추가\'를 누르세요')];
+      // Samsung Internet (the Galaxy's own browser) keeps it under "Add page to" in its bottom menu
+      if (/SamsungBrowser/.test(ua)) steps = [T('아래쪽 메뉴(≡)를 누르세요'), T('\'현재 페이지 추가\'를 누르세요'), T('\'홈 화면\'을 고르세요')];
+      else steps = [T('브라우저 오른쪽 위 메뉴(⋮)를 누르세요'), T('\'홈 화면에 추가\' 또는 \'앱 설치\'를 누르세요'), T('\'추가\'를 누르세요')];
     } else {
       awake = T('기기 설정에서 화면 자동 꺼짐(자동 잠금)을 끄세요');
       dim = T('기기 설정에서 밝기를 낮추세요');
@@ -246,7 +248,7 @@
       '<div class="amsg">' + T('하루 종일 켜 두면 눈도 덜 부시고, 배터리와 화면도 오래가요.') + '</div>' +
       '<div class="aawake">' + dim + '</div>' +
       '<div class="abtns"><div class="abtn" id="a2hs-later">' + T('나중에') + '</div>' +
-      '<div class="abtn main" id="a2hs-ok">' + T('다 했어요') + '</div></div></div>';
+      '<div class="abtn main" id="a2hs-ok">' + T('완료') + '</div></div></div>';
     var el = document.createElement('div');
     el.id = 'a2hs';
     el.innerHTML = html;
@@ -1172,9 +1174,10 @@
     };
   }
 
-  // ---- open windows (like Alt+Tab): tap one to bring it to the front; − minimizes, × closes
-  // (a second tap). Redrawn only when the list changes, so a tap is never lost to a redraw.
-  var winArmed = null, winTimer = null;
+  // ---- open windows, as app tiles (like a task switcher): tap one and the PC switches to that
+  // window; hold one for minimize and close. Redrawn only when the list changes, so a tap is never
+  // lost to a redraw (an open hold menu is put back on its tile).
+  var winMenu = null, winMenuTimer = null;
 
   function showWindows(d) {
     if (!d || !d.ok) return;
@@ -1185,44 +1188,52 @@
     var list = panel.list;
     list.innerHTML = '';
     if (!d.windows.length) { list.appendChild(div('pempty', T('열린 창이 없어요'))); return; }
-    for (var i = 0; i < d.windows.length; i++) list.appendChild(winItem(d.windows[i]));
+    list.appendChild(div('whint', T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 최소화와 닫기')));
+    var grid = div('wgrid' + (list.offsetWidth < 700 ? ' narrow' : ''));
+    for (var i = 0; i < d.windows.length; i++) grid.appendChild(winTile(d.windows[i]));
+    list.appendChild(grid);
+    if (winMenu !== null && !$('wt-' + winMenu)) winMenu = null;
+    if (winMenu !== null) openWinMenu(winMenu);
   }
 
-  function winItem(w) {
-    var item = div('witem'), row = div('wrow' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
+  function winTile(w) {
+    var tile = div('wtile'), card = div('wcard' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
+    tile.id = 'wt-' + w.id;
     var ic = div('wico');
     ic.innerHTML = iconHtml(w.icon || 'window');
-    row.appendChild(ic);
-    row.appendChild(div('wtitle', w.title));
+    card.appendChild(ic);
+    card.appendChild(div('wtitle', w.title));
     var app = w.app.replace(/\.exe$/i, '');
-    row.appendChild(div('wapp', app + (w.done ? ' · ' + T('끝났어요') : w.front ? ' · ' + T('지금 앞') : w.min ? ' · ' + T('최소화됨') : '')));
-    var min = div('wbtn wmin', '−'), close = div('wbtn wclose', '×');
-    close.id = 'wc-' + w.id;
-    item.appendChild(row);
-    item.appendChild(min);
-    item.appendChild(close);
-    onTap(row, winCmd(w.id, 'focus', row));
-    onTap(min, winCmd(w.id, 'minimize', min));
-    onTap(close, function () {
-      if (winArmed !== w.id) {
-        winDisarm();
-        winArmed = w.id;
-        addClass(close, 'armed');
-        toast(T('한 번 더 누르면 창을 닫아요: ') + w.title);
-        winTimer = setTimeout(winDisarm, 3000);
-        return;
-      }
-      winDisarm();
-      winCmd(w.id, 'close', close)();
-    });
-    return item;
+    card.appendChild(div('wapp', w.done ? T('끝났어요') : w.front ? T('지금 앞') : w.min ? T('최소화됨') : app));
+    var menu = div('wmenu'), min = div('wbtn', T('최소화')), close = div('wbtn wclose', T('창 닫기'));
+    menu.appendChild(min);
+    menu.appendChild(close);
+    tile.appendChild(card);
+    tile.appendChild(menu);  // beside the card, not in it: a touch on the menu must not start a hold
+    onHold(card, function () {
+      if (winMenu === w.id) { closeWinMenu(); return; }
+      closeWinMenu();
+      winCmd(w.id, 'focus', card)();
+    }, function () { openWinMenu(w.id); });
+    onTap(min, function () { closeWinMenu(); winCmd(w.id, 'minimize', card)(); });
+    onTap(close, function () { closeWinMenu(); winCmd(w.id, 'close', card)(); });
+    return tile;
   }
 
-  function winDisarm() {
-    clearTimeout(winTimer);
-    var el = winArmed !== null && $('wc-' + winArmed);
-    if (el) removeClass(el, 'armed');
-    winArmed = null;
+  function openWinMenu(id) {
+    closeWinMenu();
+    var t = $('wt-' + id);
+    if (!t) return;
+    winMenu = id;
+    addClass(t, 'menu');
+    winMenuTimer = setTimeout(closeWinMenu, 5000);
+  }
+
+  function closeWinMenu() {
+    clearTimeout(winMenuTimer);
+    var t = winMenu !== null && $('wt-' + winMenu);
+    if (t) removeClass(t, 'menu');
+    winMenu = null;
   }
 
   function winCmd(id, cmd, el) {
@@ -2211,16 +2222,19 @@
     var cols = p.columns || 4, rows = p.rows || 5;
     if (W > H) { var t = cols; cols = rows; rows = t; }
     var s = Math.floor(Math.min((W - GAP * (cols + 1)) / cols, (H - GAP * (rows + 1)) / rows));
-    var left = x0 + Math.floor((W - (s * cols + GAP * (cols - 1))) / 2);
+    // A screen wider than the grid (a 16:10 Android tablet on its side) would leave empty
+    // bands left and right: let the keys grow sideways into them, up to a third wider.
+    var sw = Math.max(s, Math.min(Math.floor((W - GAP * (cols + 1)) / cols), Math.round(s * 1.35)));
+    var left = x0 + Math.floor((W - (sw * cols + GAP * (cols - 1))) / 2);
     var top = y0 + GAP;  // keys start at the top; spare height stays below them
     var grid = $('grid');
     var buttons = p.buttons || [];
     for (var i = 0; i < cols * rows; i++) {
       var b = buttons[i];
       var d = document.createElement('div');
-      d.style.left = (left + (i % cols) * (s + GAP)) + 'px';
+      d.style.left = (left + (i % cols) * (sw + GAP)) + 'px';
       d.style.top = (top + Math.floor(i / cols) * (s + GAP)) + 'px';
-      d.style.width = s + 'px';
+      d.style.width = sw + 'px';
       d.style.height = s + 'px';
       grid.appendChild(d);
       if (!b) { d.className = 'key empty'; continue; }

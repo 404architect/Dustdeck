@@ -1,8 +1,9 @@
 [package]
 name = "dustdeck"
-version = "2.0.17"
+version = "2.0.18"
 edition = "2021"
 description = "LAN button panel server for old iPads (Windows)"
+build = "build.rs"
 
 [[bin]]
 name = "dustdeck"
@@ -78,3 +79,6 @@ libc = "0.2.191"
 objc2 = "0.6.5"
 objc2-app-kit = "0.3.2"
 tray-icon = "0.28.0"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

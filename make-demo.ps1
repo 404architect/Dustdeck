@@ -38,7 +38,7 @@ $stamp = "$version-" + (Get-Date -Format 'yyMMddHHmmss')
 Remove-Item $meta
 Save 'demo-data.js' "var DEMO = $metaText;`n"
 
-foreach ($f in 'edit.js', 'edit.css', 'app.js', 'style.css', 'i18n.js', 'icons.js', 'clock.js', 'icon.png') { Copy-Item "$root\web\$f" "$out\$f" }
+foreach ($f in 'edit.js', 'edit.css', 'app.js', 'style.css', 'i18n.js', 'icons.js', 'clock.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'manifest.json') { Copy-Item "$root\web\$f" "$out\$f" }
 foreach ($f in 'mock.js', 'tablet-mock.js', 'bar.js', 'demo.css') { Copy-Item "$root\demo\$f" "$out\$f" }
 
 # language: ?lang=, then the last choice, then the browser
