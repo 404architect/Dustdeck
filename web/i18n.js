@@ -74,6 +74,7 @@ var EN = {
   '알림 {n}개': 'Notifications ({n})',
   '새 알림이 없어요': 'No new notifications',
   '닫기': 'Close',
+  '열기': 'Open',
   '변경': 'Change',
   'Dustdeck 프로젝트 페이지 (GitHub)': 'Dustdeck project page (GitHub)',
   '오른쪽 끝 줄에 버튼이 {n}개 있어서 가로를 줄일 수 없어요. 그 버튼을 다른 칸으로 옮기거나 지운 뒤 줄여 주세요.': 'The rightmost column holds {n} button(s), so it cannot get narrower. Move or delete them first.',

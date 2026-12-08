@@ -32,3 +32,8 @@ impl Notifications {
         Err(unavailable())
     }
 }
+
+/// No app icons without the notification list.
+pub fn icon(_id: &str) -> Option<Vec<u8>> {
+    None
+}

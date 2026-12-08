@@ -244,6 +244,10 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=86400" },
             None => err(404, "no icon"),
         },
+        "/api/notify/icon" => match crate::notify::icon(&query_param(query, "id").unwrap_or_default()) {
+            Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=86400" },
+            None => err(404, "no icon"),
+        },
         "/api/art" => {
             let art = MEDIA.art.lock().unwrap();
             if art.1.is_empty() || query_param(query, "id").as_deref() != Some(art.0.as_str()) {

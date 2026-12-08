@@ -117,11 +117,21 @@ html, body {
 .psub { font-size: 16px; font-weight: 600; color: #8b9099; margin: 18px 0 10px; }
 .psub:first-child { margin-top: 4px; }
 
-.ncard { position: relative; background: rgba(255, 255, 255, 0.045); border-radius: 18px; padding: 14px 100px 16px 18px; margin-bottom: 12px; }
+.ncard { position: relative; background: rgba(255, 255, 255, 0.045); border-radius: 18px; padding: 14px 120px 16px 78px; margin-bottom: 12px;
+  min-height: 108px; box-sizing: border-box; }
+/* the sending app, at the left edge */
+.nicon { position: absolute; left: 18px; top: 16px; width: 44px; height: 44px; border-radius: 11px;
+  background: rgba(255, 255, 255, 0.1) no-repeat center; background-size: 36px 36px;
+  color: rgba(255, 255, 255, 0.7); font-size: 22px; font-weight: 600; line-height: 44px; text-align: center; }
+.nicon.img { background-color: transparent; background-size: 44px 44px; border-radius: 0; }
+/* open on the PC (the main action) above close */
+.nopen { position: absolute; right: 10px; top: 10px; height: 44px; line-height: 44px; min-width: 64px; padding: 0 16px; box-sizing: border-box;
+  border-radius: 22px; background: rgba(255, 255, 255, 0.9); color: #111; font-size: 16px; font-weight: 600; text-align: center; }
+.nopen.down { background: rgba(255, 255, 255, 0.6); }
 .napp { font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.42); }
 .ntitle { font-size: 20px; font-weight: 600; color: #fff; margin-top: 4px; }
 .nbody { font-size: 17px; line-height: 24px; color: rgba(255, 255, 255, 0.6); margin-top: 4px; max-height: 72px; overflow: hidden; }
-.nx { position: absolute; right: 10px; top: 10px; height: 48px; line-height: 48px; padding: 0 18px; border-radius: 24px;
+.nx { position: absolute; right: 10px; top: 58px; height: 44px; line-height: 44px; min-width: 64px; padding: 0 16px; box-sizing: border-box; text-align: center; border-radius: 22px;
   background: transparent; color: rgba(255, 255, 255, 0.5); font-size: 16px; font-weight: 500; }
 .nx svg { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px;
   fill: none; stroke: #8b9099; stroke-width: 2.4; stroke-linecap: round; }

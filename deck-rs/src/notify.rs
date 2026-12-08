@@ -8,6 +8,9 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::Duration;
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
+use windows::ApplicationModel::AppInfo;
+use windows::Foundation::Size;
+use windows::Storage::Streams::DataReader;
 use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
 
 const LIMIT: usize = 60;
@@ -35,15 +38,80 @@ pub struct Notifications {
     jobs: Mutex<Option<Sender<Job>>>,
 }
 
+/// App id -> icon id (None: the app has no logo), and icon id -> PNG, for the tablet's list.
+static ICON_OF: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(Default::default);
+static ICONS: LazyLock<Mutex<HashMap<String, Vec<u8>>>> = LazyLock::new(Default::default);
+
+/// The sending app's logo, read once per app.
+fn icon_id(aumid: &str, info: &AppInfo) -> Option<String> {
+    if let Some(known) = ICON_OF.lock().unwrap().get(aumid) {
+        return known.clone();
+    }
+    // the Start menu's icon for the app (as on program buttons), else the logo the app registered
+    let png = crate::appicon::extract(&format!("shell:AppsFolder\\{aumid}")).or_else(|| logo(info));
+    let id = png.map(|png| {
+        let id = util::md5_hex(&png)[..12].to_string();
+        ICONS.lock().unwrap().insert(id.clone(), png);
+        id
+    });
+    ICON_OF.lock().unwrap().insert(aumid.to_string(), id.clone());
+    id
+}
+
+fn logo(info: &AppInfo) -> Option<Vec<u8>> {
+    let r = info.DisplayInfo().ok()?.GetLogo(Size { Width: 64.0, Height: 64.0 }).ok()?;
+    let stream = r.OpenReadAsync().ok()?.join().ok()?;
+    let size = stream.Size().ok()? as u32;
+    if size == 0 || size > 1 << 20 {
+        return None;
+    }
+    let reader = DataReader::CreateDataReader(&stream).ok()?;
+    reader.LoadAsync(size).ok()?.join().ok()?;
+    let mut buf = vec![0u8; size as usize];
+    reader.ReadBytes(&mut buf).ok()?;
+    Some(buf)
+}
+
+/// PNG of an app icon by its id, for /api/notify/icon.
+pub fn icon(id: &str) -> Option<Vec<u8>> {
+    ICONS.lock().unwrap().get(id).cloned()
+}
+
+/// A window of the app that sent a notification. Its id names the program in most cases
+/// ("KakaoTalk", "Chrome", "com.squirrel.Discord.Discord", or a path to the exe).
+fn window_of(aumid: &str) -> Option<crate::input::Hwnd> {
+    let id = aumid.to_lowercase();
+    crate::input::alt_tab_windows().into_iter().find(|&w| {
+        let exe = crate::input::process_name(w);
+        let stem = exe.trim_end_matches(".exe");
+        stem.len() >= 3 && id.contains(stem)
+    })
+}
+
+/// Brings up the window `find` gives once there is one (for up to 5 s): a program started or
+/// handed a link from here opens behind the window in front.
+fn front_soon(find: impl Fn() -> Option<crate::input::Hwnd> + Send + 'static) {
+    thread::spawn(move || {
+        for _ in 0..20 {
+            thread::sleep(Duration::from_millis(250));
+            if let Some(w) = find() {
+                let _ = crate::input::focus_window(w);
+                return;
+            }
+        }
+    });
+}
+
 pub static NOTIFY: LazyLock<Notifications> =
     LazyLock::new(|| Notifications { inner: Mutex::new(Inner::default()), jobs: Mutex::new(None) });
 
 fn read(n: &UserNotification) -> Option<(Value, Option<String>)> {
     let id = n.Id().ok()?;
-    let (mut app, mut aumid) = (String::new(), None);
+    let (mut app, mut aumid, mut icon) = (String::new(), None, None);
     if let Ok(info) = n.AppInfo() {
         app = info.DisplayInfo().and_then(|d| d.DisplayName()).map(|h| h.to_string()).unwrap_or_default();
         aumid = info.AppUserModelId().ok().map(|h| h.to_string()).filter(|s| !s.is_empty());
+        icon = aumid.as_deref().and_then(|a| icon_id(a, &info));
     }
     let mut texts: Vec<String> = vec![];
     if let Ok(binding) = n.Notification().and_then(|t| t.Visual()).and_then(|v| v.GetBinding(&KnownNotificationBindings::ToastGeneric()?)) {
@@ -63,7 +131,7 @@ fn read(n: &UserNotification) -> Option<(Value, Option<String>)> {
     Some((
         json!({"id": id, "app": if app.is_empty() { crate::tr!("알림", "Notification") } else { app },
                "title": cut(texts.first().cloned().unwrap_or_default(), 200),
-               "body": cut(texts.iter().skip(1).cloned().collect::<Vec<_>>().join(" "), 400), "time": time}),
+               "body": cut(texts.iter().skip(1).cloned().collect::<Vec<_>>().join(" "), 400), "time": time, "icon": icon}),
         aumid,
     ))
 }
@@ -206,10 +274,31 @@ impl Notifications {
                     (inner.cache.get(&id).and_then(|c| c.1.clone()), title.and_then(registered_link))
                 };
                 match (link, aumid) {
-                    (Some(link), _) => crate::actions::shell_open(&link, None)?,
-                    (None, Some(aumid)) => {
-                        std::process::Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{aumid}")).spawn().msg()?;
+                    (Some(link), _) => {
+                        crate::actions::shell_open(&link, None)?;
+                        // the editor a vscode:// link opens would only flash in the taskbar
+                        let lower = link.to_ascii_lowercase();
+                        let exe = if lower.starts_with("vscode-insiders://") {
+                            Some("code - insiders.exe")
+                        } else if lower.starts_with("vscode://") {
+                            Some("code.exe")
+                        } else {
+                            None
+                        };
+                        if let Some(exe) = exe {
+                            front_soon(move || crate::input::alt_tab_windows().into_iter().find(|&w| crate::input::process_name(w) == exe));
+                        }
                     }
+                    // An app that has a window open is brought to the front, like the windows page
+                    // does (starting it again would open behind, or open a second window). Otherwise
+                    // start it, then bring its window up once it shows.
+                    (None, Some(aumid)) => match window_of(&aumid) {
+                        Some(w) => crate::input::focus_window(w)?,
+                        None => {
+                            std::process::Command::new("explorer.exe").arg(format!("shell:AppsFolder\\{aumid}")).spawn().msg()?;
+                            front_soon(move || window_of(&aumid));
+                        }
+                    },
                     (None, None) => return Err(crate::tr!("이 알림을 보낸 앱을 찾지 못했어요", "Couldn't find the app that sent this notification")),
                 }
                 self.remove_later(Job::Remove(id)) // like clicking it in Windows

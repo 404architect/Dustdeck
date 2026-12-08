@@ -828,11 +828,19 @@
     if (!items.length) { list.appendChild(div('pempty', T('새 알림이 없어요'))); return; }
     for (var i = 0; i < items.length; i++) {
       var n = items[i], card = div('ncard');
+      // which app sent it: its own icon, or its first letter when Windows has none
+      var ic = div('nicon');
+      if (n.icon) { ic.className = 'nicon img'; ic.style.backgroundImage = 'url("' + withKey('/api/notify/icon?id=' + n.icon) + '")'; }
+      else ic.textContent = (n.app || '?').charAt(0).toUpperCase();
+      card.appendChild(ic);
       card.appendChild(div('napp', n.app + ' · ' + ago((data.now || 0) - n.time)));
       if (n.title) card.appendChild(div('ntitle', n.title));
       if (n.body) card.appendChild(div('nbody', n.body));
-      var x = div('nx', T('닫기'));
+      // what a tap does, said on a button: open the app on the PC, or close the notification
+      var open = div('nopen', T('열기')), x = div('nx', T('닫기'));
+      card.appendChild(open);
       card.appendChild(x);
+      onTap(open, openFn(n.id, open));
       onTap(x, dismissFn(n.id, card));
       onTap(card, openFn(n.id, card));
       list.appendChild(card);
