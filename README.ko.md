@@ -405,6 +405,27 @@ OBS 28 이상에 들어 있는 WebSocket 서버로 조작한다. OBS에서 **도
 - 버튼에 `"confirm": true`를 주면 태블릿에서 3초 안에 두 번 눌러야 실행된다. `"done"`은 성공했을 때 띄울 문구.
 - 단축키 버튼에 `"app": ["resolve.exe"]`를 주면 그 프로그램 창을 먼저 앞으로 올린 뒤 키를 보낸다(창이 없으면 키를 보내지 않는다).
 
+## macOS (미리보기)
+
+PC 쪽 프로그램의 macOS 미리보기 빌드가 있다. **아직 맥에서 실행해 본 적 없는 테스트 전 버전**이다.
+GitHub Actions에서 빌드만 확인했으니 거친 부분이 있을 수 있다. 저장소의 **macOS preview** 워크플로
+(Actions 탭의 Artifacts)에서 `Dustdeck-<버전>-macos-preview.zip`을 받는다. 태블릿 쪽은 윈도우와 같다.
+
+- **되는 것(이론상):** 키·단축키 누르기, 글자 입력, 앱·파일·웹 주소 열기, 명령 실행, 웹 요청, 조명, OBS,
+  NAS, Wake-on-LAN, 리모컨 페이지(마우스·스크롤·입력), Spotify와 Apple Music 재생 정보·조작
+  (커버 그림은 Spotify만), 맥 볼륨·음소거, PC 상태 화면(GPU 제외), 종료, 창 목록, 버튼 편집기,
+  `dustdeck-cli`. 메뉴 막대 아이콘으로 편집기를 열고 끌 수 있다.
+- **안 되는 것:** 알림 보드, 앱별 볼륨, 출력 장치 바꾸기, 마이크 줄, 버튼의 프로그램 아이콘, 항상 위,
+  브라우저 영상(속도·전체화면 버튼), Microsoft Store 패키지.
+- **설정 위치:** `~/Library/Application Support/Dustdeck`
+- **서명 안 된 앱 열기:** Apple 서명이 없다. `Dustdeck.app`을 우클릭 → **열기** → 확인한다.
+  또는 터미널에서 `xattr -dr com.apple.quarantine Dustdeck.app`.
+- **손쉬운 사용 권한:** 키·입력·마우스는 **시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용**에서
+  Dustdeck를 켜야 한다. 안 켜면 태블릿의 키 버튼이 아무 일도 하지 않는다(`deck.log`에 이유가 남는다).
+  System Events·Spotify·Music 제어를 허용할지 한 번 묻기도 한다(**자동화**). 권한은 이 빌드에 붙어 있어서
+  업데이트하면 껐다 켜야 할 수 있다.
+- 단축키에서 `Cmd`는 `win` 또는 `cmd`(예: `cmd+c`), `ctrl`은 Control이다.
+
 ## 질문 · 버그 제보
 
 질문이나 아이디어는 [Discussions](https://github.com/404architect/dustdeck/discussions)에,

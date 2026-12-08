@@ -358,6 +358,31 @@ mute, which every app that records from it hears.
 - Color themes follow published palettes: Nord, Gruvbox, Everforest, Catppuccin (Mocha and Latte),
   Tokyo Night and Solarized. Thanks to their authors. "Black" and "Paper" are Dustdeck's own.
 
+## macOS (preview)
+
+There is an early macOS build of the PC side. **It is an untested preview**: it compiles on GitHub
+Actions, but nobody has run it on a Mac yet, so expect rough edges. Download
+`Dustdeck-<version>-macos-preview.zip` from the latest run of the **macOS preview** workflow
+(Actions tab, Artifacts). The tablet side is the same as on Windows.
+
+- **Works (in theory):** buttons that press keys and shortcuts, type text, open apps, files and web
+  addresses, run commands, web requests, lights, OBS, NAS and Wake-on-LAN; the remote page (mouse,
+  scroll, typing); Spotify and Apple Music now playing and controls (cover art for Spotify only);
+  Mac volume and mute; the PC status page (no GPU); shutdown; the window list; the button editor;
+  `dustdeck-cli`. A menu bar icon opens the editor and quits.
+- **Missing:** the notification board, per-app volume, switching the output device, the microphone
+  row, programs' own icons on buttons, always-on-top, playing video in a browser (speed and
+  fullscreen buttons), and the Microsoft Store package.
+- **Settings** live in `~/Library/Application Support/Dustdeck`.
+- **Opening an unsigned app:** the app is not signed by Apple. Right-click `Dustdeck.app`, choose
+  **Open**, and confirm. Or run `xattr -dr com.apple.quarantine Dustdeck.app` in Terminal.
+- **Accessibility permission:** keys, typing and the mouse need Dustdeck in **System Settings →
+  Privacy & Security → Accessibility**. Without it the tablet's key buttons do nothing (the log,
+  `deck.log`, says so). macOS also asks once whether Dustdeck may control System Events, Spotify and
+  Music (**Automation**). The permission belongs to this exact build, so after an update you may need to
+  turn it off and on again.
+- `Cmd` is named `win` or `cmd` in key combinations (`cmd+c`); `ctrl` stays Control.
+
 ## Building from source
 
 ```
