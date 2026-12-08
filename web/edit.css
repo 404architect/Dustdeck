@@ -444,4 +444,7 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 
 /* the delete button at the right end of the button panel's head */
 .b-head .b-name { flex: 1; min-width: 0; }
+/* a page's or menu's on/off switch sits on the line above its name, beside its kind */
+.b-kick { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+.b-kick .p-kicker { margin: 0; }
 .b-head .b-del { flex: none; }

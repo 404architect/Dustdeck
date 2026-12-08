@@ -1095,17 +1095,18 @@ function shownSwitch(title, item, list, lastMsg, del, head) {
   if (head) {
     const tile = h('div', { class: 'preview' }, h('div', { class: 'slot big' },
       h('div', { class: 'ic' }, iconNode(head.icon)), h('div', { class: 'lb' }, item.name || '')));
-    return h('div', { class: 'b-head' }, lookOpener(tile), lookOpener(h('div', { class: 'b-name' }, kicker(head.kicker), title)), sw,
+    return h('div', { class: 'b-head' }, lookOpener(tile), h('div', { class: 'b-name' }, h('div', { class: 'b-kick' }, kicker(head.kicker), sw), lookOpener(title)),
       editBtn(), del ? binBtn(del.label, del.fn) : null);
   }
   return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
 // Name and icon (and a key's look) are changed from the head: pressing the tile, the name or
-// "수정" opens the fields right under it; pressing again closes them. Picking another item
+// "수정" opens the fields right under it; pressing 저장 closes them. Picking another item
 // closes them (see select).
-const toggleLook = () => { state.editLook = !state.editLook; renderPanel(); };
+// closing them with 저장 also writes the file, as the 저장 button at the top does
+const toggleLook = () => { if (state.editLook && dirty) save(); state.editLook = !state.editLook; renderPanel(); };
 const lookOpener = (el) => { el.classList.add('look-open'); el.title = T('이름과 아이콘 바꾸기'); el.addEventListener('click', toggleLook); return el; };
-const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('닫기') : T('수정'));
+const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('저장') : T('수정'));
 const lookBox = (...kids) => state.editLook ? h('div', { class: 'look-box' }, ...kids) : null;
 // the name on the small tile in a panel's head follows the name being typed
 const headTile = (name) => { const lb = document.querySelector('#panel .b-head .preview .lb'); if (lb) lb.textContent = name; };

@@ -46,6 +46,7 @@ var EN = {
   '오른쪽 반': 'Right half',
   '다른 모니터': 'Other screen',
   '위치 바꾸기': 'Move',
+  "저장": "Save",
   "담는 것": "Contents",
   "자동 열기 · 기타": "Auto-open & more",
   "하는 일": "What it does",
