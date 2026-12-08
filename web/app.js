@@ -418,13 +418,12 @@
   // tab stays one tap away at a usable size. Counted, not measured, so the editor's preview shows
   // the same as the tablet whatever its browser bars leave of the screen.
   // deck "railCols": 1 or 2 fixes it either way.
-  var RAIL_TWO = 8, RAIL_TWO_MAX = 100, RAILCOLS = 1;
-  // Tiles on the side never shrink below these to fit everything in: the tabs scroll instead,
-  // with the gear staying put at the bottom.
-  var RAIL_MIN = 96, RAIL_TWO_MIN = 84;
-  // TILEW is the tiles' width (tileSize() sets it); RAIL_W / RAIL_TWO_W can make side tiles
-  // wider than high (0: square).
-  var RAIL_W = 0, RAIL_TWO_W = 0, TILEW = 0;
+  var RAIL_TWO = 8, RAILCOLS = 1;
+  // Side tiles are square and fixed, RAIL_W in one column and RAIL_TWO_W in two; when they don't
+  // all fit, the tabs scroll and the gear stays put at the bottom. Sizes step up toward what gets
+  // pressed: side tabs, then the section menu's items (MENU_W less the gaps), then the page's
+  // buttons, each about a third bigger. TILEW is the tiles' width (tileSize() sets it).
+  var RAIL_W = 80, RAIL_TWO_W = 72, TILEW = 0;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -438,13 +437,11 @@
     var n = pageEntries().length + 1;
     RAILCOLS = 1;
     if (railSide()) {
-      var one = Math.max(RAIL_MIN, Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n)));
-      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = Math.max(one, RAIL_W); return one; }
+      // a fixed size: the smallest step of side tabs (80) < section menu (104) < page buttons
+      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = RAIL_W; return TILEW; }
       RAILCOLS = 2;
-      var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
-      var two = Math.max(RAIL_TWO_MIN, Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows)));
-      TILEW = Math.max(two, RAIL_TWO_W);
-      return two;
+      TILEW = RAIL_TWO_W;
+      return TILEW;
     }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
     TILEW = window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
@@ -680,7 +677,7 @@
   }
 
   // The section menu: rounded buttons like the side tabs, a fixed width on each side of the screen.
-  var MENU_W = 184, MENU_W_TALL = 184;
+  var MENU_W = 120, MENU_W_TALL = 120;  // items: 104 square
 
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
@@ -697,7 +694,7 @@
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
-    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 74) / 2));
+    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 64) / 2));
     nav.className = 'scroll' + (side ? ' wide' : '');
     nav.style.width = navW + 'px';
     for (var i = 0; i < entries.length; i++) {
