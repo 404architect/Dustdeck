@@ -414,10 +414,11 @@
   // short name. Upright they fill the screen width; on its side the screen is short, so the
   // tiles stay small and sit in the middle. The bar is one tile high.
   var LANDSCAPE_TILE = 110;
-  // On its side, a column of tabs whose tiles would come out smaller than RAIL_TWO turns into two
-  // columns (left to right, then down), so every tab stays one tap away at a usable size.
+  // On its side, RAIL_TWO tabs or more stand in two columns (left to right, then down), so every
+  // tab stays one tap away at a usable size. Counted, not measured, so the editor's preview shows
+  // the same as the tablet whatever its browser bars leave of the screen.
   // deck "railCols": 1 or 2 fixes it either way.
-  var RAIL_TWO = 76, RAIL_TWO_MAX = 96, RAILCOLS = 1;
+  var RAIL_TWO = 8, RAIL_TWO_MAX = 96, RAILCOLS = 1;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -432,7 +433,7 @@
     RAILCOLS = 1;
     if (railSide()) {
       var one = Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
-      if (deck.railCols === 1 || (deck.railCols !== 2 && one >= RAIL_TWO)) return one;
+      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) return one;
       RAILCOLS = 2;
       var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
       return Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows));

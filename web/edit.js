@@ -341,10 +341,10 @@ function renderIpad() {
   const f = state.focus;
 
   const rail = railSide();
-  // two columns as the tablet does it: chosen in the settings, or on their own when one column of
-  // tiles would come out cramped (the tablet's rule, for a 768-pixel-high screen)
-  const shown = ents.filter((e) => !e.pages.every((i) => state.deck.pages[i].hidden)).length + 1;
-  const two = rail && (state.deck.railCols === 2 || (state.deck.railCols !== 1 && Math.floor((768 - 8 * (shown + 1)) / shown) < 76));
+  // two columns as the tablet does it: chosen in the settings, or on their own from 8 shown tabs
+  // (RAIL_TWO in app.js)
+  const shown = ents.filter((e) => !e.pages.every((i) => state.deck.pages[i].hidden)).length;
+  const two = rail && (state.deck.railCols === 2 || (state.deck.railCols !== 1 && shown >= 8));
   const tabbar = h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
     style: two ? `grid-template-rows: repeat(${Math.ceil(ents.length / 2)}, min-content) 1fr min-content` : '' },
     ents.map((e) => {
@@ -1151,7 +1151,7 @@ function settingsPanel(part) {
     h('label', {}, T('언어')), lang,
     h('label', {}, T('가로로 눕혔을 때 탭 자리')), tabSide,
     sideNow !== 'bottom' ? [h('label', {}, T('옆에 세운 탭 줄 수')), railCols,
-      h('p', { class: 'note' }, T('자동이면 탭이 많아 칸이 작아질 때만 두 줄로 바뀌어요. 두 줄은 칸이 커지는 대신 옆 메뉴가 넓어져요.'))] : null,
+      h('p', { class: 'note' }, T('자동이면 보이는 탭이 8개 이상일 때 두 줄로 바뀌어요. 두 줄은 칸이 커지는 대신 옆 메뉴가 넓어져요.'))] : null,
     h('p', { class: 'note' }, T('태블릿을 눕히면 화면 높이가 짧아져서, 아래 탭을 옆에 세워 버튼 자리를 넓혀요. 세웠을 때는 늘 아래에 있어요.')),
     h('label', { class: 'check' }, updates, T('새 버전이 나오면 알려주기')),
     h('p', { class: 'note' }, T('하루에 한 번 GitHub에 최신 버전을 물어봐요. 새 버전이 있으면 트레이 아이콘 메뉴에서 바로 업데이트할 수 있어요. 지금 버전 {v}', { v: state.running })),
