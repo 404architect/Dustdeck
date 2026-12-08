@@ -422,6 +422,9 @@
   // Tiles on the side never shrink below these to fit everything in: the tabs scroll instead,
   // with the gear staying put at the bottom.
   var RAIL_MIN = 96, RAIL_TWO_MIN = 84;
+  // On the side the tiles are wider than they are high, so a thumb finds them easily:
+  // TILEW is their width (tileSize() sets it; along the bottom it equals the height).
+  var RAIL_W = 128, RAIL_TWO_W = 104, TILEW = 0;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -436,20 +439,23 @@
     RAILCOLS = 1;
     if (railSide()) {
       var one = Math.max(RAIL_MIN, Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n)));
-      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) return one;
+      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = Math.max(one, RAIL_W); return one; }
       RAILCOLS = 2;
       var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
-      return Math.max(RAIL_TWO_MIN, Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows)));
+      var two = Math.max(RAIL_TWO_MIN, Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows)));
+      TILEW = Math.max(two, RAIL_TWO_W);
+      return two;
     }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
-    return window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
+    TILEW = window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
+    return TILEW;
   }
 
   function layoutBar() {
     var side = railSide(), s = tileSize(), bar = $('bar').style, nb = $('nowbar').style, g = $('grid').style;
     RAILSIDE = side;
     if (side) {
-      RAIL = RAILCOLS * s + TABGAP * (RAILCOLS + 1);
+      RAIL = RAILCOLS * TILEW + TABGAP * (RAILCOLS + 1);
       BAR = 0;
       bar.top = '0'; bar.height = 'auto'; bar.width = RAIL + 'px';
       bar.left = side === 'left' ? '0' : 'auto';
@@ -469,13 +475,13 @@
 
   // Lying down: tabs from the top, the gear at the bottom. Upright: a centered row.
   function placeTile(el, i, n, s) {
-    var wide = s;
+    var wide = TILEW;
     if (RAILSIDE && RAILCOLS === 2) {
       // two columns: tabs left to right, then down; the gear across both at the bottom
       var last = i === n - 1;
-      el.style.left = (TABGAP + (last ? 0 : i % 2) * (s + TABGAP)) + 'px';
+      el.style.left = (TABGAP + (last ? 0 : i % 2) * (TILEW + TABGAP)) + 'px';
       el.style.top = (last ? window.innerHeight - TABGAP - s : TABGAP + Math.floor(i / 2) * (s + TABGAP)) + 'px';
-      if (last) wide = 2 * s + TABGAP;
+      if (last) wide = 2 * TILEW + TABGAP;
     } else if (RAILSIDE) {
       el.style.left = TABGAP + 'px';
       el.style.top = (i === n - 1 ? window.innerHeight - TABGAP - s : TABGAP + i * (s + TABGAP)) + 'px';
@@ -519,6 +525,7 @@
     var ts = tabs.style;
     ts.bottom = RAILSIDE ? (s + TABGAP * 2) + 'px' : '0';
     ts.overflowY = RAILSIDE ? 'auto' : '';
+    ts.overflowX = RAILSIDE ? 'hidden' : '';
     ts.webkitOverflowScrolling = RAILSIDE ? 'touch' : '';
     // the page stops touch scrolling outside areas marked 'scroll' (no rubber-banding of the whole app)
     tabs.className = RAILSIDE ? 'scroll' : '';
@@ -532,6 +539,13 @@
       tabs.addEventListener('scroll', tabMore, false);
     }
     more.style.bottom = (s + TABGAP * 2) + 'px';
+    // and tabs scrolled off the top: the same count at the top ("▴ 2 more"); a tap scrolls up
+    if (!$('tabless')) {
+      var less = div('');
+      less.id = 'tabless';
+      $('bar').appendChild(less);
+      onTap(less, function () { var t = $('tabs'); t.scrollTop = Math.max(0, t.scrollTop - t.clientHeight + tileSize()); setTimeout(tabMore, 300); });
+    }
     tabMore();
     sizeTileContent(s);
     // a long name ("Notifications" on a small tile) gets a smaller font before it is cut off;
@@ -570,17 +584,22 @@
 
   // How many tabs sit below what the side bar shows; none (or tabs along the bottom) hides the count.
   function tabMore() {
-    var t = $('tabs'), m = $('tabmore'), hidden = 0;
+    var t = $('tabs'), m = $('tabmore'), u = $('tabless'), hidden = 0, above = 0;
     if (!m) return;
     if (RAILSIDE) {
       var bottom = t.scrollTop + t.clientHeight;
       for (var i = 0; i < t.childNodes.length; i++) {
-        var c = t.childNodes[i];
-        if (c.offsetTop + c.offsetHeight / 2 > bottom) hidden++;
+        var c = t.childNodes[i], mid = c.offsetTop + c.offsetHeight / 2;
+        if (mid > bottom) hidden++;
+        else if (mid < t.scrollTop) above++;
       }
     }
     m.style.display = hidden ? 'block' : 'none';
     m.innerHTML = '<span>▾ ' + T('{n}개 더', { n: hidden }) + '</span>';
+    if (u) {
+      u.style.display = above ? 'block' : 'none';
+      u.innerHTML = '<span>▴ ' + T('{n}개 더', { n: above }) + '</span>';
+    }
   }
 
   // A grouped tile opens the page used last in its group.
@@ -661,25 +680,24 @@
   }
 
   // The section menu: rounded buttons like the side tabs, a fixed width on each side of the screen.
-  var MENU_W = 184, MENU_W_TALL = 156;
+  var MENU_W = 150, MENU_W_TALL = 150;
 
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
     // a fixed width, whatever the tab bar beside it does, so the page's buttons stay put
     var navW = W > H ? MENU_W : MENU_W_TALL, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
-    // Items keep a comfortable height; when they don't all fit, the menu scrolls. On its side
-    // the screen is short and the menu wide, so each item puts its icon beside the name and
-    // takes two thirds of the height.
-    // The page can pick small, large, or "fit" (every item shares the menu's height evenly).
-    var wide = W > H, itemH = wide ? 64 : 96, size = p.menuSize;
-    if (size === 'small') itemH = wide ? 48 : 68;
-    else if (size === 'large') itemH = wide ? 84 : 128;
+    // Items are narrow and tall like the side tabs, the icon over the name; when they don't all
+    // fit, the menu scrolls. The page can pick small (the icon beside the name), large, or "fit"
+    // (every item shares the menu's height evenly).
+    var wide = W > H, itemH = wide ? 92 : 96, size = p.menuSize;
+    if (size === 'small') itemH = wide ? 56 : 68;
+    else if (size === 'large') itemH = wide ? 120 : 128;
     else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - TABGAP) / entries.length) - TABGAP));
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
-    var side = wide || itemH < 80, padTop = Math.max(4, Math.floor((itemH - 68) / 2));
+    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 68) / 2));
     nav.className = 'scroll' + (side ? ' wide' : '');
     nav.style.width = navW + 'px';
     for (var i = 0; i < entries.length; i++) {

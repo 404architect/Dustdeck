@@ -662,7 +662,12 @@ html, body {
   background: linear-gradient(rgba(23, 24, 27, 0), #17181b 55%); }
 #tabmore span { display: inline-block; height: 28px; line-height: 28px; padding: 0 12px; border-radius: 14px; background: #2b2e34; color: #d4d7dc;
   font-size: 14px; font-weight: 600; }
-#tabmore.down span { background: #3a3e46; }
+#tabmore.down span, #tabless.down span { background: #3a3e46; }
+/* the same count at the top for tabs scrolled off above */
+#tabless { display: none; position: absolute; left: 0; right: 0; top: 0; height: 52px; padding-top: 6px; box-sizing: border-box; text-align: center;
+  background: linear-gradient(#17181b 45%, rgba(23, 24, 27, 0)); }
+#tabless span { display: inline-block; height: 28px; line-height: 28px; padding: 0 12px; border-radius: 14px; background: #2b2e34; color: #d4d7dc;
+  font-size: 14px; font-weight: 600; }
 
 /* PC shutdown: a button in the status header, and the choice of when in a box over the page */
 .pill.pwhead { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.75);

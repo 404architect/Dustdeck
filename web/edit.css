@@ -143,9 +143,9 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 
 /* tab bar: along the bottom upright, standing along one edge on its side (as on the tablet) */
 .m-tabbar { flex: none; display: flex; height: 12%; min-height: 60px; background: #151619; }
-.m-tabbar.rail { flex-direction: column; justify-content: flex-start; height: auto; width: 11%; min-width: 80px; gap: 4px; padding: 4px; overflow-y: auto; }
+.m-tabbar.rail { flex-direction: column; justify-content: flex-start; height: auto; width: 14%; min-width: 96px; gap: 4px; padding: 4px; overflow-y: auto; }
 /* like the tablet: tiles keep a usable size and the bar scrolls; the footer stays at the bottom */
-.m-tabbar.rail:not(.two) .m-tab { flex: none; height: auto; aspect-ratio: 1; }
+.m-tabbar.rail:not(.two) .m-tab { flex: none; height: auto; aspect-ratio: 1.2; }
 .m-tabbar.rail .m-foot { position: sticky; bottom: -4px; background: #151619; padding-bottom: 4px; }
 .m-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #7b7f86; }
 /* a hairline between the standing tab bar and the page, as on the tablet */
@@ -162,8 +162,8 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .plus { font-size: 24px; line-height: 1; justify-content: center; align-items: center; color: var(--muted); }
 .m-tab.add { flex: .8; color: var(--muted); }
 .rail .m-tab.add { flex: 1 1 0; }
-.m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 21%; min-width: 150px; }
-.m-tabbar.rail.two .m-tab { aspect-ratio: 1; max-height: none; }
+.m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 23%; min-width: 170px; }
+.m-tabbar.rail.two .m-tab { aspect-ratio: 1.12; max-height: none; }
 .m-tabbar.rail.two .m-foot { grid-column: 1 / -1; grid-row: -2; }
 /* the side bar's footer: an outlined "add a page" and the one/two column switch */
 .m-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
@@ -184,7 +184,7 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .gl { white-space: nowrap; }
 .m-tab.add:hover, .m-tab.add.sel { color: var(--text2); }
 
-.m-menu { flex: none; width: 25%; background: #151619; padding: 6px; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.m-menu { flex: none; width: 15%; min-width: 100px; background: #151619; padding: 6px; box-sizing: border-box; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .m-mi { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; color: #7b7f86; text-align: center; border-radius: 10px; }
 .m-mi.on { background: #25262a; color: #fff; }
 .m-mic { width: 26px; height: 26px; display: flex; }
@@ -202,9 +202,7 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .m-menu.size-fit .m-mi { flex: 1; justify-content: center; min-height: 40px; }
 .m-menu.size-fit .m-mi.add { flex: none; padding: 8px; }
 /* on its side the menu items put the icon beside the name, as on the tablet */
-#ipad.wide .m-menu .m-mi { flex-direction: row; justify-content: flex-start; gap: 8px; padding-left: 12px; padding-right: 12px; text-align: left; }
 #ipad.wide .m-mic { flex: none; }
-#ipad.wide .m-menu.size-fit .m-mi.add { justify-content: flex-start; }
 
 .m-strip { flex: none; display: flex; gap: 4px; padding: 4px; background: rgba(255, 255, 255, .07); border-radius: 12px; overflow-x: auto; }
 .m-stab { padding: 8px 12px; border-radius: 9px; color: rgba(255, 255, 255, .5); font-size: 14px; font-weight: 500; white-space: nowrap; }
