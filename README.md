@@ -14,7 +14,7 @@ Everything stays on your home network.
 **[Try the demo in your browser →](https://404architect.com/demo/dustdeck/)** It has the tablet screen (media, notifications, bookmarks, PC status, touchpad) and the PC editor running on sample data. There is no PC behind it, so nothing actually runs.
 
 <p align="center">
-<img src="docs/screenshots/tablet-photo.png" width="45%" alt="Dustdeck running on an iPad 2">
+<img src="docs/screenshots/tablet-photo.png" height="380" alt="Dustdeck running on an iPad 2"> <img src="docs/screenshots/media-player.png" height="380" alt="Now playing: the cover large over a blurred copy of itself, with playback buttons">
 </p>
 
 <p align="center">
@@ -90,6 +90,27 @@ Anything with a web browser that is still on your Wi-Fi. Dustdeck was built and 
 The original iPad (2010, iOS 5) is too old. If you try a device that isn't listed, tell us how it went in
 [Discussions](https://github.com/404architect/dustdeck/discussions).
 
+### Android tablets
+
+Nothing to install from the Play Store: Dustdeck opens in the browser, the same as on an iPad.
+
+1. Put the tablet on the **same Wi-Fi as the PC** (not mobile data, not a guest network).
+2. Open **Chrome** and type the address the editor shows, starting with `http://`
+   (like `http://192.168.0.5:8090/`). Chrome marks it "Not secure" because it isn't `https`. That is
+   normal for a page that only lives on your home network.
+3. Type the pairing number from the editor.
+4. **Add it to the home screen:** Chrome's menu (⋮, top right) → **Add to Home screen** or
+   **Install app** → **Add**. With Samsung Internet: menu (≡) → **Add page to** → **Home screen**.
+   From then on, open Dustdeck from that icon.
+5. **Keep the screen on:** Settings → Display → Screen timeout → the longest time. Many tablets stop at
+   10 or 30 minutes; to keep it on for good while it charges, turn on **Developer options → Stay awake**.
+   (To show Developer options, tap **Build number** seven times under Settings → About tablet; on a
+   Galaxy Tab it is under About tablet → Software information.)
+6. If the screen still goes dark or the page stops updating, turn off **Power saving** for the tablet.
+
+Dustdeck was built on an iPad 2, so Android has had less testing. If something looks wrong, tell us the
+tablet model and Android version in [Discussions](https://github.com/404architect/dustdeck/discussions).
+
 ## Quick start (no tech skills needed)
 
 **The whole setup at a glance:**
@@ -125,6 +146,7 @@ Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the progra
 
 **5 to 7. Finish on the tablet.** Once connected, the tablet shows a short guide:
 - **Add to Home Screen** so it opens full screen like an app. On an iPad: Share → Add to Home Screen.
+  On Android: Chrome's menu (⋮) → Add to Home screen ([more for Android](#android-tablets)).
   (The first time you open it from the home screen, you enter a pairing number once more.)
 - **Keep the screen on.** iPad: Settings → Display & Brightness → Auto-Lock → Never (on iOS 9: Settings → General → Auto-Lock). Android: Settings → Display →
   Screen timeout.
