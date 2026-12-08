@@ -321,7 +321,18 @@
       pairing.busy = false;
       if (st === 200 && data && data.ok && data.key) {
         remember('deck.key', data.key);
-        location.replace(location.pathname);  // start over with the key
+        if (recall('deck.key') === data.key) {
+          location.replace(location.pathname);  // start over with the key
+          return;
+        }
+        // The browser would not keep it (private browsing on old Safari, or cookies and site
+        // data blocked): reloading would lose the key and ask for a number again, in a loop.
+        // Carry on with the key in memory instead; only a reload asks again.
+        key = data.key;
+        hidePair();
+        loadDeck();
+        tick();
+        toast(T('이 브라우저가 연결을 기억하지 못해요. 개인정보 보호 모드를 끄면 다음에 다시 묻지 않아요'));
         return;
       }
       pairing.code = '';

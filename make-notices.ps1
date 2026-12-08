@@ -69,7 +69,7 @@ foreach ($p in $list) {
     if ($p.repository) { [void]$sb.AppendLine($p.repository) }
     [void]$sb.AppendLine($line)
     foreach ($f in $pick) {
-        [void]$sb.AppendLine((Get-Content $f.FullName -Raw).TrimEnd())
+        [void]$sb.AppendLine(([IO.File]::ReadAllText($f.FullName, $utf8)).TrimEnd())
         [void]$sb.AppendLine('')
     }
 }

@@ -5,6 +5,7 @@
 var EN = {
   // tablet: pairing
   'PC와 연결': 'Connect to your PC',
+  '이 브라우저가 연결을 기억하지 못해요. 개인정보 보호 모드를 끄면 다음에 다시 묻지 않아요': 'This browser can\'t remember the connection. Turn off private browsing so it won\'t ask again next time.',
   'PC에 뜬 6자리 번호를 입력하세요': 'Enter the 6-digit number shown on your PC',
   '(편집 화면 왼쪽 아래, 또는 화면 오른쪽 아래 알림)': '(bottom left of the editor, or the notification at the bottom right of the screen)',
   '다시 요청': 'New code',
