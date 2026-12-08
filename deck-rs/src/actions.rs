@@ -148,7 +148,7 @@ fn focus_app(action: &Value) -> Res<()> {
     let win = input::list_windows(None).into_iter().find(|(w, _)| apps.contains(&input::process_name(*w)));
     let Some((hwnd, _)) = win else {
         let name = util::s(action, "app_name");
-        return Err(crate::tr!("{} 창이 없어요", "No {} window is open", if name.is_empty() { apps[0].as_str() } else { name }));
+        return Err(crate::tr!("{} 윈도우가 없어요", "No {} window is open", if name.is_empty() { apps[0].as_str() } else { name }));
     };
     input::focus_window(hwnd)?;
     sleep(Duration::from_millis(150));
@@ -195,6 +195,17 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         }
         "text" => input::type_text(util::s(action, "text")),
         // the window in front: left / right half, maximize (toggle), restore, minimize
+        // "layout": put the windows where a saved layout (cfg.layouts, by name) had them
+        "window" if util::s(action, "cmd") == "layout" => {
+            let name = util::s(action, "layout");
+            let layout = cfg.get("layouts").and_then(Value::as_array).into_iter().flatten().find(|l| util::s(l, "name") == name);
+            let Some(layout) = layout else {
+                return Err(crate::tr!("저장한 배치 '{name}'이(가) 없어요", "There is no saved layout '{name}'"));
+            };
+            let (placed, missing) = input::apply_layout(layout.get("windows").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]))?;
+            crate::log!("layout {name}: {placed} placed, {missing} not open");
+            Ok(())
+        }
         "window" => input::window_cmd(action.get("cmd").and_then(Value::as_str).unwrap_or("maximize")),
         "open" => shell_open(&util::expand_env(util::s(action, "target")), None),
         #[cfg(not(windows))]

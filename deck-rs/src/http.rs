@@ -188,6 +188,8 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
                 names.dedup();
                 ok(json!({"ok": true, "apps": names}))
             }
+            // "Save the windows as they are now" for a window layout button
+            "/api/edit/layout" => ok(json!({"ok": true, "windows": input::capture_layout()})),
             // The editor's "connect a tablet" box: where to go, and the pairing number once the tablet asks.
             "/api/edit/connect" => ok(json!({
                 "ok": true,

@@ -18,7 +18,7 @@ const TYPES = [
   ['media', T('미디어 조작')],
   ['sound', T('소리 · 출력 장치')],
   ['obs', 'OBS'],
-  ['window', T('창 배치')],
+  ['window', T('윈도우 배치')],
   ['light', T('조명')],
   ['page', T('다른 페이지로 이동')],
   ['http', T('웹 요청 (자동화)')],
@@ -227,11 +227,11 @@ function setStatus(text, cls = '') {
 
 // ---------------------------------------------------------------- what things are and look like
 
-const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('열린 창'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅') };
+const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅') };
 const KIND_NOTES = {
   remote: T('태블릿을 PC의 터치패드와 키보드로 써요. 한 손가락으로 움직이고 톡 치면 클릭, 두 손가락으로 스크롤해요. 이 페이지가 있을 때만 태블릿이 마우스와 키보드를 움직일 수 있어요.'),
   timer: T('타이머와 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
-  windows: T('PC에 열린 창을 Alt+Tab처럼 보여줘요. 누르면 그 창이 앞으로 와요. 고칠 버튼이 없어요.'),
+  windows: T('PC에 열린 윈도우를 Alt+Tab처럼 보여줘요. 누르면 그 윈도우가 앞으로 와요. 고칠 버튼이 없어요.'),
   notify: T('PC에 온 윈도우 알림을 그대로 보여줘요. 고칠 버튼이 없어요.'),
   sound: T('스피커와 프로그램별 볼륨을 자동으로 보여줘요. 고칠 버튼이 없어요.'),
   status: T('CPU · 메모리 · GPU · 디스크 · 네트워크를 자동으로 보여줘요. 고칠 버튼이 없어요.'),
@@ -250,7 +250,7 @@ const ACTION_CARDS = [
   ['sound', T('소리'), 'volume', T('음소거, 스피커 바꾸기')],
   ['open', T('폴더 · 파일 열기'), 'folder', T('자주 여는 폴더를 바로 열어요')],
   ['text', T('글자 입력'), 'note', T('자주 쓰는 문장을 대신 입력해요')],
-  ['window', T('창 배치'), 'split', T('창을 반으로, 크게, 작게')],
+  ['window', T('윈도우 배치'), 'split', T('반쪽·4분할·최대화, 다른 모니터로, 저장한 배치 불러오기')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
@@ -268,7 +268,7 @@ const PAGE_CARDS = [
   ['notify', T('알림'), 'bell', T('PC에 온 알림을 보여줘요')],
   ['status', T('PC 상태'), 'pcstatus', T('CPU · 메모리 · 온도')],
   ['bookmarks', T('즐겨찾기'), 'bookmark', T('PC 브라우저 즐겨찾기')],
-  ['windows', T('열린 창'), 'window', T('PC에 열린 창 · 누르면 앞으로')],
+  ['windows', T('윈도우 제어'), 'window', T('PC에 열린 윈도우 · 누르면 앞으로')],
   ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
   ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
   ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
@@ -281,7 +281,7 @@ const WINDOW_SHORT = { left: [T('왼쪽 절반'), 'left'], right: [T('오른쪽 
   restore: [T('원래 크기'), 'window'], minimize: [T('최소화'), 'down'], topmost: [T('항상 위'), 'up'],
   'top-left': [T('왼쪽 위'), 'grid'], 'top-right': [T('오른쪽 위'), 'grid'], 'bottom-left': [T('왼쪽 아래'), 'grid'],
   'bottom-right': [T('오른쪽 아래'), 'grid'], center: [T('가운데'), 'window'], 'next-monitor': [T('다른 모니터'), 'monitor'],
-  gather: [T('창 모으기'), 'split'], 'monitors-off': [T('화면 끄기'), 'moon'] };
+  gather: [T('윈도우 모으기'), 'split'], 'monitors-off': [T('화면 끄기'), 'moon'], layout: [T('배치 불러오기'), 'grid'] };
 function autoName(b, was, now) {
   if (!now) return;
   if (!b.label || b.label === T('새 버튼') || (was && b.label === was[0])) b.label = now[0];
@@ -564,6 +564,58 @@ function windowList() {
   if (state.windows) fill();
   else api('/api/edit/windows').then((r) => { state.windows = r.apps || []; fill(); }).catch(() => {});
   return dl;
+}
+
+// Saved window layouts (deck.layouts: [{name, windows: [{exe, title, state, rect}]}]): pick the one
+// this button brings back, save the windows as they are now under a new name, or save over one.
+function layoutBox(a, b, refresh) {
+  const layouts = state.deck.layouts || (state.deck.layouts = []);
+  const box = h('div', { class: 'layout-box' });
+  const STATE = { max: T('최대화'), min: T('최소화'), normal: '' };
+  const pick = (n) => {
+    const was = a.layout;
+    a.layout = n;
+    // the button's name follows the layout's, unless it was named by hand
+    if (b.label !== '-' && (!b.label || b.label === was || b.label === WINDOW_SHORT.layout[0])) b.label = n;
+  };
+  const draw = (msg) => {
+    const cur = layouts.find((l) => l.name === a.layout);
+    const name = h('input', { type: 'text', placeholder: T('새 배치 이름 (예: 방송용)') });
+    const capture = async (into) => {
+      const n = name.value.trim();
+      if (!into && !n) { name.focus(); return; }
+      let r;
+      try { r = await api('/api/edit/layout'); } catch (e) { draw(T('서버에 연결할 수 없어요')); return; }
+      if (!r.ok || !r.windows.length) { draw(T('열린 윈도우가 없어요')); return; }
+      let target = into || layouts.find((l) => l.name === n);
+      if (target) target.windows = r.windows;
+      else layouts.push(target = { name: n, windows: r.windows });
+      pick(target.name);
+      refresh();
+      draw(T('윈도우 {n}개의 자리를 저장했어요', { n: r.windows.length }));
+    };
+    box.replaceChildren(
+      h('label', {}, T('불러올 배치')),
+      layouts.length
+        ? h('select', { onchange: (e) => { pick(e.target.value); refresh(); draw(); } },
+          h('option', { value: '', selected: !cur }, T('고르세요')),
+          layouts.map((l) => h('option', { value: l.name, selected: l === cur }, l.name)))
+        : h('p', { class: 'note' }, T('아직 저장한 배치가 없어요')),
+      cur ? h('ul', { class: 'layout-list' }, cur.windows.map((w) => h('li', {},
+        h('b', {}, w.exe.replace(/\.exe$/i, '')), STATE[w.state] ? ' · ' + STATE[w.state] : '', h('small', {}, w.title)))) : '',
+      cur ? h('div', { class: 'layout-acts' },
+        h('button', { onclick: () => capture(cur) }, T('지금 배치로 다시 저장')),
+        h('button', { onclick: () => {
+          if (!confirm(T('\'{n}\' 배치를 지울까요? 이 배치를 쓰는 다른 버튼도 동작하지 않게 돼요.', { n: cur.name }))) return;
+          layouts.splice(layouts.indexOf(cur), 1);
+          a.layout = '';
+          refresh(); draw();
+        } }, T('이 배치 지우기'))) : '',
+      h('div', { class: 'layout-new' }, name, h('button', { class: 'primary', onclick: () => capture(null) }, T('지금 윈도우 배치를 새로 저장'))),
+      h('p', { class: 'note' }, msg || T('PC에서 윈도우들을 원하는 자리에 놓고 저장하세요. 버튼을 누르면 프로그램마다 저장한 자리로 돌아가요. 꺼져 있는 프로그램은 건너뛰어요.')));
+  };
+  draw();
+  return box;
 }
 
 // Bookmarks page: which browser profiles the iPad shows (page.browsers, a list of profile keys).
@@ -1390,7 +1442,10 @@ function buttonPanel() {
   const tab = TABS.some(([k]) => k === state.buttonTab) ? state.buttonTab : 'action';
   const tabs = h('div', { class: 'seg settings-tabs' }, TABS.map(([k, t]) =>
     h('button', { class: k === tab ? 'on' : '', onclick: () => { state.buttonTab = k; renderPanel(); } }, t)));
-  const head = [h('div', { class: 'b-head' }, preview, h('div', {}, kicker(T('버튼')), titleEl(b.label || T('이름 없음')))), tabs];
+  // deleting is about the key itself, whatever tab is open: it sits in the head, beside its name
+  const del = h('button', { class: 'danger b-del', title: T('자리를 바꾸려면 태블릿 화면에서 버튼을 끌어다 놓으세요.'),
+    onclick: () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); } }, T('지우기'));
+  const head = [h('div', { class: 'b-head' }, preview, h('div', { class: 'b-name' }, kicker(T('버튼')), titleEl(b.label || T('이름 없음'))), del), tabs];
   if (tab === 'look') return [...head,
     h('label', {}, T('이름')), label,
     h('label', {}, T('작은 글씨 (이름 아래)')),
@@ -1405,9 +1460,6 @@ function buttonPanel() {
     b.holdToRun ? null : h('label', {}, T('길게 누르면')),
     b.holdToRun ? null : h('p', { class: 'note' }, T('0.5초 넘게 누르고 있으면 이 동작을 해요. 태블릿 버튼 오른쪽 위에 작은 표시가 생겨요.')),
     b.holdToRun ? null : holdSel, b.holdToRun ? null : holdBox, b.holdToRun ? null : holdTest,
-    h('label', {}, T('자리 · 지우기')),
-    h('p', { class: 'note' }, T('자리를 바꾸려면 태블릿 화면에서 버튼을 끌어다 놓으세요.')),
-    h('button', { class: 'danger wide', onclick: () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); } }, T('이 버튼 지우기')),
   ];
   return [...head,
     h('div', { class: 'cur-action' }, h('span', { class: 'cic' }, iconNode(card[2])), h('b', {}, card[1]),
@@ -1481,7 +1533,7 @@ function actionFields(box, type, b, refresh) {
     });
     const rep = h('input', { type: 'number', min: 1, max: 20, value: a.repeat || 1, oninput: (e) => { const n = +e.target.value; if (n > 1) a.repeat = n; else delete a.repeat; refresh(); } });
     const cur = Array.isArray(a.app) ? a.app : a.app ? [a.app] : [];
-    const app = h('input', { value: cur.join(', '), list: 'window-names', placeholder: T('비워 두면 앞에 있는 창으로 보내요'),
+    const app = h('input', { value: cur.join(', '), list: 'window-names', placeholder: T('비워 두면 앞에 있는 윈도우로 보내요'),
       onchange: (e) => {
         const list = e.target.value.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
         if (list.length) a.app = list; else delete a.app;
@@ -1493,7 +1545,7 @@ function actionFields(box, type, b, refresh) {
         h('p', { class: 'note' }, T('Win 키 조합은 윈도우가 먼저 가로채서 녹화가 안 돼요. win+e 처럼 직접 적어 주세요.')),
         h('label', {}, T('반복 횟수')), rep,
         h('label', {}, T('보낼 프로그램 (선택)')), app, windowList(),
-        h('p', { class: 'note' }, T('적어 두면 그 프로그램 창을 먼저 앞으로 가져온 뒤 키를 보내요. 예: photoshop.exe'))));
+        h('p', { class: 'note' }, T('적어 두면 그 프로그램 윈도우를 먼저 앞으로 가져온 뒤 키를 보내요. 예: photoshop.exe'))));
     return;
   }
 
@@ -1550,7 +1602,7 @@ function actionFields(box, type, b, refresh) {
   }
 
   if (type === 'media') {
-    const opts = [['playpause', T('재생 / 일시정지')], ['next', T('다음')], ['prev', T('이전')], ['back10', T('10초 뒤로')], ['fwd10', T('10초 앞으로')], ['ontop', T('재생 중인 영상 창 항상 위 (다시 누르면 해제)')]];
+    const opts = [['playpause', T('재생 / 일시정지')], ['next', T('다음')], ['prev', T('이전')], ['back10', T('10초 뒤로')], ['fwd10', T('10초 앞으로')], ['ontop', T('재생 중인 영상 윈도우 항상 위 (다시 누르면 해제)')]];
     box.replaceChildren(h('label', {}, T('조작')), h('select', { onchange: (e) => {
       const was = MEDIA_SHORT[a.cmd]; a.cmd = e.target.value;
       if (b.label !== '-') { autoName(b, was, MEDIA_SHORT[a.cmd]); refresh(); renderPanel(); } else refresh();
@@ -1622,16 +1674,18 @@ function actionFields(box, type, b, refresh) {
       ['center', T('가운데에 알맞은 크기로')], ['maximize', T('최대화 (다시 누르면 원래 크기)')], ['restore', T('원래 크기로')], ['minimize', T('최소화')],
       ['topmost', T('항상 위 (다시 누르면 해제)')], ['next-monitor', T('다른 모니터로 보내기')]];
     // these two act on no one window
-    const all = [['gather', T('모든 창을 주 모니터로 모으기')], ['monitors-off', T('모니터 화면 끄기')]];
-    const notes = { gather: T('모니터를 뺐을 때 화면 밖으로 사라진 창도 돌아와요.'), 'monitors-off': T('마우스를 움직이거나 키를 누르면 다시 켜져요.') };
+    const all = [['gather', T('모든 윈도우를 주 모니터로 모으기')], ['monitors-off', T('모니터 화면 끄기')]];
+    const notes = { gather: T('모니터를 뺐을 때 화면 밖으로 사라진 윈도우도 돌아와요.'), 'monitors-off': T('마우스를 움직이거나 키를 누르면 다시 켜져요.') };
     const opt = ([v, t]) => h('option', { value: v, selected: a.cmd === v }, t);
-    box.replaceChildren(h('label', {}, T('창 배치')), h('select', { onchange: (e) => {
+    box.replaceChildren(h('label', {}, T('윈도우 배치')), h('select', { onchange: (e) => {
       const was = WINDOW_SHORT[a.cmd]; a.cmd = e.target.value;
       if (b.label !== '-') { autoName(b, was, WINDOW_SHORT[a.cmd]); refresh(); renderPanel(); } else { refresh(); renderPanel(); }
     } },
-      h('optgroup', { label: T('앞에 있는 창을') }, opts.map(opt)),
-      h('optgroup', { label: T('모든 창과 화면') }, all.map(opt))),
-      notes[a.cmd] ? h('p', { class: 'note' }, notes[a.cmd]) : '');
+      h('optgroup', { label: T('앞에 있는 윈도우를') }, opts.map(opt)),
+      h('optgroup', { label: T('모든 윈도우와 화면') }, all.map(opt)),
+      h('optgroup', { label: T('저장한 배치') }, opt(['layout', T('저장한 윈도우 배치 불러오기')]))),
+      notes[a.cmd] ? h('p', { class: 'note' }, notes[a.cmd]) : '',
+      a.cmd === 'layout' ? layoutBox(a, b, refresh) : '');
     return;
   }
 

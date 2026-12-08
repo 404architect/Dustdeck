@@ -24,6 +24,9 @@ header {
 .mark i:nth-child(4) { background: #90b9ee; }
 .mark i:nth-child(6) { background: transparent; box-shadow: inset 0 0 0 1.5px #e8a33d; }
 h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .01em; }
+/* the maker's page, where the other apps are */
+.brand .by { margin-left: -6px; font-size: 12px; color: var(--muted); text-decoration: none; }
+.brand .by:hover { color: var(--text2); text-decoration: underline; }
 h2 { font-size: 14px; color: var(--text2); font-weight: 500; margin: 0 0 8px; }
 #status { font-size: 13px; color: var(--muted); }
 #status.saving { color: var(--text2); }
@@ -371,3 +374,17 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .clock-pv .cp-time { position: absolute; left: 0; right: 0; font-family: -apple-system, "Segoe UI", "Helvetica Neue", sans-serif; }
 .clock-pv .cp-date { position: absolute; left: 0; right: 0; top: 11px; font-size: 10.6px; line-height: 13px; color: #646464; }
 .clock-show { display: block; margin: 6px 0 4px; }
+
+/* saved window layouts (the window button): the picked layout's windows, then save / delete */
+.layout-box { margin-top: 12px; }
+.layout-list { margin: 8px 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 8px; }
+.layout-list li { padding: 6px 10px; font-size: 13px; border-bottom: 1px solid var(--line, rgba(255,255,255,.06)); }
+.layout-list li:last-child { border-bottom: 0; }
+.layout-list small { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.layout-acts button { margin-right: 6px; }
+.layout-new { display: flex; gap: 6px; margin-top: 12px; }
+.layout-new input { flex: 1; min-width: 0; }
+
+/* the delete button at the right end of the button panel's head */
+.b-head .b-name { flex: 1; min-width: 0; }
+.b-head .b-del { flex: none; }

@@ -306,7 +306,7 @@ pub fn media_window(app: &str, title: &str) -> Res<Hwnd> {
     if windows.len() == 1 && title.is_empty() {
         return Ok(windows[0].0);
     }
-    Err(crate::tr!("재생 중인 탭을 찾지 못했어요. 그 탭이 브라우저 창의 맨 앞 탭이어야 해요", "Couldn't find the playing tab. It has to be the selected tab of its browser window"))
+    Err(crate::tr!("재생 중인 탭을 찾지 못했어요. 그 탭이 브라우저 윈도우의 맨 앞 탭이어야 해요", "Couldn't find the playing tab. It has to be the selected tab of its browser window"))
 }
 
 /// Shuffle as "on"/"off", repeat as "none"/"list"/"track".
@@ -331,7 +331,7 @@ fn spotify_key(cmd: &str) -> Res<()> {
         .into_iter()
         .map(|(w, _)| w)
         .next()
-        .ok_or_else(|| crate::tr!("스포티파이 창이 닫혀 있어요. 창을 열어 두면 셔플·반복을 바꿀 수 있어요", "Spotify's window is closed. Keep it open to change shuffle and repeat"))?;
+        .ok_or_else(|| crate::tr!("스포티파이 윈도우가 닫혀 있어요. 윈도우를 열어 두면 셔플·반복을 바꿀 수 있어요", "Spotify's window is closed. Keep it open to change shuffle and repeat"))?;
     let previous = input::foreground();
     input::focus_window(hwnd)?;
     let r = input::send_letter_key(if cmd == "shuffle" { "ctrl+s" } else { "ctrl+r" });

@@ -66,9 +66,9 @@ pub fn list() -> Value {
 
 /// {id, cmd: "focus" | "minimize" | "close" | "left" | "right" | "maximize" | "next-monitor"}; answers with the list as it is afterwards.
 pub fn command(id: Option<&Value>, cmd: &str) -> Res<Value> {
-    let id = id.and_then(Value::as_i64).ok_or_else(|| crate::tr!("잘못된 창", "Unknown window"))? as Hwnd;
+    let id = id.and_then(Value::as_i64).ok_or_else(|| crate::tr!("잘못된 윈도우", "Unknown window"))? as Hwnd;
     if !input::alt_tab_windows().contains(&id) {
-        return Err(crate::tr!("그 창은 이미 닫혔어요", "That window is already closed"));
+        return Err(crate::tr!("그 윈도우는 이미 닫혔어요", "That window is already closed"));
     }
     match cmd {
         "focus" => {

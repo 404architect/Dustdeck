@@ -124,7 +124,7 @@ fn key_input(vk: u16, up: bool, unicode: Option<u16>) -> INPUT {
 fn send(inputs: &[INPUT]) -> Res<()> {
     let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
     if sent as usize != inputs.len() {
-        return Err(crate::tr!("SendInput blocked (관리자 권한 창이 앞에 있으면 막혀요)", "SendInput blocked (Windows blocks it while an admin window is in front)"));
+        return Err(crate::tr!("SendInput blocked (관리자 권한 윈도우가 앞에 있으면 막혀요)", "SendInput blocked (Windows blocks it while an admin window is in front)"));
     }
     Ok(())
 }
@@ -416,7 +416,7 @@ pub fn focus_window(hwnd: Hwnd) -> Res<()> {
             sleep(Duration::from_millis(150));
         }
         if foreground() != hwnd {
-            return Err(crate::tr!("창을 앞으로 가져오지 못했어요", "Couldn't bring the window to the front"));
+            return Err(crate::tr!("윈도우를 앞으로 가져오지 못했어요", "Couldn't bring the window to the front"));
         }
     }
     Ok(())
@@ -597,7 +597,7 @@ pub fn window_cmd(cmd: &str) -> Res<()> {
     }
     let w = unsafe { GetForegroundWindow() };
     if not_a_window(w) {
-        return Err(crate::tr!("앞에 있는 창이 없어요", "No window is in front"));
+        return Err(crate::tr!("앞에 있는 윈도우가 없어요", "No window is in front"));
     }
     place(w.0 as Hwnd, cmd)
 }
@@ -692,4 +692,119 @@ fn monitors_off() -> Res<()> {
     // a moment first, so the tap that asked for it doesn't count as the wake-up
     sleep(Duration::from_millis(400));
     unsafe { PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2)) }.msg()
+}
+
+// ---------------------------------------------------------------- saved layouts
+
+/// Where every open window is now, to save as a layout: [{exe, title, state: "normal" | "max" |
+/// "min", rect: [x, y, width, height]}] in physical pixels (rect is left out for "min").
+pub fn capture_layout() -> Vec<serde_json::Value> {
+    use windows::Win32::UI::WindowsAndMessaging::IsZoomed;
+    let _dpi = PhysicalPixels::new();
+    alt_tab_windows()
+        .into_iter()
+        .filter_map(|hwnd| {
+            let exe = process_name(hwnd);
+            if exe.is_empty() || exe == "dustdeck.exe" {
+                return None;
+            }
+            let w = h(hwnd);
+            let mut item = serde_json::json!({"exe": exe, "title": window_title(hwnd)});
+            if is_minimized(hwnd) {
+                item["state"] = "min".into();
+            } else {
+                let (r, _) = seen_rect(w);
+                item["state"] = if unsafe { IsZoomed(w).as_bool() } { "max" } else { "normal" }.into();
+                item["rect"] = serde_json::json!([r.left, r.top, r.right - r.left, r.bottom - r.top]);
+            }
+            Some(item)
+        })
+        .collect()
+}
+
+/// How alike two window titles are: the same, one inside the other, or how many words they share
+/// (a browser's title is its tab's, an editor's its file's, so they drift).
+fn title_score(saved: &str, now: &str) -> usize {
+    if saved == now {
+        return 1000;
+    }
+    if !saved.is_empty() && !now.is_empty() && (saved.contains(now) || now.contains(saved)) {
+        return 500;
+    }
+    let words: Vec<&str> = saved.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 1).collect();
+    now.split(|c: char| !c.is_alphanumeric()).filter(|w| words.contains(w)).count()
+}
+
+/// Puts the open windows where a saved layout had them. A window is matched by its program and,
+/// among several of the same program, by its title. Programs that aren't open are skipped.
+/// Returns how many windows were placed and how many saved ones weren't found.
+pub fn apply_layout(saved: &[serde_json::Value]) -> Res<(usize, usize)> {
+    use windows::Win32::UI::WindowsAndMessaging::{IsZoomed, SW_MAXIMIZE, SW_MINIMIZE};
+    let _dpi = PhysicalPixels::new();
+    let mons = monitors();
+    let mut open: Vec<(Hwnd, String, String)> =
+        alt_tab_windows().into_iter().map(|w| (w, process_name(w), window_title(w))).collect();
+    let (mut placed, mut missing) = (0, 0);
+    for item in saved {
+        let exe = item["exe"].as_str().unwrap_or("").to_lowercase();
+        let title = item["title"].as_str().unwrap_or("");
+        let best = open
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, e, _))| *e == exe)
+            .max_by_key(|(_, (_, _, t))| title_score(title, t))
+            .map(|(i, _)| i);
+        let Some(i) = best else {
+            missing += 1;
+            continue;
+        };
+        let (hwnd, _, _) = open.remove(i);
+        let w = h(hwnd);
+        let state = item["state"].as_str().unwrap_or("normal");
+        if state == "min" {
+            unsafe {
+                let _ = ShowWindow(w, SW_MINIMIZE);
+            }
+            placed += 1;
+            continue;
+        }
+        let r: Vec<i32> = item["rect"].as_array().map(|a| a.iter().filter_map(|v| v.as_i64()).map(|v| v as i32).collect()).unwrap_or_default();
+        if r.len() != 4 {
+            continue;
+        }
+        // the monitor it was on: the one holding its middle, else (that monitor is gone) the main one
+        let (cx, cy) = (r[0] + r[2] / 2, r[1] + r[3] / 2);
+        let Some(mon) = mons
+            .iter()
+            .find(|m| cx >= m.whole.left && cx < m.whole.right && cy >= m.whole.top && cy < m.whole.bottom)
+            .or_else(|| mons.iter().find(|m| m.primary))
+            .or(mons.first())
+        else {
+            continue;
+        };
+        let a = mon.work;
+        unsafe {
+            if IsIconic(w).as_bool() || IsZoomed(w).as_bool() {
+                let _ = ShowWindow(w, SW_RESTORE);
+            }
+        }
+        if state == "max" {
+            // onto that monitor first, so maximizing fills that one
+            let _ = set_seen_rect(w, a.left + 40, a.top + 40, (a.right - a.left) / 2, (a.bottom - a.top) / 2);
+            unsafe {
+                let _ = ShowWindow(w, SW_MAXIMIZE);
+            }
+        } else {
+            let width = r[2].clamp(200, a.right - a.left);
+            let height = r[3].clamp(120, a.bottom - a.top);
+            let x = r[0].clamp(a.left, a.right - width);
+            let y = r[1].clamp(a.top, a.bottom - height);
+            let _ = set_seen_rect(w, x, y, width, height);
+        }
+        placed += 1;
+    }
+    if placed == 0 && !saved.is_empty() {
+        return Err(crate::tr!("저장한 배치의 프로그램이 하나도 열려 있지 않아요", "None of the layout's programs are open"));
+    }
+    Ok((placed, missing))
 }

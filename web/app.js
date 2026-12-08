@@ -787,7 +787,7 @@
         else openPowerPicker();
       });
     } else {
-      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('열린 창') }[type];
+      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('윈도우 제어') }[type];
       btn.style.display = 'none';
       if (type === 'sound') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
     }
@@ -1187,7 +1187,7 @@
     panel.forced = false;
     var list = panel.list;
     list.innerHTML = '';
-    if (!d.windows.length) { list.appendChild(div('pempty', T('열린 창이 없어요'))); return; }
+    if (!d.windows.length) { list.appendChild(div('pempty', T('열린 윈도우가 없어요'))); return; }
     var found = false;
     for (var i = 0; i < d.windows.length; i++) {
       list.appendChild(winItem(d.windows[i], d));
@@ -1213,7 +1213,7 @@
       btns.push(['left', T('왼쪽 반')], ['right', T('오른쪽 반')], ['maximize', T('최대화')]);
       if (d.monitors > 1) btns.push(['next-monitor', T('다른 모니터')]);
     }
-    btns.push(['minimize', T('최소화')], ['close', T('창 닫기'), ' wclose']);
+    btns.push(['minimize', T('최소화')], ['close', T('윈도우 닫기'), ' wclose']);
     for (var i = 0; i < btns.length; i++) {
       var bt = div('wbtn' + (btns[i][2] || ''), btns[i][1]);
       acts.appendChild(bt);
@@ -2435,7 +2435,7 @@
     onTap($('pl-ontop'), function () {
       var el = $('pl-ontop');
       request('POST', '/api/media', { cmd: 'ontop' }, function (st, data) {
-        if (st === 200 && data && data.ok) toast(data.ontop ? T('영상 창을 항상 위에 뒀어요') : T('항상 위를 껐어요'), true);
+        if (st === 200 && data && data.ok) toast(data.ontop ? T('영상 윈도우를 항상 위에 뒀어요') : T('항상 위를 껐어요'), true);
         else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
         if (data && data.media) setMedia(data.media);
       });

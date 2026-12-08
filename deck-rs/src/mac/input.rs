@@ -536,7 +536,7 @@ pub fn focus_window(hwnd: Hwnd) -> Res<()> {
         front_pid(hwnd)
     );
     forget();
-    osa(&s).map_err(|e| if e.is_empty() { crate::tr!("창을 앞으로 가져오지 못했어요", "Couldn't bring the window to the front") } else { e })?;
+    osa(&s).map_err(|e| if e.is_empty() { crate::tr!("윈도우를 앞으로 가져오지 못했어요", "Couldn't bring the window to the front") } else { e })?;
     forget();
     sleep(Duration::from_millis(120));
     Ok(())
@@ -605,4 +605,13 @@ pub fn place(hwnd: Hwnd, cmd: &str) -> Res<()> {
 /// Only used to offer "to the other monitor", which macOS doesn't have yet.
 pub fn monitor_count() -> usize {
     1
+}
+
+/// Saved window layouts are Windows-only for now.
+pub fn capture_layout() -> Vec<serde_json::Value> {
+    vec![]
+}
+
+pub fn apply_layout(_saved: &[serde_json::Value]) -> Res<(usize, usize)> {
+    Err(crate::tr!("macOS에서는 아직 쓸 수 없어요", "Not available on macOS yet"))
 }
