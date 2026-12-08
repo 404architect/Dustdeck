@@ -198,6 +198,7 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .m-menu.size-small .m-mi { flex-direction: row; justify-content: flex-start; padding: 8px 12px; gap: 8px; text-align: left; }
 .m-menu.size-small .m-mic { width: 20px; height: 20px; flex: none; }
 .m-menu.size-large .m-mi { padding: 20px 8px; }
+.m-menu.size-normal .m-mi:not(.add), .m-menu.size-large .m-mi:not(.add) { aspect-ratio: 1; justify-content: center; flex: none; }
 .m-menu.size-fit { display: flex; flex-direction: column; }
 .m-menu.size-fit .m-mi { flex: 1; justify-content: center; min-height: 40px; }
 .m-menu.size-fit .m-mi.add { flex: none; padding: 8px; }

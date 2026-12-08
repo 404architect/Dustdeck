@@ -1,5 +1,5 @@
 html, body {
-  margin: 0; padding: 0; height: 100%; overflow: hidden;
+  margin: 0; padding: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
   background: #121315; color: #dcdee2;  /* button area: a quiet near black; the buttons carry the color */
   font-family: -apple-system, "Apple SD Gothic Neo", "Helvetica Neue", sans-serif;
   -webkit-user-select: none; -webkit-touch-callout: none;
@@ -74,9 +74,9 @@ html, body {
 .sticon { display: inline-block; width: 26px; height: 26px; margin-right: 10px; vertical-align: -5px; }
 .sticon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sticon img { width: 26px; height: 26px; border-radius: 5px; }
-.micon { width: 34px; height: 34px; margin: 0 auto; padding-top: 12px; }
-.micon svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.micon img { width: 34px; height: 34px; border-radius: 6px; }
+.micon { width: 40px; height: 40px; margin: 0 auto; padding-top: 12px; }
+.micon svg { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.micon img { width: 40px; height: 40px; border-radius: 6px; }
 .mlabel { font-size: 19px; font-weight: 600; padding: 8px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* landscape: icon beside the name, shorter rows */
 #menu.wide .mitem { text-align: left; }
@@ -142,6 +142,7 @@ html, body {
    (widths and the mixer's height are set in app.js) */
 .panel.nohead .phead { display: none; }
 .panel.nohead .scroll { top: 6px; }
+.scroll, .hscroll { overscroll-behavior: contain; }
 .hscroll { white-space: nowrap; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; font-size: 0; }
 .drow { padding-bottom: 4px; }
 .dtile { box-sizing: border-box; display: inline-block; vertical-align: top; position: relative; height: 112px; margin-right: 10px;

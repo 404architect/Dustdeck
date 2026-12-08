@@ -687,17 +687,17 @@
     // a fixed width, whatever the tab bar beside it does, so the page's buttons stay put
     var navW = W > H ? MENU_W : MENU_W_TALL, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
-    // Items are narrow and tall like the side tabs, the icon over the name; when they don't all
-    // fit, the menu scrolls. The page can pick small (the icon beside the name), large, or "fit"
-    // (every item shares the menu's height evenly).
-    var wide = W > H, itemH = wide ? 92 : 96, size = p.menuSize;
+    // Items are square tiles like the side tabs, the icon over the name; when they don't all
+    // fit, the menu scrolls. The page can pick small (short, the icon beside the name), large,
+    // or "fit" (every item shares the menu's height evenly).
+    var wide = W > H, itemH = navW - 2 * TABGAP, size = p.menuSize;
     if (size === 'small') itemH = wide ? 56 : 68;
-    else if (size === 'large') itemH = wide ? 120 : 128;
+    else if (size === 'large') itemH = navW;
     else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - TABGAP) / entries.length) - TABGAP));
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
-    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 68) / 2));
+    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 74) / 2));
     nav.className = 'scroll' + (side ? ' wide' : '');
     nav.style.width = navW + 'px';
     for (var i = 0; i < entries.length; i++) {
@@ -3420,11 +3420,35 @@
   try { page = parseInt(localStorage.getItem('deck.page') || '0', 10) || 0; } catch (e) { page = 0; }
   document.addEventListener('touchstart', activity, true);
   document.addEventListener('mousedown', activity, true);
-  // The page itself never scrolls; only lists marked .scroll (notifications, sound) do.
+  // The page itself never scrolls; only lists marked .scroll (the menu, the side tabs,
+  // notifications) do, and only while they have somewhere to go. A list already at its top or
+  // bottom, or one that fits, would hand the drag on to the page, which then slides as a whole.
+  var touchX = 0, touchY = 0;
+  // Chrome (Android) ignores preventDefault in a document's touch handlers unless they are
+  // registered as not passive; Safari 9 doesn't know the option, so it gets plain capture.
+  var activeOpt = false;
+  try {
+    window.addEventListener('test', null, Object.defineProperty({}, 'passive', { get: function () { activeOpt = { passive: false }; return false; } }));
+  } catch (err) { /* old browser */ }
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length) { touchX = e.touches[0].clientX; touchY = e.touches[0].clientY; }
+  }, activeOpt || false);
   document.addEventListener('touchmove', function (e) {
-    for (var n = e.target; n && n !== document; n = n.parentNode) if (hasClass(n, 'scroll') || hasClass(n, 'hscroll')) return;
+    var t = e.touches[0], dx = t ? t.clientX - touchX : 0, dy = t ? t.clientY - touchY : 0;
+    for (var n = e.target; n && n !== document; n = n.parentNode) {
+      if (hasClass(n, 'hscroll')) {
+        var across = Math.abs(dx) >= Math.abs(dy);
+        if (across && n.scrollWidth > n.clientWidth) return;
+        break;
+      }
+      if (hasClass(n, 'scroll')) {
+        var room = n.scrollHeight - n.clientHeight;
+        if (room > 0 && ((dy > 0 && n.scrollTop > 0) || (dy < 0 && n.scrollTop < room) || dy === 0)) return;
+        break;
+      }
+    }
     e.preventDefault();
-  }, false);
+  }, activeOpt || false);
   $('night').addEventListener('touchend', function (e) { e.preventDefault(); lastTouch = Date.now(); }, false);
   onTap($('bn-x'), hideBanner);
   onTap($('banner'), function () {
