@@ -349,6 +349,7 @@ function sortTarget(x, y, kind) {
       let best = null, bestD = Infinity, lastBottom = -Infinity;
       for (const it of n.querySelectorAll(`[data-sort="${kind}"]`)) {
         const r = it.getBoundingClientRect();
+        if (!r.width) continue;  // not shown (a spare cell)
         lastBottom = Math.max(lastBottom, r.bottom);
         const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
         if (d < bestD) { bestD = d; best = it; }
@@ -433,9 +434,10 @@ function renderIpad() {
   const k = state.deck.navSize === 'small' ? 0.85 : state.deck.navSize === 'large' ? 1.15 : 1;
   // On its side the bar is a grid of cells a tab can be put in, gaps allowed (deck "railGaps",
   // the empty cells before the last tile), the editor gear one more tile (deck "railEdit", its
-  // cell; absent: after the last tab); railCells() in app.js reads them the same way. While a tile
-  // is dragged a spare row shows at the end to drop into. A tile dropped on another swaps places
-  // with it; dropped on an empty cell, it moves there. Standing up, the tabs are a plain row.
+  // cell; absent: after the last tab); railCells() in app.js reads them the same way. A tile
+  // dropped on another swaps places with it; on an empty cell, it moves there; below the last
+  // row, into the first free cell after it (spare cells, never shown: showing them while
+  // dragging moved every row under the pointer). Standing up, the tabs are a plain row.
   const GEAR = 'gear';
   const gaps = rail ? (state.deck.railGaps || []) : [];
   const gearAt = rail && typeof state.deck.railEdit === 'number' ? state.deck.railEdit : -1;
@@ -464,7 +466,7 @@ function renderIpad() {
   };
   const moveTab = rail ? moveCell : (a, b) => reorderPages(moveIn(tabEntries(), a, b));
   const tabbar = sortEnd(h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
-    // the tiles share the bar's height so it never scrolls (the spare row, shown while dragging, adds rows of its own)
+    // the tiles share the bar's height so it never scrolls
     style: (two ? `grid-template-rows: repeat(${Math.ceil(used / 2)}, minmax(0, 1fr)) min-content;` : '') +
       (rail ? `width: ${((two ? 17 : 10) * k).toFixed(1)}%;` : '') },
     cells.map((e, c) => {
@@ -1055,14 +1057,14 @@ function more(...kids) {
 const kicker = (text) => h('div', { class: 'p-kicker' }, text);
 const titleEl = (text) => h('h2', { class: 'p-title' }, text);
 
-// Delete, the same everywhere (pages, menus, keys): a bin beside the name that turns red and asks
-// once before it deletes.
+// Delete, the same everywhere (pages, menus, keys): a "지우기" button beside the name that turns
+// red and asks once before it deletes.
 function binBtn(label, fn) {
-  const b = h('button', { class: 'p-del', title: label }, iconNode('trash'));
+  const b = h('button', { class: 'p-del', title: label }, T('지우기'));
   b.addEventListener('click', () => {
     if (b.dataset.armed) { fn(); return; }
     b.dataset.armed = '1';
-    b.replaceChildren(iconNode('trash'), h('span', {}, T('한 번 더 누르면 지워져요')));
+    b.textContent = T('한 번 더 누르면 지워져요');
   });
   return b;
 }

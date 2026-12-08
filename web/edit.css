@@ -165,9 +165,6 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 17%; min-width: 150px; }
 .m-tabbar.rail.two .m-tab { max-height: none; min-height: 0; }
 .m-tabbar.rail.two .m-foot { grid-column: 1 / -1; grid-row: -2; }
-/* while a tile is dragged the spare row shows: let the rows flow (footer last) so it fits in */
-body.sorting .m-tabbar.rail.two { grid-template-rows: none !important; grid-auto-rows: minmax(0, 1fr); }
-body.sorting .m-tabbar.rail.two .m-foot { grid-row: auto; }
 /* the side bar's footer: an outlined "add a page" and the one/two column switch */
 .m-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .m-addpage { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 6px; border-radius: 8px;
@@ -242,7 +239,6 @@ body.sorting .m-tabbar.rail.two .m-foot { grid-row: auto; }
 .m-tab.empty { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .035); border-radius: 8px; pointer-events: auto; }
 body.sorting .m-tab.empty { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
 .m-tab.spare { display: none; }
-body.sorting .m-tab.spare { display: flex; }
 /* the item following the pointer while it is dragged to a new place */
 .sort-ghost { position: fixed; z-index: 1000; pointer-events: none; margin: 0; opacity: .9; box-sizing: border-box;
   background: #2a2c31; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); transform: scale(1.04); }
@@ -398,10 +394,9 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .p-title-row { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; }
 .p-title-row .p-title { flex: 1; margin: 0; }
 #panel label.check.shown { flex: none; font-size: 13px; color: var(--muted, #999); gap: 6px; }
-/* delete, beside the switch: a quiet bin that turns red and asks once before it deletes */
-.p-del { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 8px;
-  background: none; color: var(--muted, #999); cursor: pointer; font-size: 12px; }
-.p-del svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* delete, beside the name: "지우기" that turns solid red and asks once before it deletes */
+.p-del { flex: none; height: 30px; padding: 0 12px; border: 1px solid rgba(224, 102, 102, .35); border-radius: 8px;
+  background: none; color: #e06666; cursor: pointer; font-size: 13px; white-space: nowrap; }
 .p-del:hover { color: #e06666; background: rgba(224, 102, 102, .1); }
 .p-del[data-armed] { color: #fff; background: #c94f4f; }
 .m-tab.off { opacity: .45; }
