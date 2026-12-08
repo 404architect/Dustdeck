@@ -423,7 +423,7 @@
   // all fit, the tabs scroll and the gear stays put at the bottom. Sizes step up toward what gets
   // pressed: side tabs, then the section menu's items (MENU_W less the gaps), then the page's
   // buttons, each a step bigger. TILEW is the tiles' width (tileSize() sets it).
-  var RAIL_W = 100, RAIL_TWO_W = 88, TILEW = 0;
+  var RAIL_W = 116, RAIL_TWO_W = 100, TILEW = 0;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -437,7 +437,7 @@
     var n = pageEntries().length + 1;
     RAILCOLS = 1;
     if (railSide()) {
-      // a fixed size: the smallest step of side tabs (100) < section menu (120) < page buttons
+      // a fixed size: side tabs (116) <= section menu (120) <= page buttons
       if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = RAIL_W; return TILEW; }
       RAILCOLS = 2;
       TILEW = RAIL_TWO_W;
