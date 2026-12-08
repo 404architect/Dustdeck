@@ -340,11 +340,22 @@ function sortEnd(el, kind, count, move) {
   el.sortEnd = { kind, count };
   return el;
 }
-// the item (or the empty space of a list) of this kind under the pointer
+// Where a drop lands: the item of this kind under the pointer; between items (the gaps of a
+// list), the nearest one; below or after every item of the list, the end.
 function sortTarget(x, y, kind) {
   for (let n = document.elementFromPoint(x, y); n; n = n.parentElement) {
     if (n.dataset && n.dataset.sort === kind) return { el: n, i: n.sortIndex };
-    if (n.sortEnd && n.sortEnd.kind === kind) return { el: null, i: n.sortEnd.count - 1 };
+    if (n.sortEnd && n.sortEnd.kind === kind) {
+      let best = null, bestD = Infinity, lastBottom = -Infinity;
+      for (const it of n.querySelectorAll(`[data-sort="${kind}"]`)) {
+        const r = it.getBoundingClientRect();
+        lastBottom = Math.max(lastBottom, r.bottom);
+        const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+        if (d < bestD) { bestD = d; best = it; }
+      }
+      if (!best || y > lastBottom) return { el: null, i: n.sortEnd.count - 1 };
+      return { el: best, i: best.sortIndex };
+    }
   }
   return null;
 }
