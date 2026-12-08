@@ -444,7 +444,10 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 
 /* the delete button at the right end of the button panel's head */
 .b-head .b-name { flex: 1; min-width: 0; }
-/* a page's or menu's on/off switch sits above its 수정 and 지우기, at the right */
-.b-acts { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* the head: kind and on/off switch on one row, the name with 수정 and 지우기 beside it below */
+.b-grid { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, max-content) auto; justify-content: start;
+  align-items: center; column-gap: 14px; row-gap: 6px; }
+.b-grid .p-kicker { margin: 0; }
+.b-grid label.check.shown { justify-self: start; }
 .b-btns { display: flex; gap: 8px; }
 .b-head .b-del { flex: none; }

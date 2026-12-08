@@ -1095,8 +1095,7 @@ function shownSwitch(title, item, list, lastMsg, del, head) {
   if (head) {
     const tile = h('div', { class: 'preview' }, h('div', { class: 'slot big' },
       h('div', { class: 'ic' }, iconNode(head.icon)), h('div', { class: 'lb' }, item.name || '')));
-    return h('div', { class: 'b-head' }, lookOpener(tile), lookOpener(h('div', { class: 'b-name' }, kicker(head.kicker), title)),
-      h('div', { class: 'b-acts' }, sw, h('div', { class: 'b-btns' }, editBtn(), del ? binBtn(del.label, del.fn) : null)));
+    return headBox(tile, kicker(head.kicker), title, sw, editBtn(), del ? binBtn(del.label, del.fn) : null);
   }
   return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
@@ -1108,6 +1107,10 @@ const toggleLook = () => { if (state.editLook && dirty) save(); state.editLook =
 const lookOpener = (el) => { el.classList.add('look-open'); el.title = T('이름과 아이콘 바꾸기'); el.addEventListener('click', toggleLook); return el; };
 const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('저장') : T('수정'));
 const lookBox = (...kids) => state.editLook ? h('div', { class: 'look-box' }, ...kids) : null;
+// The head of a page, menu or key: its tile, then two rows. Its kind with the on/off switch
+// beside it, and its name with 수정 and 지우기 right beside it.
+const headBox = (tile, kick, title, sw, edit, del) => h('div', { class: 'b-head' }, lookOpener(tile),
+  h('div', { class: 'b-grid' }, lookOpener(kick), sw || h('span'), lookOpener(title), h('div', { class: 'b-btns' }, edit, del)));
 // the name on the small tile in a panel's head follows the name being typed
 const headTile = (name) => { const lb = document.querySelector('#panel .b-head .preview .lb'); if (lb) lb.textContent = name; };
 const offNote = (item) => item.hidden
@@ -1689,7 +1692,7 @@ function buttonPanel() {
     h('button', { class: k === tab ? 'on' : '', onclick: () => { state.buttonTab = k; renderPanel(); } }, t)));
   // deleting is about the key itself, whatever tab is open: it sits in the head, beside its name
   const del = binBtn(T('이 버튼 지우기'), () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); });
-  const head = [h('div', { class: 'b-head' }, lookOpener(preview), lookOpener(h('div', { class: 'b-name' }, kicker(T('버튼')), titleEl(b.label || T('이름 없음')))), editBtn(), del),
+  const head = [headBox(preview, kicker(T('버튼')), titleEl(b.label || T('이름 없음')), null, editBtn(), del),
     lookBox(h('label', {}, T('이름')), label,
     h('label', {}, T('작은 글씨 (이름 아래)')),
     h('input', { value: b.sub || '', placeholder: T('비워 둬도 돼요'), oninput: (e) => { b.sub = e.target.value; refresh(); } }),
