@@ -77,7 +77,7 @@ html, body {
 .micon { width: 36px; height: 36px; margin: 0 auto; padding-top: 12px; }
 .micon svg { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .micon img { width: 36px; height: 36px; border-radius: 6px; }
-.mlabel { font-size: 15px; font-weight: 600; padding: 8px 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mlabel { font-size: 17px; font-weight: 600; padding: 8px 4px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* landscape: icon beside the name, shorter rows */
 #menu.wide .mitem { text-align: left; }
 #menu.wide .micon { position: absolute; left: 16px; top: 50%; margin-top: -14px; width: 28px; height: 28px; padding: 0; }

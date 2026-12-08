@@ -567,10 +567,11 @@
   }
 
   // Icon and name scale with the tile (rules added once, then rewritten).
+  // Names step up like the sizes: side tabs about 15px, section menu 17px, page keys about 19px.
   function sizeTileContent(s) {
     var st = $('tilesize');
     if (!st) { st = document.createElement('style'); st.id = 'tilesize'; document.head.appendChild(st); }
-    var ic = Math.round(s * 0.38), fs = Math.max(15, Math.round(s * 0.16)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
+    var ic = Math.round(s * 0.38), fs = Math.max(13, Math.round(s * 0.13)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
     // the count sits on the icon's top right corner, sized with the tile, so it stays inside it
     var bh = Math.max(18, Math.min(26, Math.round(s * 0.22)));
     st.textContent = '.ticon{width:' + ic + 'px;height:' + ic + 'px;margin-top:' + top + 'px}' +
@@ -2692,7 +2693,7 @@
       if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
         Math.round(s * 0.4) + 'px;margin-left:-' + Math.round(s * 0.2) + 'px;top:' + Math.round(s * 0.17) + 'px">' +
         iconHtml(b.icon) + '</div>';
-      html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.105 : 0.13))) + 'px"></div>';
+      html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.14 : 0.16))) + 'px"></div>';
       html += '<div class="ksub" style="font-size:' + Math.max(12, Math.round(s * 0.08)) + 'px"></div>';
       d.innerHTML = html;
       var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];
