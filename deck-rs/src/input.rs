@@ -254,6 +254,13 @@ fn h(hwnd: Hwnd) -> HWND {
     HWND(hwnd as *mut _)
 }
 
+/// The process id of a window's program.
+pub fn window_pid(hwnd: Hwnd) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(h(hwnd), Some(&mut pid)) };
+    pid
+}
+
 pub fn process_name(hwnd: Hwnd) -> String {
     unsafe {
         let mut pid = 0u32;

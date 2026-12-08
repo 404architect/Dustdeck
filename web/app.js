@@ -1959,6 +1959,7 @@
       panel.list.appendChild(list);
     }
     showPower(d.shutdown_in);
+    showFps(list, d.ok ? d.fps : null);
     // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
     list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
     if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
@@ -1985,6 +1986,37 @@
         (age ? T('{n}분 전에 읽음', { n: age }) : T('방금 읽음')) + ' · ' + T('10분마다 새로 읽어요') + '</span></div>' + disks + '</div>';
     }
     list.innerHTML = html;
+  }
+
+  // Frames per second of the program in front, a strip above the cards (outside them, so the
+  // three-a-row grid keeps its order). Hidden where it can't be read at all (a Mac).
+  function showFps(list, f) {
+    var el = $('st-fps');
+    if (!el) {
+      el = div('sfps');
+      el.id = 'st-fps';
+      list.parentNode.insertBefore(el, list);
+    }
+    if (!f || f.error === 'unsupported') { el.style.display = 'none'; return; }
+    el.style.display = '';
+    var html = '<span class="stitle">FPS</span>';
+    if (f.error === 'denied') {
+      html += '<span class="sfnum">—</span><span class="sfapp">' + esc(T('FPS를 보려면 PC에서 한 번 허락해야 해요')) + '</span>' +
+        '<span class="pill sfgo" id="st-fpsgo">' + esc(T('허락하기')) + '</span>';
+    } else if (f.error) {
+      html += '<span class="sfnum">—</span><span class="sfapp">' + esc(T('FPS를 읽지 못했어요')) + '</span>';
+    } else {
+      html += '<span class="sfnum">' + (f.fps === null ? '—' : Math.round(f.fps)) + '</span>' +
+        '<span class="sfapp">' + esc(f.title || f.app || '') + (f.fps === null ? ' · ' + esc(T('그리는 화면이 없어요')) : '') + '</span>';
+    }
+    el.innerHTML = html;
+    var go = $('st-fpsgo');
+    if (go) onTap(go, function () {
+      request('POST', '/api/fps', {}, function (st, data) {
+        if (st === 200 && data && data.ok) toast(T('PC에 뜬 창에서 예를 누르고, 로그아웃했다가 다시 로그인하면 보여요'), true);
+        else { flash(go, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+      });
+    });
   }
 
   // ---- PC shutdown, from the header of the status tab: pick when, then tap it once more.

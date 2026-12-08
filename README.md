@@ -45,7 +45,8 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 - **Browser bookmarks**: Chrome, Edge, Brave and Whale bookmarks, opened on the PC. Folders on the
   left (only the bookmarks bar unfolded; tap a folder to unfold it), its sites on the right, and the
   ones you open most at the top.
-- **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
+- **PC status**: the frames per second of the game in front, CPU, memory, GPU, disks, network,
+  uptime, and a shutdown timer.
 - **Open windows**: a list of the PC's windows like Alt+Tab, each with its program's icon. Tap one
   and its actions fold out under it: bring to front, minimize, close, and **Move**, which shows small
   pictures of the screen to tap: left half, middle, right half, whole screen, the other monitor. When a window behind others finishes

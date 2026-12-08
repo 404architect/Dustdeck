@@ -26,6 +26,7 @@
 #[path = "pair.rs"] mod pair;
 #[cfg_attr(not(target_os = "macos"), path = "sound.rs")] #[cfg_attr(target_os = "macos", path = "mac/sound.rs")] mod sound;
 #[path = "status.rs"] mod status;
+#[path = "fps.rs"] mod fps;
 #[path = "theme.rs"] mod theme;
 #[cfg_attr(not(target_os = "macos"), path = "tray.rs")] #[cfg_attr(target_os = "macos", path = "mac/tray.rs")] mod tray;
 #[path = "update.rs"] mod update;

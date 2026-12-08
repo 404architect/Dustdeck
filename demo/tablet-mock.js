@@ -85,7 +85,8 @@
       gpu: { name: 'GeForce RTX 4070', load: Math.round(wander(24, 14)), temp: Math.round(wander(52, 4)), mem_used: wander(2900, 300), mem_total: 12282, power: wander(68, 20) },
       down: wander(380000, 200000), up: wander(42000, 20000),
       disks: [{ name: 'C:', used: 612 * GB, total: 1000 * GB, percent: 61.2 }, { name: 'D:', used: 1310 * GB, total: 2000 * GB, percent: 65.5 }],
-      disks_age: 0, uptime: 3 * 3600 + 25 * 60 + (now() - started), shutdown_in: null };
+      disks_age: 0, uptime: 3 * 3600 + 25 * 60 + (now() - started), shutdown_in: null,
+      fps: { fps: Math.round(wander(141, 6)), app: 'dustrunner', title: 'Dust Runner' } };
   }
 
   // ---- open windows

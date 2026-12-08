@@ -7,6 +7,8 @@
 //! The NVIDIA library is read in a helper process (`dustdeck.exe --gpu`): nvml-wrapper never
 //! unloads nvml.dll (about 25 MB with what it pulls in), so loading it in the server would keep
 //! that memory for good. The helper is killed when the tab is left, which returns all of it.
+//!
+//! Frames per second come from an event trace session (see fps.rs), stopped the same way.
 
 #[cfg(windows)]
 use nvml_wrapper::Nvml;
@@ -27,6 +29,8 @@ struct Readers {
     sys: System,
     nets: Networks,
     gpu: Option<GpuHelper>,
+    /// Frames per second of the program in front; the error to show when it can't be read.
+    fps: Result<crate::fps::Session, Value>,
     last_net: Instant,
 }
 
@@ -152,6 +156,7 @@ fn sample(r: &mut Readers) -> Value {
         "gpu": r.gpu.as_ref().map(|g| g.latest.lock().unwrap().clone()).unwrap_or(Value::Null), "down": down as f64 / dt, "up": up as f64 / dt,
         "disks": disks, "disks_age": disks_age,
         "uptime": System::uptime(),
+        "fps": match r.fps.as_mut() { Ok(f) => f.reading(), Err(e) => e.clone() },
     })
 }
 
@@ -192,6 +197,7 @@ pub fn snapshot() -> Value {
             sys: System::new(),
             nets: Networks::new_with_refreshed_list(),
             gpu: GpuHelper::spawn(),
+            fps: crate::fps::start(),
             last_net: Instant::now(),
         };
         // CPU usage is a difference between two readings, so take a short first pair.

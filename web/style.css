@@ -273,6 +273,12 @@ html, body {
   background: rgba(255, 255, 255, 0.045); border-radius: 20px; }
 .scard:nth-child(2n) { margin-right: 0; }
 .scard.wide { width: 100%; margin-right: 0; }
+.sfps { box-sizing: border-box; margin: 0 0 14px; padding: 12px 20px; border-radius: 20px; background: rgba(255, 255, 255, 0.045);
+  white-space: nowrap; overflow: hidden; }
+.sfps .stitle, .sfps .sfnum, .sfps .sfapp, .sfps .sfgo { display: inline-block; vertical-align: middle; }
+.sfnum { font-size: 34px; font-weight: 600; color: #fff; margin: 0 16px 0 14px; min-width: 56px; letter-spacing: -1px; }
+.sfapp { font-size: 16px; color: rgba(255, 255, 255, 0.55); max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.sfgo { margin-left: 14px; }
 .stitle { font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.5); }
 .sbig { font-size: 46px; font-weight: 600; color: #fff; line-height: 56px; margin-top: 6px; white-space: nowrap; letter-spacing: -1px; }
 .sunit { font-size: 0.5em; font-weight: 500; color: rgba(255, 255, 255, 0.55); margin-left: 2px; letter-spacing: 0; }
