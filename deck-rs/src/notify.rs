@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 use windows::UI::Notifications::Management::{UserNotificationListener, UserNotificationListenerAccessStatus};
 use windows::ApplicationModel::AppInfo;
-use windows::Foundation::Size;
+use windows::Foundation::{Size, TypedEventHandler};
 use windows::Storage::Streams::DataReader;
 use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
 
@@ -148,6 +148,18 @@ fn registered_link(title: &str) -> Option<String> {
     ["vscode://", "vscode-insiders://", "https://", "http://"].iter().any(|s| lower.starts_with(s)).then(|| link.to_string())
 }
 
+/// When and how big the notification service's database last was: it changes when a toast
+/// arrives or goes. None where it can't be found.
+fn db_stamp() -> Option<Vec<(std::time::SystemTime, u64)>> {
+    let dir = std::path::Path::new(&std::env::var_os("LOCALAPPDATA")?).join("Microsoft\\Windows\\Notifications");
+    let stamp: Vec<_> = ["wpndatabase.db", "wpndatabase.db-wal"]
+        .iter()
+        .filter_map(|f| std::fs::metadata(dir.join(f)).ok())
+        .filter_map(|m| Some((m.modified().ok()?, m.len())))
+        .collect();
+    (!stamp.is_empty()).then_some(stamp)
+}
+
 impl Notifications {
     pub fn start(&'static self) {
         thread::spawn(move || {
@@ -162,11 +174,36 @@ impl Notifications {
             }
             self.inner.lock().unwrap().ready = true;
             self.start_remover();
+            // Reading the whole list takes Windows' notification service seconds of heavy disk
+            // work (it rewrites its database each time), so it is read only when the list may
+            // have changed: when Windows says so (a packaged app gets the event), or else when
+            // the service's database file changes, which costs nothing to look at.
+            let (tx, rx) = channel::<()>();
+            let handler = TypedEventHandler::new(move |_, _| {
+                let _ = tx.send(());
+                Ok(())
+            });
+            let _token = listener.NotificationChanged(&handler).ok();
             loop {
                 util::wait_awake();
                 let r = self.refresh(&listener);
                 self.inner.lock().unwrap().error = r.err().map(|e| crate::tr!("알림을 읽지 못했어요: {e}", "Couldn't read notifications: {e}"));
-                thread::sleep(Duration::from_secs(3));
+                // the read itself touches the database: let that settle before taking its stamp
+                thread::sleep(Duration::from_secs(2));
+                while rx.try_recv().is_ok() {}
+                let stamp = db_stamp();
+                let since = std::time::Instant::now();
+                loop {
+                    if rx.recv_timeout(Duration::from_secs(1)).is_ok() {
+                        // a burst of changes (a toast arriving, then its update) is read once
+                        thread::sleep(Duration::from_millis(300));
+                        break;
+                    }
+                    // without the database to watch, fall back to reading now and then
+                    if (stamp.is_some() && db_stamp() != stamp) || (stamp.is_none() && since.elapsed() > Duration::from_secs(15)) {
+                        break;
+                    }
+                }
             }
         });
     }
