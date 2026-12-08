@@ -414,6 +414,9 @@
   // short name. Upright they fill the screen width; on its side the screen is short, so the
   // tiles stay small and sit in the middle. The bar is one tile high.
   var LANDSCAPE_TILE = 110;
+  // On its side, a column of tabs whose tiles would come out smaller than RAIL_TWO turns into two
+  // columns (left to right, then down), so every tab stays one tap away at a usable size.
+  var RAIL_TWO = 76, RAIL_TWO_MAX = 80, RAILCOLS = 1;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -425,7 +428,14 @@
 
   function tileSize() {
     var n = pageEntries().length + 1;
-    if (railSide()) return Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
+    RAILCOLS = 1;
+    if (railSide()) {
+      var one = Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
+      if (one >= RAIL_TWO) return one;
+      RAILCOLS = 2;
+      var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
+      return Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows));
+    }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
     return window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
   }
@@ -434,7 +444,7 @@
     var side = railSide(), s = tileSize(), bar = $('bar').style, nb = $('nowbar').style, g = $('grid').style;
     RAILSIDE = side;
     if (side) {
-      RAIL = s + TABGAP * 2;
+      RAIL = RAILCOLS * s + TABGAP * (RAILCOLS + 1);
       BAR = 0;
       bar.top = '0'; bar.height = 'auto'; bar.width = RAIL + 'px';
       bar.left = side === 'left' ? '0' : 'auto';
@@ -454,7 +464,14 @@
 
   // Lying down: tabs from the top, the gear at the bottom. Upright: a centered row.
   function placeTile(el, i, n, s) {
-    if (RAILSIDE) {
+    var wide = s;
+    if (RAILSIDE && RAILCOLS === 2) {
+      // two columns: tabs left to right, then down; the gear across both at the bottom
+      var last = i === n - 1;
+      el.style.left = (TABGAP + (last ? 0 : i % 2) * (s + TABGAP)) + 'px';
+      el.style.top = (last ? window.innerHeight - TABGAP - s : TABGAP + Math.floor(i / 2) * (s + TABGAP)) + 'px';
+      if (last) wide = 2 * s + TABGAP;
+    } else if (RAILSIDE) {
       el.style.left = TABGAP + 'px';
       el.style.top = (i === n - 1 ? window.innerHeight - TABGAP - s : TABGAP + i * (s + TABGAP)) + 'px';
     } else {
@@ -462,7 +479,7 @@
       el.style.left = (left + i * (s + TABGAP)) + 'px';
       el.style.top = TABGAP + 'px';
     }
-    el.style.width = s + 'px';
+    el.style.width = wide + 'px';
     el.style.height = s + 'px';
   }
 
