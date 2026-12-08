@@ -422,8 +422,8 @@
   // Tiles on the side never shrink below these to fit everything in: the tabs scroll instead,
   // with the gear staying put at the bottom.
   var RAIL_MIN = 96, RAIL_TWO_MIN = 84;
-  // On the side the tiles are wider than they are high, so a thumb finds them easily:
-  // TILEW is their width (tileSize() sets it; along the bottom it equals the height).
+  // On the side the tiles are square and never narrower than these, so a thumb finds them easily:
+  // TILEW is their width (tileSize() sets it; it always equals the height now).
   var RAIL_W = 128, RAIL_TWO_W = 104, TILEW = 0;
 
   function railSide() {
@@ -439,12 +439,12 @@
     RAILCOLS = 1;
     if (railSide()) {
       var one = Math.max(RAIL_MIN, Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n)));
-      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = Math.max(one, RAIL_W); return one; }
+      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = Math.max(one, RAIL_W); return TILEW; }
       RAILCOLS = 2;
       var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
       var two = Math.max(RAIL_TWO_MIN, Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows)));
       TILEW = Math.max(two, RAIL_TWO_W);
-      return two;
+      return TILEW;
     }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
     TILEW = window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
