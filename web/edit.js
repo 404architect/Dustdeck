@@ -397,7 +397,9 @@ function renderIpad() {
       h('div', { class: 'm-cols', title: T('탭 줄 수') }, [1, 2].map((n) =>
         h('button', { class: (two ? 2 : 1) === n ? 'on' : '', title: n === 1 ? T('한 줄') : T('두 줄'),
           onclick: () => { state.deck.railCols = n; changed(); renderIpad(); } },
-          h('span', { class: 'glyph g' + n }, n === 1 ? h('i') : [h('i'), h('i')]))))) :
+          // a little picture of the bar: one or two columns of small tiles, then the words
+          h('span', { class: 'glyph g' + n }, Array.from({ length: 3 * n }, () => h('i'))),
+          h('span', { class: 'gl' }, n === 1 ? T('1줄') : T('2줄')))))) :
     click('m-tab add', false, f === 'newpage', () => select('newpage'),
       h('div', { class: 'm-ti plus' }, '+'), h('div', { class: 'm-tl' }, T('페이지 추가')))),
     'tab', ents.length, (a, b) => reorderPages(moveIn(tabEntries(), a, b)));

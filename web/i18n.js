@@ -46,6 +46,8 @@ var EN = {
   '오른쪽 반': 'Right half',
   '다른 모니터': 'Other screen',
   '위치 바꾸기': 'Move',
+  "1줄": "1 col",
+  "2줄": "2 cols",
   "한 줄로": "One column",
   "두 줄로": "Two columns",
   "탭 순서는 왼쪽 태블릿 화면에서 탭을 끌어서 바꿔요.": "Drag the tabs on the tablet picture to change their order.",
