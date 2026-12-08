@@ -663,6 +663,27 @@ html, body {
 .wbtn.wmain { background: #3a6fd8; color: #fff; }
 .wbtn.wmain.down { background: #4d80e6; }
 .wbtn.wclose { color: #ff6961; }
+.witem.pos .wposbtn { background: rgba(255, 255, 255, 0.24); }
+.wposrow { display: none; padding: 0 10px 8px; font-size: 0; }
+.witem.pos .wposrow { display: block; }
+.wspot { display: inline-block; vertical-align: top; position: relative; width: 88px; height: 60px; margin: 0 6px 8px 0;
+  border-radius: 10px; background: rgba(255, 255, 255, 0.1); }
+.wspot.down { background: rgba(255, 255, 255, 0.22); }
+.wspot.ok { background: rgba(58, 111, 216, 0.45); }
+.wspot.err { background: rgba(255, 105, 97, 0.35); }
+.wspot .scr { position: absolute; left: 18px; top: 12px; width: 52px; height: 36px; border: 2px solid rgba(255, 255, 255, 0.6);
+  border-radius: 4px; -webkit-box-sizing: border-box; box-sizing: border-box; }
+.wspot .area { position: absolute; background: #3a6fd8; border-radius: 1px; }
+.wspot .a-left { left: 2px; top: 2px; width: 21px; height: 28px; }
+.wspot .a-right { left: 25px; top: 2px; width: 21px; height: 28px; }
+.wspot .a-center { left: 10px; top: 5px; width: 28px; height: 22px; }
+.wspot .a-maximize { left: 2px; top: 2px; width: 44px; height: 28px; }
+.wspot .scr.s1, .wspot .scr.s2 { top: 19px; width: 30px; height: 22px; }
+.wspot .scr.s1 { left: 9px; border-style: dashed; border-color: rgba(255, 255, 255, 0.35); }
+.wspot .scr.s2 { left: 49px; }
+.wspot .a-f { left: 2px; top: 2px; width: 22px; height: 14px; }
+.wspot .arr { position: absolute; left: 39px; top: 26px; width: 6px; height: 6px; border-top: 2px solid rgba(255, 255, 255, 0.8);
+  border-right: 2px solid rgba(255, 255, 255, 0.8); -webkit-transform: rotate(45deg); transform: rotate(45deg); }
 
 /* timer and stopwatch: two cards, side by side when the page is wide, else one above the other */
 .panel.timer { left: 0; padding: 0; }

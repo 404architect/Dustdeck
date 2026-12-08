@@ -47,8 +47,8 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   ones you open most at the top.
 - **PC status**: CPU, memory, GPU, disks, network, uptime, and a shutdown timer.
 - **Open windows**: a list of the PC's windows like Alt+Tab, each with its program's icon. Tap one
-  and its actions fold out under it: bring to front, left or right half, maximize, move to the other
-  monitor, minimize, close. When a window behind others finishes
+  and its actions fold out under it: bring to front, minimize, close, and **Move**, which shows small
+  pictures of the screen to tap: left half, middle, right half, whole screen, the other monitor. When a window behind others finishes
   something and flashes its taskbar button (a terminal's bell, a build, an AI coding agent that is
   done), the tablet says so and marks that window until you look at it.
 - **Window arranging**: buttons that put the window in front on a half or a quarter of the screen,
@@ -85,7 +85,7 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 - Korean and English interface.
 
 <p align="center">
-<img src="docs/screenshots/windows.png" width="24%" alt="Open windows: tap one and its actions fold out (front, halves, maximize, other screen, minimize, close)"> <img src="docs/screenshots/monitor-setup.png" width="24%" alt="After switching monitor setups the tablet asks: keep it, or it goes back in 15 seconds"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="Desk clock faces: numbers, flip, analog, bedside digital"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="Timer with one-tap presets">
+<img src="docs/screenshots/windows.png" width="24%" alt="Open windows: tap one and its actions fold out; Move shows pictures of where it can go"> <img src="docs/screenshots/monitor-setup.png" width="24%" alt="After switching monitor setups the tablet asks: keep it, or it goes back in 15 seconds"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="Desk clock faces: numbers, flip, analog, bedside digital"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="Timer with one-tap presets">
 </p>
 
 ## Why not just use it as a second monitor?

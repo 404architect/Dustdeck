@@ -1218,7 +1218,7 @@
   // ---- open windows, as a list: tap a window and its actions open under it (bring it to the
   // front, arrange it, minimize, close); tap it again to fold them. One is open at a time.
   // Redrawn only when the list changes, so a tap is never lost to a redraw (the open one stays open).
-  var winOpen = null;
+  var winOpen = null, winPos = null;
 
   function showWindows(d) {
     if (!d || !d.ok) return;
@@ -1250,17 +1250,31 @@
     row.appendChild(div('wchev'));
     item.appendChild(row);
     var acts = div('wacts'), btns = [['focus', T('앞으로'), ' wmain']];
-    if (d.arrange) {
-      btns.push(['left', T('왼쪽 반')], ['right', T('오른쪽 반')], ['maximize', T('최대화')]);
-      if (d.monitors > 1) btns.push(['next-monitor', T('다른 모니터')]);
-    }
+    if (d.arrange) btns.push(['pos', T('위치 바꾸기'), ' wposbtn']);
     btns.push(['minimize', T('최소화')], ['close', T('윈도우 닫기'), ' wclose']);
     for (var i = 0; i < btns.length; i++) {
       var bt = div('wbtn' + (btns[i][2] || ''), btns[i][1]);
       acts.appendChild(bt);
-      onTap(bt, winCmd(w.id, btns[i][0], bt));
+      onTap(bt, btns[i][0] === 'pos' ? winPosToggle(w.id, item) : winCmd(w.id, btns[i][0], bt));
     }
     item.appendChild(acts);
+    // where to put it, as pictures of a screen: left half, middle, right half, whole screen, the other monitor
+    if (d.arrange) {
+      var spots = [['left', T('왼쪽 반')], ['center', T('가운데')], ['right', T('오른쪽 반')], ['maximize', T('최대화')]];
+      if (d.monitors > 1) spots.push(['next-monitor', T('다른 모니터')]);
+      var pos = div('wposrow');
+      for (var j = 0; j < spots.length; j++) {
+        var sp = div('wspot');
+        sp.title = spots[j][1];
+        sp.innerHTML = spots[j][0] === 'next-monitor'
+          ? '<div class="scr s1"></div><div class="arr"></div><div class="scr s2"><div class="area a-f"></div></div>'
+          : '<div class="scr"><div class="area a-' + spots[j][0] + '"></div></div>';
+        pos.appendChild(sp);
+        onTap(sp, winCmd(w.id, spots[j][0], sp));
+      }
+      item.appendChild(pos);
+      if (w.id === winOpen && w.id === winPos) addClass(item, 'pos');
+    }
     onTap(row, function () {
       var was = winOpen;
       winFold();
@@ -1271,8 +1285,17 @@
 
   function winFold() {
     var el = winOpen !== null && $('wi-' + winOpen);
-    if (el) removeClass(el, 'open');
+    if (el) { removeClass(el, 'open'); removeClass(el, 'pos'); }
     winOpen = null;
+    winPos = null;
+  }
+
+  // "Move": shows or hides the pictures of where the window can go
+  function winPosToggle(id, item) {
+    return function () {
+      if (winPos === id) { winPos = null; removeClass(item, 'pos'); }
+      else { winPos = id; addClass(item, 'pos'); }
+    };
   }
 
   function winCmd(id, cmd, el) {

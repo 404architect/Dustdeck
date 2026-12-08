@@ -5,7 +5,7 @@
     { "name": "Timer", "type": "timer" }
   ],
   "ko": [
-    { "name": "창", "type": "windows" },
+    { "name": "윈도우", "type": "windows" },
     { "name": "리모컨", "type": "remote" },
     { "name": "타이머", "type": "timer" }
   ]

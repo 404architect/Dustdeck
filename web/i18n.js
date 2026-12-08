@@ -45,6 +45,7 @@ var EN = {
   '왼쪽 반': 'Left half',
   '오른쪽 반': 'Right half',
   '다른 모니터': 'Other screen',
+  '위치 바꾸기': 'Move',
   '배치 불러오기': 'Load layout',
   '저장한 배치': 'Saved layouts',
   '모니터 구성': 'Monitor setup',

@@ -41,7 +41,7 @@ PC에는 Rust로 만든 작은 프로그램 하나만 돌고, 태블릿에는 �
 </p>
 
 <p align="center">
-<img src="docs/screenshots/windows-ko.png" width="24%" alt="윈도우 제어: 누르면 동작이 펼쳐짐(앞으로, 절반, 최대화, 다른 모니터, 최소화, 닫기)"> <img src="docs/screenshots/monitor-setup-ko.png" width="24%" alt="모니터 구성을 바꾸면 태블릿이 그대로 둘지 묻고, 15초 뒤 원래대로"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="탁상 시계 모양: 숫자, 플립, 아날로그, 침대맡 디지털"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="타이머">
+<img src="docs/screenshots/windows-ko.png" width="24%" alt="윈도우 제어: 누르면 동작이 펼쳐지고, 위치 바꾸기는 화면 그림으로 고름"> <img src="docs/screenshots/monitor-setup-ko.png" width="24%" alt="모니터 구성을 바꾸면 태블릿이 그대로 둘지 묻고, 15초 뒤 원래대로"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="탁상 시계 모양: 숫자, 플립, 아날로그, 침대맡 디지털"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="타이머">
 </p>
 
 ## 듀얼 모니터로 쓰면 안 되나요?
@@ -322,7 +322,7 @@ PC 브라우저에서 `http://127.0.0.1:8090/edit`를 연다(트레이 아이콘
   마이크 채널은 기본 마이크의 입력 크기와 음소거라서, 디스코드·회의 앱 등 그 마이크를 쓰는 모든 앱에 적용된다. 음소거하면 버튼이 빨갛게 바뀐다.
 - 빠른 소리 창: 지금 재생 막대의 소리 설정(스피커+톱니) 버튼이나 `{"type":"sound"}` 버튼을 누르면 어느 페이지에서든 전체 볼륨·출력 장치·지금 소리 나는 앱이 위로 뜬다.
 - 소리 버튼 동작: `{"type":"sound","cmd":"device","device":"Realtek"}`(이름에 그 글자가 든 장치로 바꾸기), `"cycle"`(가상 장치를 빼고 다음 장치로), `"mute"`(PC 전체 음소거 켜고 끄기), `"micmute"`(마이크 음소거 켜고 끄기).
-- `{"name": "창", "type": "windows"}`: PC에 열린 창을 Alt+Tab처럼(최근에 쓴 순서, 프로그램 아이콘과 함께) 보여준다. 목록에서 하나를 누르면 그 아래로 동작이 펼쳐진다: 앞으로, 왼쪽·오른쪽 절반, 최대화, 다른 모니터로(모니터가 둘 이상일 때), 최소화, 윈도우 닫기. 지금 목록에 있는 윈도우만 다룰 수 있다.
+- `{"name": "윈도우", "type": "windows"}`: PC에 열린 창을 Alt+Tab처럼(최근에 쓴 순서, 프로그램 아이콘과 함께) 보여준다. 목록에서 하나를 누르면 그 아래로 동작이 펼쳐진다: 앞으로, **위치 바꾸기**, 최소화, 윈도우 닫기. 위치 바꾸기를 누르면 왼쪽 반·가운데·오른쪽 반·최대화·다른 모니터(모니터가 둘 이상일 때)가 화면 그림으로 나온다. 지금 목록에 있는 윈도우만 다룰 수 있다.
   뒤에 있던 창이 작업을 끝내고 작업 표시줄 버튼을 깜빡이면(터미널 벨, 빌드 완료, Claude Code 같은 AI가 일을 끝냈을 때)
   태블릿에 "작업이 끝났어요" 알림이 뜨고, 이 탭에 숫자가 붙고, 그 창이 주황색으로 표시된다. 그 창을 앞으로 가져오면 표시가 사라진다.
   Claude Code는 `/config`에서 알림 방식을 터미널 벨(`terminal_bell`)로 해 두면 끝날 때 깜빡인다.
