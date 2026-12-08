@@ -4,8 +4,8 @@ English · [한국어](README.ko.md)
 
 **That dusty tablet in your drawer finally has a job.**
 
-Too slow to use, too good to throw away. Most of us have one. Dustdeck turns it into a Stream Deck–style
-control panel for your Windows PC, and **it even runs on an old iPad (iPad 2, iOS 9)**: if the tablet can
+Too slow to use, too good to throw away. Most of us have one. Dustdeck turns it into a button panel
+for your Windows PC, and **it even runs on an old iPad (iPad 2, iOS 9)**: if the tablet can
 open a web browser, it will do.
 
 Dustdeck is one small program on your PC. Nothing to install on the tablet, no ads, no account, no cloud.
@@ -54,7 +54,7 @@ Everything stays on your home network.
 - **Smart lights**: Yeelight lamps on your network.
 - **Set up by AI**: ask Claude Code, Gemini CLI or Codex to build your buttons in plain words
   ([how](#let-an-ai-assistant-set-up-your-buttons)).
-- **Calm, Stream Deck-like look**: a quiet dark screen where the buttons carry the color, tinted by
+- **A calm look**: a quiet dark screen where the buttons carry the color, tinted by
   what they do (windows, programs, websites, media, files, power). Buttons that start a program show
   that program's own icon. Nine color themes to pick from.
 - **Update notice**: once a day Dustdeck checks GitHub and tells you when a new version is out.
@@ -369,4 +369,5 @@ Report bugs in [Issues](https://github.com/404architect/dustdeck/issues).
 
 ## License
 
-MIT
+MIT. The libraries and icon shapes Dustdeck is built with keep their own licenses; see
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

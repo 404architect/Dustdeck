@@ -6,6 +6,7 @@ $root = $PSScriptRoot
 
 cargo build --release --manifest-path "$root\deck-rs\Cargo.toml"
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+& "$root\make-notices.ps1"
 
 $version = (Select-String -Path "$root\deck-rs\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $name = "Dustdeck-$version"
@@ -14,7 +15,7 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force "$out\web" | Out-Null
 
 Copy-Item "$root\deck-rs\target\release\dustdeck.exe", "$root\deck-rs\target\release\dustdeck-cli.exe" $out
-Copy-Item "$root\fullscreen.ps1", "$root\README.md", "$root\README.ko.md", "$root\LICENSE" $out
+Copy-Item "$root\fullscreen.ps1", "$root\README.md", "$root\README.ko.md", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.txt" $out
 $webFiles = 'index.html', 'app.js', 'style.css', 'icons.js', 'i18n.js', 'icon.png', 'edit.html', 'edit.js', 'edit.css'
 foreach ($f in $webFiles) { Copy-Item "$root\web\$f" "$out\web\$f" }
 

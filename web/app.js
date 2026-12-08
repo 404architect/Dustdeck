@@ -545,7 +545,7 @@
     render();
   }
 
-  // ------------------------------------------------------------ square key grid (Stream Deck style)
+  // ------------------------------------------------------------ square key grid
 
   // Left menu: each item swaps the key grid on the right.
   function sectionOf(pg) {

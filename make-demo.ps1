@@ -58,7 +58,7 @@ function Page($src, $before, $extraHead) {
 }
 $script:demoScripts = 'demo-data.js', 'bar.js', 'mock.js'
 Save 'editor.html' (Page "$root\web\edit.html" 'edit.js' ("<link rel=`"stylesheet`" href=`"demo.css?v=$stamp`">`n" +
-    "<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a Stream Deck-like controller for your PC.`">"))
+    "<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a button panel for your PC.`">"))
 $script:demoScripts = 'demo-data.js', 'tablet-mock.js'
 Save 'tablet-app.html' (Page "$root\web\index.html" 'app.js' $null)
 $tablet = [IO.File]::ReadAllText("$root\demo\tablet.html").Replace('{{v}}', $stamp).Replace('{{lang-pick}}', $pick)
