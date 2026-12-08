@@ -424,6 +424,9 @@
   // pressed: side tabs, then the section menu's items (MENU_W less the gaps), then the page's
   // buttons, each a step bigger. TILEW is the tiles' width (tileSize() sets it).
   var RAIL_W = 116, RAIL_TWO_W = 100, TILEW = 0;
+  // deck "navSize": "small" or "large" scales both left bars, their buttons and their names
+  // together (absent: normal), so the steps between them and the page keys stay as they are.
+  function navScale() { return deck && deck.navSize === 'small' ? 0.85 : deck && deck.navSize === 'large' ? 1.15 : 1; }
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -438,9 +441,9 @@
     RAILCOLS = 1;
     if (railSide()) {
       // a fixed size: side tabs (116) <= section menu (120) <= page buttons
-      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = RAIL_W; return TILEW; }
+      if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = Math.round(RAIL_W * navScale()); return TILEW; }
       RAILCOLS = 2;
-      TILEW = RAIL_TWO_W;
+      TILEW = Math.round(RAIL_TWO_W * navScale());
       return TILEW;
     }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
@@ -571,13 +574,18 @@
   function sizeTileContent(s) {
     var st = $('tilesize');
     if (!st) { st = document.createElement('style'); st.id = 'tilesize'; document.head.appendChild(st); }
-    var ic = Math.round(s * 0.38), fs = Math.max(13, Math.round(s * 0.13)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
+    var k = navScale(), mi = Math.round(36 * k);
+    // on the side, icon and name keep one size in one column or two (only the tile changes)
+    var ic = RAILSIDE ? Math.round(40 * k) : Math.round(s * 0.38);
+    var fs = RAILSIDE ? Math.round(15 * k) : Math.max(13, Math.round(s * 0.13)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
     // the count sits on the icon's top right corner, sized with the tile, so it stays inside it
     var bh = Math.max(18, Math.min(26, Math.round(s * 0.22)));
     st.textContent = '.ticon{width:' + ic + 'px;height:' + ic + 'px;margin-top:' + top + 'px}' +
       '.ticon svg{width:' + ic + 'px;height:' + ic + 'px}.tlabel{font-size:' + fs + 'px;margin-top:8px}' +
       '.tbadge{top:' + Math.max(2, top - Math.round(bh / 3)) + 'px;margin-left:' + Math.round(ic * 0.2) + 'px;min-width:' + bh + 'px;height:' + bh + 'px;' +
-      'line-height:' + bh + 'px;border-radius:' + Math.round(bh / 2) + 'px;font-size:' + Math.round(bh * 0.6) + 'px;padding:0 ' + Math.round(bh / 4) + 'px}';
+      'line-height:' + bh + 'px;border-radius:' + Math.round(bh / 2) + 'px;font-size:' + Math.round(bh * 0.6) + 'px;padding:0 ' + Math.round(bh / 4) + 'px}' +
+      // the section menu's names and icons follow the same size setting
+      '.mlabel{font-size:' + Math.round(17 * k) + 'px}.micon,.micon svg,.micon img{width:' + mi + 'px;height:' + mi + 'px}';
   }
 
   // How many tabs sit below what the side bar shows; none (or tabs along the bottom) hides the count.
@@ -683,20 +691,16 @@
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
     // a fixed width, whatever the tab bar beside it does, so the page's buttons stay put
-    var navW = W > H ? MENU_W : MENU_W_TALL, cur = sectionOf(page), secs = p.sections;
+    var k = navScale(), navW = Math.round((W > H ? MENU_W : MENU_W_TALL) * k), cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
     // Items are square tiles like the side tabs, the icon over the name; when they don't all
-    // fit, the menu scrolls. The page can pick small (short, the icon beside the name), large,
-    // or "fit" (a few items share the menu's height; many stay square and scroll).
-    var wide = W > H, itemH = navW - 2 * TABGAP, size = p.menuSize;
-    if (size === 'small') itemH = wide ? 56 : 68;
-    else if (size === 'large') itemH = navW;
-    else if (size === 'fit') itemH = Math.max(itemH, Math.floor((H - TABGAP) / entries.length) - TABGAP);  // never flatter than square
+    // fit, the menu scrolls. Their size follows deck "navSize" (one setting for both left bars).
+    var itemH = navW - 2 * TABGAP;
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
-    var side = itemH < 80, padTop = Math.max(4, Math.floor((itemH - 64) / 2));
-    nav.className = 'scroll' + (side ? ' wide' : '');
+    var side = false, padTop = Math.max(4, Math.floor((itemH - 64 * k) / 2));
+    nav.className = 'scroll';
     nav.style.width = navW + 'px';
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
@@ -2693,7 +2697,7 @@
       if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
         Math.round(s * 0.4) + 'px;margin-left:-' + Math.round(s * 0.2) + 'px;top:' + Math.round(s * 0.17) + 'px">' +
         iconHtml(b.icon) + '</div>';
-      html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.14 : 0.16))) + 'px"></div>';
+      html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.14 : 0.16) * navScale())) + 'px"></div>';
       html += '<div class="ksub" style="font-size:' + Math.max(12, Math.round(s * 0.08)) + 'px"></div>';
       d.innerHTML = html;
       var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];

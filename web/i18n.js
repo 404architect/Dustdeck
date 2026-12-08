@@ -46,6 +46,7 @@ var EN = {
   '오른쪽 반': 'Right half',
   '다른 모니터': 'Other screen',
   '위치 바꾸기': 'Move',
+  '왼쪽 크기': 'Size of the left bars',
   "{n}개 더": "{n} more",
   "1줄": "1 col",
   "2줄": "2 cols",

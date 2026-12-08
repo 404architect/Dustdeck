@@ -388,6 +388,8 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
            "tabSide": cfg.get("tabSide").and_then(Value::as_str).unwrap_or("left"),
            // that side bar in one or two columns (absent: two only when one would be cramped)
            "railCols": cfg.get("railCols").and_then(Value::as_u64).filter(|n| *n == 1 || *n == 2).map_or(Value::Null, |n| json!(n)),
+           // both left bars (tabs and a page's menu), buttons and names: "small" or "large" (absent: normal)
+           "navSize": cfg.get("navSize").and_then(Value::as_str).filter(|v| *v == "small" || *v == "large").map_or(Value::Null, |v| json!(v)),
            // minutes untouched before the idle screen (clock) comes up; 0 = never, absent = 10
            "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
            // the idle clock's look: {"font": "thin" | "bold" | "round" | "serif" | "mono", "size": "s" | "m" | "l" | "xl"}

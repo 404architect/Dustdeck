@@ -380,8 +380,11 @@ function renderIpad() {
   // (RAIL_TWO in app.js)
   const shown = ents.filter((e) => !e.pages.every((i) => state.deck.pages[i].hidden)).length;
   const two = rail && (state.deck.railCols === 2 || (state.deck.railCols !== 1 && shown >= 8));
+  // deck "navSize" scales both left bars together, as navScale() in app.js does
+  const k = state.deck.navSize === 'small' ? 0.85 : state.deck.navSize === 'large' ? 1.15 : 1;
   const tabbar = sortEnd(h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
-    style: two ? `grid-template-rows: repeat(${Math.ceil(ents.length / 2)}, min-content) 1fr min-content` : '' },
+    style: (two ? `grid-template-rows: repeat(${Math.ceil(ents.length / 2)}, min-content) 1fr min-content;` : '') +
+      (rail ? `width: ${((two ? 22 : 13) * k).toFixed(1)}%;` : '') },
     ents.map((e, k) => {
       const first = state.deck.pages[e.pages[0]];
       const on = e === curEnt;
@@ -399,7 +402,12 @@ function renderIpad() {
           onclick: () => { state.deck.railCols = n; changed(); renderIpad(); } },
           // a little picture of the bar: one or two columns of small tiles, then the words
           h('span', { class: 'glyph g' + n }, Array.from({ length: 3 * n }, () => h('i'))),
-          h('span', { class: 'gl' }, n === 1 ? T('1줄') : T('2줄')))))) :
+          h('span', { class: 'gl' }, n === 1 ? T('1줄') : T('2줄'))))),
+      // one size for both left bars (deck "navSize")
+      h('div', { class: 'm-cols m-size', title: T('왼쪽 크기') }, [['small', T('작게')], ['normal', T('보통')], ['large', T('크게')]].map(([v, t], i) =>
+        h('button', { class: (state.deck.navSize || 'normal') === v ? 'on' : '', title: t,
+          onclick: () => { if (v === 'normal') delete state.deck.navSize; else state.deck.navSize = v; changed(); renderIpad(); } },
+          h('span', { class: 'ga', style: `font-size:${9 + i * 2}px` }, '가'))))) :
     click('m-tab add', false, f === 'newpage', () => select('newpage'),
       h('div', { class: 'm-ti plus' }, '+'), h('div', { class: 'm-tl' }, T('페이지 추가')))),
     'tab', ents.length, (a, b) => reorderPages(moveIn(tabEntries(), a, b)));
@@ -419,7 +427,7 @@ function renderIpad() {
     const g = grid();
     if (hasMenu(p)) {
       const rows = menuRows(p);
-      menu = sortEnd(h('div', { class: 'm-menu size-' + (p.menuSize || 'normal') },
+      menu = sortEnd(h('div', { class: 'm-menu size-normal', style: `width: ${(13.5 * k).toFixed(1)}%` },
         rows.map((row, k) => {
           const on = row.secs.includes(g);
           const first = row.secs[0];
@@ -917,27 +925,6 @@ function sizeFields(g, defRows) {
   ];
 }
 
-// how tall the left menu's items are (the whole page's menu): either filling the screen's height,
-// or one of three fixed sizes
-function menuSizeField(p) {
-  const fit = p.menuSize === 'fit', cur = p.menuSize || 'normal';
-  const fitBox = h('input', { type: 'checkbox', checked: fit });
-  fitBox.addEventListener('change', () => {
-    if (fitBox.checked) p.menuSize = 'fit'; else delete p.menuSize;
-    changed(); renderIpad(); renderPanel();
-  });
-  return [
-    h('label', {}, T('왼쪽 메뉴 높이')),
-    h('label', { class: 'check' }, fitBox, T('화면 세로 길이에 맞추기')),
-    h('p', { class: 'note' }, T('메뉴가 몇 개든 왼쪽 세로 길이를 꽉 채워요. 많으면 작아지고 적으면 커져요.')),
-    fit ? null : h('div', { class: 'seg', style: 'margin-top:10px' }, [['small', T('작게')], ['normal', T('보통')], ['large', T('크게')]].map(([v, t]) =>
-      h('button', { class: v === cur ? 'on' : '', onclick: () => {
-        if (v === 'normal') delete p.menuSize; else p.menuSize = v;
-        changed(); renderIpad(); renderPanel();
-      } }, t))),
-  ];
-}
-
 function nameField(label, obj, onName) {
   return [h('label', {}, label), h('input', { class: 'big', value: obj.name || '', oninput: (e) => {
     obj.name = e.target.value || T('이름 없음'); onName && onName(obj.name); changed(); renderIpad();
@@ -1386,7 +1373,7 @@ function pagePanel() {
     out.push(h('label', { class: 'check toggle' }, menuToggle, T('왼쪽 메뉴 쓰기')),
       h('p', { class: 'note' }, T('메뉴마다 버튼판이 따로 생겨요. 태블릿에서 왼쪽 메뉴를 누르면 오른쪽 버튼이 바뀌어요.')));
     if (!hasMenu(p)) out.push(sizeFields(p, 5));
-    else out.push(menuSizeField(p), h('p', { class: 'note' }, T('메뉴 이름과 칸 수는 태블릿 화면의 왼쪽 메뉴를 눌러서 고쳐요.')));
+    else out.push(h('p', { class: 'note' }, T('메뉴 이름과 칸 수는 태블릿 화면의 왼쪽 메뉴를 눌러서 고쳐요.')));
   } else if (p.type === 'bookmarks') {
     out.push(browserPicker(p));
   } else if (p.type === 'chat') {
@@ -1419,7 +1406,6 @@ function menuPanel() {
   else if (sel.type === 'chat') out.push(chatFields(sel));
   else out.push(sizeFields(sel, 4));
 
-  out.push(menuSizeField(p));
   out.push(h('p', { class: 'note' }, T('메뉴와 탭의 순서는 왼쪽 태블릿 화면에서 끌어서 바꿔요.')));
   if (sel.type !== 'bookmarks' && sel.type !== 'chat') {
     out.push(h('button', { class: 'wide', onclick: () => addTab(p, row) }, inGroup ? T('+ 탭 하나 더') : T('+ 이 메뉴를 탭으로 나누기')),
