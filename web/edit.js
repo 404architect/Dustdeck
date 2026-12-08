@@ -1107,10 +1107,12 @@ const toggleLook = () => { if (state.editLook && dirty) save(); state.editLook =
 const lookOpener = (el) => { el.classList.add('look-open'); el.title = T('이름과 아이콘 바꾸기'); el.addEventListener('click', toggleLook); return el; };
 const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('저장') : T('수정'));
 const lookBox = (...kids) => state.editLook ? h('div', { class: 'look-box' }, ...kids) : null;
-// The head of a page, menu or key: its tile, then two rows. Its kind with the on/off switch
-// beside it, and its name with 수정 and 지우기 right beside it.
+// The head of a page, menu or key. 수정 changes its name and icon, so it sits right beside the
+// name. The on/off switch and 지우기 decide whether the item is there at all, a different kind of
+// thing, so they stand apart at the right end.
 const headBox = (tile, kick, title, sw, edit, del) => h('div', { class: 'b-head' }, lookOpener(tile),
-  h('div', { class: 'b-grid' }, lookOpener(kick), sw || h('span'), lookOpener(title), h('div', { class: 'b-btns' }, edit, del)));
+  h('div', { class: 'b-name' }, lookOpener(kick), h('div', { class: 'b-title' }, lookOpener(title), edit)),
+  h('div', { class: 'b-life' }, sw, del));
 // the name on the small tile in a panel's head follows the name being typed
 const headTile = (name) => { const lb = document.querySelector('#panel .b-head .preview .lb'); if (lb) lb.textContent = name; };
 const offNote = (item) => item.hidden
