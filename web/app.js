@@ -522,6 +522,17 @@
     ts.webkitOverflowScrolling = RAILSIDE ? 'touch' : '';
     // the page stops touch scrolling outside areas marked 'scroll' (no rubber-banding of the whole app)
     tabs.className = RAILSIDE ? 'scroll' : '';
+    // tabs hidden below: a count just above the gear ("▾ 3 more"); a tap scrolls down to them
+    var more = $('tabmore');
+    if (!more) {
+      more = div('tabmore');
+      more.id = 'tabmore';
+      $('bar').appendChild(more);
+      onTap(more, function () { var t = $('tabs'); t.scrollTop = t.scrollTop + t.clientHeight - tileSize(); setTimeout(tabMore, 300); });
+      tabs.addEventListener('scroll', tabMore, false);
+    }
+    more.style.bottom = (s + TABGAP * 2) + 'px';
+    tabMore();
     sizeTileContent(s);
     // a long name ("Notifications" on a small tile) gets a smaller font before it is cut off;
     // measured on a loose copy of the text, since the label itself clips to whole pixels
@@ -555,6 +566,21 @@
       '.ticon svg{width:' + ic + 'px;height:' + ic + 'px}.tlabel{font-size:' + fs + 'px;margin-top:8px}' +
       '.tbadge{top:' + Math.max(2, top - Math.round(bh / 3)) + 'px;margin-left:' + Math.round(ic * 0.2) + 'px;min-width:' + bh + 'px;height:' + bh + 'px;' +
       'line-height:' + bh + 'px;border-radius:' + Math.round(bh / 2) + 'px;font-size:' + Math.round(bh * 0.6) + 'px;padding:0 ' + Math.round(bh / 4) + 'px}';
+  }
+
+  // How many tabs sit below what the side bar shows; none (or tabs along the bottom) hides the count.
+  function tabMore() {
+    var t = $('tabs'), m = $('tabmore'), hidden = 0;
+    if (!m) return;
+    if (RAILSIDE) {
+      var bottom = t.scrollTop + t.clientHeight;
+      for (var i = 0; i < t.childNodes.length; i++) {
+        var c = t.childNodes[i];
+        if (c.offsetTop + c.offsetHeight / 2 > bottom) hidden++;
+      }
+    }
+    m.style.display = hidden ? 'block' : 'none';
+    m.innerHTML = '<span>▾ ' + T('{n}개 더', { n: hidden }) + '</span>';
   }
 
   // A grouped tile opens the page used last in its group.
