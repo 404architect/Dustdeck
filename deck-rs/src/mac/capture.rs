@@ -7,9 +7,9 @@ fn no<T>() -> Res<T> {
     Err(crate::tr!("macOS에서는 아직 쓸 수 없어요", "Not available on macOS yet"))
 }
 pub fn take(_what: &str, _monitor: usize) -> Res<String> { no() }
-pub fn region_start(_monitor: usize) -> Res<Value> { no() }
-pub fn region_save(_x: f64, _y: f64, _w: f64, _h: f64) -> Res<String> { no() }
-pub fn region_cancel() {}
+pub fn again() -> Res<String> { no() }
+pub fn pick() -> Res<()> { no() }
+pub fn pick_folder() -> Res<()> { no() }
 pub fn repeat_start(_what: &str, _monitor: usize, _every: u32, _count: u32) -> Res<()> { no() }
 pub fn repeat_stop() {}
 pub fn scroll_shot() -> Res<String> { no() }

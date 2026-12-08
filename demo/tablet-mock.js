@@ -128,14 +128,13 @@
   }
 
   // ---- screenshots: the page's buttons answer; there are no pictures in the demo
-  var cap = { ok: true, shots: [], monitors: [{ w: 3840, h: 2160, main: true }, { w: 1920, h: 1080, main: false }], repeat: null, folder: '' };
+  var cap = { ok: true, shots: [], monitors: [{ w: 3840, h: 2160, main: true }, { w: 1920, h: 1080, main: false }], repeat: null,
+    folder: 'C:\\Users\\you\\Pictures\\Dustdeck', last: null, picking: false };
   function captureCmd(b) {
-    if (b.cmd === 'region') return { ok: false, error: S('데모에서는 PC 화면을 찍을 수 없어요', 'The demo has no PC screen to capture') };
     if (b.cmd === 'repeat') cap.repeat = { done: 0, total: b.count, every: b.every };
     if (b.cmd === 'repeat-stop') cap.repeat = null;
-    var r = JSON.parse(JSON.stringify(cap));
-    if (b.cmd === 'screen' || b.cmd === 'monitor' || b.cmd === 'window' || b.cmd === 'scroll') return { ok: false, error: S('데모에서는 PC 화면을 찍을 수 없어요', 'The demo has no PC screen to capture') };
-    return r;
+    if (/^(screen|monitor|window|scroll|pick|again|pick-folder)$/.test(b.cmd)) return { ok: false, error: S('데모에서는 PC 화면을 찍을 수 없어요', 'The demo has no PC screen to capture') };
+    return JSON.parse(JSON.stringify(cap));
   }
 
   // ---- sound

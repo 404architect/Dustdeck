@@ -790,6 +790,12 @@
       el.firstChild.firstChild.textContent = T('스크린샷');
       btn.textContent = T('폴더 열기');
       onTap(btn, function () { captureCmd({ cmd: 'folder' }, btn); });
+      // changing the folder sits beside opening it
+      var change = btn.cloneNode(false);
+      change.textContent = T('폴더 바꾸기');
+      change.style.marginRight = '10px';
+      btn.parentNode.appendChild(change);  // floats to the left of 폴더 열기
+      onTap(change, function () { captureCmd({ cmd: 'pick-folder' }, change, function () { toast(T('PC에 뜬 창에서 폴더를 고르세요'), true); }); });
     } else {
       el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('윈도우 제어'), monitors: T('모니터') }[type];
       btn.style.display = 'none';
@@ -1959,11 +1965,10 @@
       panel.list.appendChild(list);
     }
     showPower(d.shutdown_in);
-    showFps(list, d.ok ? d.fps : null);
     // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
     list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
     if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
-    var html = card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }), meter(d.cpu));
+    var html = fpsCard(d.fps) + card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }), meter(d.cpu));
     html += card(T('메모리'), num(Math.round(d.mem_percent) + '%'), fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
     var g = d.gpu;
     if (g) {
@@ -1986,30 +1991,7 @@
         (age ? T('{n}분 전에 읽음', { n: age }) : T('방금 읽음')) + ' · ' + T('10분마다 새로 읽어요') + '</span></div>' + disks + '</div>';
     }
     list.innerHTML = html;
-  }
-
-  // Frames per second of the program in front, a strip above the cards (outside them, so the
-  // three-a-row grid keeps its order). Hidden where it can't be read at all (a Mac).
-  function showFps(list, f) {
-    var el = $('st-fps');
-    if (!el) {
-      el = div('sfps');
-      el.id = 'st-fps';
-      list.parentNode.insertBefore(el, list);
-    }
-    if (!f || f.error === 'unsupported') { el.style.display = 'none'; return; }
-    el.style.display = '';
-    var html = '<span class="stitle">FPS</span>';
-    if (f.error === 'denied') {
-      html += '<span class="sfnum">—</span><span class="sfapp">' + esc(T('FPS를 보려면 PC에서 한 번 허락해야 해요')) + '</span>' +
-        '<span class="pill sfgo" id="st-fpsgo">' + esc(T('허락하기')) + '</span>';
-    } else if (f.error) {
-      html += '<span class="sfnum">—</span><span class="sfapp">' + esc(T('FPS를 읽지 못했어요')) + '</span>';
-    } else {
-      html += '<span class="sfnum">' + (f.fps === null ? '—' : Math.round(f.fps)) + '</span>' +
-        '<span class="sfapp">' + esc(f.title || f.app || '') + (f.fps === null ? ' · ' + esc(T('그리는 화면이 없어요')) : '') + '</span>';
-    }
-    el.innerHTML = html;
+    fitCards(list);
     var go = $('st-fpsgo');
     if (go) onTap(go, function () {
       request('POST', '/api/fps', {}, function (st, data) {
@@ -2017,6 +1999,32 @@
         else { flash(go, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
       });
     });
+  }
+
+  // Frames per second of the program in front, a card like the others; none where it can't be read (a Mac).
+  function fpsCard(f) {
+    if (!f || f.error === 'unsupported') return '';
+    if (f.error === 'denied') return card('FPS', num('—'), esc(T('PC에서 한 번 허락이 필요해요')), '<span class="pill sfgo" id="st-fpsgo">' + esc(T('허락하기')) + '</span>');
+    if (f.error) return card('FPS', num('—'), esc(T('FPS를 읽지 못했어요')), '<div class="smeter" style="visibility:hidden"></div>');
+    return card('FPS', f.fps === null ? num('—') : num(String(Math.round(f.fps))), esc(f.title || f.app || '') || esc(T('그리는 화면이 없어요')), '<div class="smeter" style="visibility:hidden"></div>');
+  }
+
+  // Cards fill whole rows: with three a row, a short last row shares its room (two halves, or the
+  // last four as two pairs); with two a row, a card left alone takes the row.
+  function fitCards(list) {
+    var cards = [], i, c;
+    for (i = 0; i < list.childNodes.length; i++) {
+      c = list.childNodes[i];
+      if (c.className.indexOf('wide') < 0) cards.push(c);
+    }
+    var three = list.className === 'scols3', n = cards.length, halfFrom = n;
+    if (three) halfFrom = n % 3 === 2 ? n - 2 : n % 3 === 1 && n >= 4 ? n - 4 : n;
+    for (i = 0; i < n; i++) {
+      var half = !three || i >= halfFrom, pos = half ? (three ? i - halfFrom : i) : i;
+      cards[i].style.width = half ? '48.5%' : '';
+      cards[i].style.marginRight = half ? (pos % 2 ? '0' : '3%') : (pos % 3 === 2 ? '0' : '3%');
+    }
+    if (!three && n % 2) { cards[n - 1].style.width = '100%'; cards[n - 1].style.marginRight = '0'; }
   }
 
   // ---- PC shutdown, from the header of the status tab: pick when, then tap it once more.
@@ -2335,10 +2343,11 @@
     return el;
   }
 
-  // ---- screenshots: what to capture as tiles (whole screen, each monitor, the window in front, a
-  // part picked here on the tablet, a long page), the same every few seconds, and the latest shots
-  // as small pictures; tap one to see it big and copy it, show it in the folder or bin it.
-  var capRep = { what: 'screen', monitor: 1, every: 5, count: 10 };
+  // ---- screenshots: what to capture as tiles (whole screen, each monitor, the active window, a
+  // part or a window picked on the PC with a crosshair, a long page, the last one again, and the
+  // same every few seconds from a small popup), then the latest shots as small pictures; tap one
+  // to see it big and copy it, show it in the folder or bin it. The folder can be changed here.
+  var capRep = { what: 'screen', monitor: 1, every: 5, count: 10 }, capPop = null;
 
   function captureCmd(body, el, done) {
     if (el) addClass(el, 'busy');
@@ -2358,7 +2367,7 @@
     el.innerHTML = '<div class="dicon">' + iconHtml(icon) + '</div>';
     el.appendChild(div('dname', name));
     if (sub) el.appendChild(div('dsub', sub));
-    onTap(el, fn);
+    onTap(el, function (e) { fn.call(el, e); });
     return el;
   }
 
@@ -2368,74 +2377,62 @@
     return el;
   }
 
+  // what the last shot was of, for the "again" tile
+  function capLast(last) {
+    if (!last) return '';
+    var m = /^monitor (\d+)$/.exec(last);
+    if (m) return T('모니터 {n}', { n: +m[1] });
+    return { screen: T('전체 화면'), window: T('그 윈도우'), part: T('고른 영역'), scroll: T('스크롤 캡처') }[last] || '';
+  }
+
   function drawCapture(t, data) {
     var W = t.list.clientWidth;
-    var key = JSON.stringify(data) + '|' + W + '|' + JSON.stringify(capRep);
+    var key = JSON.stringify(data) + '|' + W;
     if (key === t.key) return;
     t.key = key;
     t.data = data;
+    if (capPop) capPop.draw(data);
     var list = t.list, i;
     list.innerHTML = '';
     if (!data.ok) { list.appendChild(div('pempty', data.error || T('스크린샷을 쓸 수 없어요'))); return; }
     var mons = data.monitors || [];
 
-    list.appendChild(div('psub', T('찍기')));
     var row = div('drow capwhat');
     row.appendChild(capTile('screenshot', T('전체 화면'), mons.length > 1 ? T('모니터 {n}개', { n: mons.length }) : '', function () { captureCmd({ cmd: 'screen' }, this); }));
     if (mons.length > 1) for (i = 0; i < mons.length; i++) (function (n, m) {
       row.appendChild(capTile('monitor', T('모니터 {n}', { n: n }), m.w + '×' + m.h + (m.main ? ' · ' + T('주') : ''), function () { captureCmd({ cmd: 'monitor', monitor: n }, this); }));
     })(i + 1, mons[i]);
-    row.appendChild(capTile('window', T('앞 윈도우'), T('PC에서 앞에 있는 것'), function () { captureCmd({ cmd: 'window' }, this); }));
-    row.appendChild(capTile('crop', T('영역 선택'), T('태블릿에서 골라요'), function () { pickRegion(mons); }));
+    row.appendChild(capTile('window', T('선택된 윈도우'), T('PC에서 지금 쓰는 것'), function () { captureCmd({ cmd: 'window' }, this); }));
+    row.appendChild(capTile('crop', T('영역 선택'), data.picking ? T('PC에서 고르는 중') : T('PC에서 십자선으로'), function () {
+      captureCmd({ cmd: 'pick' }, this, function () { toast(T('PC 화면에서 끌어서 고르거나 윈도우를 누르세요'), true); });
+    }));
     row.appendChild(capTile('longpage', T('스크롤 캡처'), T('긴 페이지 이어 찍기'), function () {
-      toast(T('앞 윈도우를 끝까지 내리며 찍어요. 잠시 기다려 주세요'), true);
+      toast(T('선택된 윈도우를 끝까지 내리며 찍어요. 잠시 기다려 주세요'), true);
       captureCmd({ cmd: 'scroll' }, this);
     }));
-    // three to a row, wrapping, so none hide off to the side
-    var tw = Math.floor((W - 40 - 20) / 3);
-    for (i = 0; i < row.childNodes.length; i++) row.childNodes[i].style.width = tw + 'px';
+    var again = capTile('refresh', T('다시 찍기'), data.last ? capLast(data.last) : T('방금 찍은 곳을 한 번 더'), function () {
+      if (!t.data.last) { toast(T('먼저 한 번 찍어 주세요')); return; }
+      captureCmd({ cmd: 'again' }, this);
+    });
+    if (!data.last) addClass(again, 'dim');
+    row.appendChild(again);
+    var rp = data.repeat;
+    row.appendChild(capTile('timer', T('반복 캡처'), rp ? T('찍는 중 {d}/{t}장', { d: rp.done, t: rp.total }) : T('몇 초마다 계속'), function () { openRepeat(); }));
+    // four to a row on a tablet lying down, three standing up; they wrap, so none hide to the side
+    var per = W >= 680 ? 4 : 3, tw = Math.floor((W - 40 - (per - 1) * 10) / per);
+    for (i = 0; i < row.childNodes.length; i++) {
+      row.childNodes[i].style.width = tw + 'px';
+      row.childNodes[i].style.marginRight = (i + 1) % per ? '10px' : '0';
+    }
     list.appendChild(row);
 
-    list.appendChild(div('psub', T('반복 캡처')));
-    var rep = div('crep');
-    if (data.repeat) {
-      rep.appendChild(div('crep-now', T('찍는 중 {d}/{t}장 · {s}초마다', { d: data.repeat.done, t: data.repeat.total, s: data.repeat.every })));
-      var stop = div('cpill stop', T('멈추기'));
-      onTap(stop, function () { captureCmd({ cmd: 'repeat-stop' }, stop); });
-      rep.appendChild(stop);
-    } else {
-      var line = function (label, items) {
-        var l = div('crep-line');
-        l.appendChild(div('crep-label', label));
-        for (var k = 0; k < items.length; k++) l.appendChild(items[k]);
-        rep.appendChild(l);
-      };
-      var whats = [['screen', 1, T('전체 화면')]];
-      if (mons.length > 1) for (i = 0; i < mons.length; i++) whats.push(['monitor', i + 1, T('모니터 {n}', { n: i + 1 })]);
-      whats.push(['window', 1, T('앞 윈도우')]);
-      var wp = [];
-      for (i = 0; i < whats.length; i++) (function (w) {
-        wp.push(capPill(w[2], capRep.what === w[0] && (w[0] !== 'monitor' || capRep.monitor === w[1]), function () { capRep.what = w[0]; capRep.monitor = w[1]; drawCapture(t, t.data); }));
-      })(whats[i]);
-      line(T('찍을 곳'), wp);
-      var ev = [], ct = [], E = [3, 5, 10, 30, 60], C = [5, 10, 30, 100];
-      for (i = 0; i < E.length; i++) (function (e) {
-        ev.push(capPill(e < 60 ? T('{s}초', { s: e }) : T('1분'), capRep.every === e, function () { capRep.every = e; drawCapture(t, t.data); }));
-      })(E[i]);
-      line(T('간격'), ev);
-      for (i = 0; i < C.length; i++) (function (c) {
-        ct.push(capPill(T('{n}장', { n: c }), capRep.count === c, function () { capRep.count = c; drawCapture(t, t.data); }));
-      })(C[i]);
-      line(T('장수'), ct);
-      var go = div('cpill go', T('반복 시작'));
-      onTap(go, function () { captureCmd({ cmd: 'repeat', what: capRep.what, monitor: capRep.monitor, every: capRep.every, count: capRep.count }, go); });
-      rep.appendChild(go);
-    }
-    list.appendChild(rep);
-
-    list.appendChild(div('psub', T('최근 스크린샷')));
+    var head = div('chead');
+    head.appendChild(div('psub', T('최근 스크린샷')));
+    var where = div('cwhere', data.folder || '');
+    head.appendChild(where);
+    list.appendChild(head);
     var shots = data.shots || [];
-    if (!shots.length) { list.appendChild(div('mnote', T('아직 찍은 게 없어요. 사진 폴더의 Dustdeck 폴더에 저장돼요'))); return; }
+    if (!shots.length) { list.appendChild(div('mnote', T('아직 찍은 게 없어요'))); return; }
     var grid = div('cgrid'), cw = Math.floor((W - 40 - 30) / 4);
     for (i = 0; i < shots.length && i < 12; i++) (function (sh) {
       var c = div('cshot');
@@ -2451,6 +2448,69 @@
     list.appendChild(grid);
   }
 
+  // Repeated shots, in a popup: what, how often, how many; while running, how far and a stop.
+  function openRepeat() {
+    if (capPop) return;
+    var back = div('cview cask'), box = div('cv-ask cpop');
+    var close = function () { if (back.parentNode) back.parentNode.removeChild(back); capPop = null; };
+    var draw = function (data) {
+      if (!data || !data.ok) return;
+      var mons = data.monitors || [], i;
+      box.innerHTML = '';
+      box.appendChild(div('cv-q', T('반복 캡처')));
+      var rp = data.repeat;
+      if (rp) {
+        box.appendChild(div('cpop-now', T('찍는 중 {d}/{t}장 · {s}초마다', { d: rp.done, t: rp.total, s: rp.every })));
+        var acts = div('cpop-acts'), stop = div('cpill stop', T('멈추기')), shut = div('cpill', T('닫기'));
+        onTap(stop, function () { captureCmd({ cmd: 'repeat-stop' }, stop); });
+        onTap(shut, close);
+        acts.appendChild(stop);
+        acts.appendChild(shut);
+        box.appendChild(acts);
+        return;
+      }
+      var line = function (label, items) {
+        var l = div('cpop-line');
+        l.appendChild(div('cpop-label', label));
+        var p = div('cpop-pills');
+        for (var k = 0; k < items.length; k++) p.appendChild(items[k]);
+        l.appendChild(p);
+        box.appendChild(l);
+      };
+      var redraw = function () { draw(panel && panel.data ? panel.data : data); };
+      var whats = [['screen', 1, T('전체 화면')]];
+      if (mons.length > 1) for (i = 0; i < mons.length; i++) whats.push(['monitor', i + 1, T('모니터 {n}', { n: i + 1 })]);
+      if (data.last && data.last !== 'scroll') whats.push(['again', 1, T('방금 찍은 곳')]);
+      var wp = [];
+      for (i = 0; i < whats.length; i++) (function (w) {
+        wp.push(capPill(w[2], capRep.what === w[0] && (w[0] !== 'monitor' || capRep.monitor === w[1]), function () { capRep.what = w[0]; capRep.monitor = w[1]; redraw(); }));
+      })(whats[i]);
+      line(T('찍을 곳'), wp);
+      var ev = [], ct = [], E = [3, 5, 10, 30, 60], C = [5, 10, 30, 100];
+      for (i = 0; i < E.length; i++) (function (e) {
+        ev.push(capPill(e < 60 ? T('{s}초', { s: e }) : T('1분'), capRep.every === e, function () { capRep.every = e; redraw(); }));
+      })(E[i]);
+      line(T('간격'), ev);
+      for (i = 0; i < C.length; i++) (function (c) {
+        ct.push(capPill(T('{n}장', { n: c }), capRep.count === c, function () { capRep.count = c; redraw(); }));
+      })(C[i]);
+      line(T('장수'), ct);
+      var acts2 = div('cpop-acts'), no = div('cpill', T('취소')), go = div('cpill go', T('반복 시작'));
+      onTap(no, close);
+      onTap(go, function () { captureCmd({ cmd: 'repeat', what: capRep.what, monitor: capRep.monitor, every: capRep.every, count: capRep.count }, go); });
+      acts2.appendChild(no);
+      acts2.appendChild(go);
+      box.appendChild(acts2);
+    };
+    // the picked target may be gone (a monitor unplugged, nothing taken yet)
+    if (capRep.what === 'again' && !(panel && panel.data && panel.data.last)) capRep.what = 'screen';
+    back.appendChild(box);
+    onTap(back, function (e) { if (e && e.target === back) close(); });
+    document.body.appendChild(back);
+    capPop = { draw: draw };
+    draw(panel && panel.data);
+  }
+
   // A shot big, over everything, with what can be done with it.
   function viewShot(name) {
     var back = div('cview'), img = document.createElement('img'), bar = div('cv-bar');
@@ -2464,74 +2524,6 @@
     act(T('닫기'), 'go', close);
     back.appendChild(bar);
     document.body.appendChild(back);
-  }
-
-  // A part of a monitor: the PC grabs the whole monitor, the tablet shows it, a finger draws the
-  // box, and the PC saves just that.
-  function pickRegion(mons) {
-    if (mons.length > 1) {
-      var back = div('cview cask'), box = div('cv-ask');
-      box.appendChild(div('cv-q', T('어느 모니터에서 고를까요?')));
-      for (var i = 0; i < mons.length; i++) (function (n) {
-        var b = div('cpill', T('모니터 {n}', { n: n }));
-        onTap(b, function () { back.parentNode.removeChild(back); regionOn(n); });
-        box.appendChild(b);
-      })(i + 1);
-      var no = div('cpill', T('취소'));
-      onTap(no, function () { back.parentNode.removeChild(back); });
-      box.appendChild(no);
-      back.appendChild(box);
-      document.body.appendChild(back);
-    } else regionOn(1);
-  }
-
-  function regionOn(n) {
-    request('POST', '/api/capture', { cmd: 'region', monitor: n }, function (st, data) {
-      if (!(st === 200 && data && data.ok)) { toast((data && data.error) || T('PC에 연결할 수 없어요')); return; }
-      var back = div('cview creg'), wrap = div('cr-wrap'), img = document.createElement('img'), sel = div('cr-sel'), bar = div('cv-bar');
-      var hint = div('cr-hint', T('손가락으로 끌어서 찍을 곳을 고르세요'));
-      img.src = withKey('/api/capture/img?max=1600&f=-region-&t=' + Date.now());
-      // fit the monitor's shape into the screen above the buttons
-      var maxW = window.innerWidth - 40, maxH = window.innerHeight - 120, r = data.w / data.h;
-      var w = Math.min(maxW, maxH * r), h = w / r;
-      wrap.style.width = Math.round(w) + 'px';
-      wrap.style.height = Math.round(h) + 'px';
-      wrap.appendChild(img);
-      wrap.appendChild(sel);
-      back.appendChild(wrap);
-      back.appendChild(hint);
-      var box = null, start = null;
-      var at = function (e) {
-        var p = e.touches ? (e.touches[0] || e.changedTouches[0]) : e, rc = wrap.getBoundingClientRect();
-        return { x: Math.max(0, Math.min(1, (p.clientX - rc.left) / rc.width)), y: Math.max(0, Math.min(1, (p.clientY - rc.top) / rc.height)) };
-      };
-      var draw = function (a, b) {
-        box = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
-        sel.style.display = 'block';
-        sel.style.left = box.x * 100 + '%'; sel.style.top = box.y * 100 + '%';
-        sel.style.width = box.w * 100 + '%'; sel.style.height = box.h * 100 + '%';
-      };
-      var down = function (e) { e.preventDefault(); lastTouch = Date.now(); start = at(e); hint.style.display = 'none'; };
-      var move = function (e) { if (!start) return; e.preventDefault(); draw(start, at(e)); };
-      var up = function (e) { if (!start) return; draw(start, at(e)); start = null; };
-      wrap.addEventListener('touchstart', down, false);
-      wrap.addEventListener('touchmove', move, false);
-      wrap.addEventListener('touchend', up, false);
-      wrap.addEventListener('mousedown', down, false);
-      wrap.addEventListener('mousemove', move, false);
-      wrap.addEventListener('mouseup', up, false);
-      var close = function () { if (back.parentNode) back.parentNode.removeChild(back); };
-      var cancel = div('cpill', T('취소')), save = div('cpill go', T('이 부분 저장'));
-      onTap(cancel, function () { request('POST', '/api/capture', { cmd: 'region-cancel' }, function () {}); close(); });
-      onTap(save, function () {
-        if (!box || box.w < 0.01 || box.h < 0.01) { toast(T('먼저 끌어서 고르세요')); return; }
-        captureCmd({ cmd: 'region-save', x: box.x, y: box.y, w: box.w, h: box.h }, save, close);
-      });
-      bar.appendChild(cancel);
-      bar.appendChild(save);
-      back.appendChild(bar);
-      document.body.appendChild(back);
-    });
   }
 
   // ---- quick sound sheet: opens over any page from the speaker in the now-playing strip or a

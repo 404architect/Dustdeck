@@ -1,8 +1,9 @@
-//! Screenshots from the tablet: the whole screen, one monitor, the window in front, a part of a
-//! monitor picked on the tablet, a long page scrolled and stitched, and the same again every few
-//! seconds. Saved as PNG in Pictures\Dustdeck (single shots also go to the clipboard), listed back
-//! to the tablet with small previews, and copied, shown in the folder or sent to the recycle bin
-//! from there.
+//! Screenshots from the tablet: the whole screen, one monitor, the active window, a part of the
+//! screen or a window picked on the PC with a crosshair, a long page scrolled and stitched, the
+//! last shot taken again, and the same every few seconds. Saved as PNG in Pictures\Dustdeck (or
+//! the folder picked from the tablet, "captureDir" in deck.json); single shots also go to the
+//! clipboard. Listed back to the tablet with small previews, and copied, shown in the folder or
+//! sent to the recycle bin from there.
 //!
 //! Pixels come from the screen as it is drawn (GDI), so a game in exclusive fullscreen may come
 //! out black; borderless and windowed games are fine.
@@ -27,15 +28,34 @@ pub struct Img {
     rgb: Vec<u8>,
 }
 
-/// The monitor grabbed for "pick a part": kept until the part is saved or another is grabbed.
-static REGION: Mutex<Option<Img>> = Mutex::new(None);
+/// What a shot was of, so "again" and repeated shots can take it once more.
+#[derive(Clone)]
+enum Spec {
+    Screen,
+    Monitor(usize),
+    Window(isize),
+    /// physical pixels, virtual-screen coordinates: x, y, w, h
+    Rect(i32, i32, i32, i32),
+    Scroll,
+}
+
+static LAST: Mutex<Option<Spec>> = Mutex::new(None);
 
 /// Repeated shots: {done, total, every} while running.
 static REPEAT: Mutex<Option<(u32, u32, u32)>> = Mutex::new(None);
 static REPEAT_STOP: AtomicBool = AtomicBool::new(false);
 
-/// Where shots are saved: Pictures\Dustdeck.
+/// The crosshair is up on the PC.
+static PICKING: AtomicBool = AtomicBool::new(false);
+
+/// Where shots are saved: the folder picked from the tablet, or Pictures\Dustdeck.
 pub fn dir() -> PathBuf {
+    if let Ok((cfg, _)) = util::load_config() {
+        let picked = util::s(&cfg, "captureDir");
+        if !picked.is_empty() && std::fs::create_dir_all(picked).is_ok() {
+            return PathBuf::from(picked);
+        }
+    }
     let pics = unsafe {
         use windows::Win32::UI::Shell::{FOLDERID_Pictures, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
         SHGetKnownFolderPath(&FOLDERID_Pictures, KF_FLAG_DEFAULT, None).ok().map(|p| {
@@ -52,8 +72,8 @@ pub fn dir() -> PathBuf {
     d
 }
 
-/// Copies a rectangle of the screen (physical pixels, virtual-screen coordinates).
-fn grab(x: i32, y: i32, w: i32, h: i32) -> Res<Img> {
+/// Copies a rectangle of the screen (physical pixels, virtual-screen coordinates) as BGRA.
+fn grab_bgra(x: i32, y: i32, w: i32, h: i32) -> Res<Vec<u8>> {
     if w <= 0 || h <= 0 {
         return Err(crate::tr!("찍을 곳의 크기가 0이에요", "Nothing to capture there"));
     }
@@ -82,41 +102,83 @@ fn grab(x: i32, y: i32, w: i32, h: i32) -> Res<Img> {
         if blt.is_err() || lines != h {
             return Err(crate::tr!("화면을 읽지 못했어요", "Couldn't read the screen"));
         }
-        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
-        for p in bgra.chunks_exact(4) {
-            rgb.extend_from_slice(&[p[2], p[1], p[0]]);
-        }
-        Ok(Img { w: w as usize, h: h as usize, rgb })
+        Ok(bgra)
     }
 }
 
-/// What to capture: "screen" (every monitor), "monitor" (n, 1 is the leftmost), "window" (the
-/// one in front). Returns the rectangle in physical pixels.
-fn area(what: &str, monitor: usize) -> Res<(i32, i32, i32, i32)> {
-    let _px = PhysicalPixels::new();
+/// A part of a BGRA picture (stride `full_w`) as an RGB image.
+fn crop(bgra: &[u8], full_w: usize, x: usize, y: usize, w: usize, h: usize) -> Img {
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for row in y..y + h {
+        for p in bgra[(row * full_w + x) * 4..(row * full_w + x + w) * 4].chunks_exact(4) {
+            rgb.extend_from_slice(&[p[2], p[1], p[0]]);
+        }
+    }
+    Img { w, h, rgb }
+}
+
+fn grab(x: i32, y: i32, w: i32, h: i32) -> Res<Img> {
+    let bgra = grab_bgra(x, y, w, h)?;
+    Ok(crop(&bgra, w as usize, 0, 0, w as usize, h as usize))
+}
+
+/// The whole desktop, every monitor: x, y, w, h. Call it while a PhysicalPixels lives.
+fn desktop() -> Res<(i32, i32, i32, i32)> {
     let mons = input::monitor_rects();
     if mons.is_empty() {
         return Err(crate::tr!("모니터를 찾지 못했어요", "Couldn't find a monitor"));
     }
+    let (l, t) = (mons.iter().map(|m| m.0).min().unwrap(), mons.iter().map(|m| m.1).min().unwrap());
+    let (r, b) = (mons.iter().map(|m| m.2).max().unwrap(), mons.iter().map(|m| m.3).max().unwrap());
+    Ok((l, t, r - l, b - t))
+}
+
+/// The window in use on the PC; the top one in Alt+Tab when that is the desktop or the taskbar.
+fn active_window() -> Res<isize> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let fg = input::foreground();
+    let mut class = [0u16; 32];
+    let n = if fg == 0 { 0 } else { unsafe { GetClassNameW(HWND(fg as *mut _), &mut class) as usize } };
+    let class = String::from_utf16_lossy(&class[..n]);
+    if fg != 0 && !matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+        return Ok(fg);
+    }
+    input::alt_tab_windows().into_iter().find(|w| !input::is_minimized(*w))
+        .ok_or_else(|| crate::tr!("열린 윈도우가 없어요", "No window is open"))
+}
+
+fn spec_of(what: &str, monitor: usize) -> Res<Spec> {
     Ok(match what {
-        "monitor" => {
-            let m = mons.get(monitor.max(1) - 1).ok_or_else(|| crate::tr!("{monitor}번 모니터가 없어요", "There is no monitor {monitor}"))?;
-            (m.0, m.1, m.2 - m.0, m.3 - m.1)
-        }
-        "window" => {
-            let (l, t, r, b) = input::window_bounds(input::foreground());
-            (l, t, r - l, b - t)
-        }
-        _ => {
-            let (l, t) = (mons.iter().map(|m| m.0).min().unwrap(), mons.iter().map(|m| m.1).min().unwrap());
-            let (r, b) = (mons.iter().map(|m| m.2).max().unwrap(), mons.iter().map(|m| m.3).max().unwrap());
-            (l, t, r - l, b - t)
-        }
+        "monitor" => Spec::Monitor(monitor.max(1)),
+        "window" => Spec::Window(active_window()?),
+        _ => Spec::Screen,
     })
 }
 
-fn shoot(what: &str, monitor: usize) -> Res<Img> {
-    let (x, y, w, h) = area(what, monitor)?;
+/// The rectangle a shot covers now, in physical pixels.
+fn area(spec: &Spec) -> Res<(i32, i32, i32, i32)> {
+    let _px = PhysicalPixels::new();
+    Ok(match *spec {
+        Spec::Monitor(n) => {
+            let mons = input::monitor_rects();
+            let m = mons.get(n - 1).ok_or_else(|| crate::tr!("{n}번 모니터가 없어요", "There is no monitor {n}"))?;
+            (m.0, m.1, m.2 - m.0, m.3 - m.1)
+        }
+        Spec::Window(w) => {
+            if !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(windows::Win32::Foundation::HWND(w as *mut _))) }.as_bool() {
+                return Err(crate::tr!("그 윈도우가 닫혔어요", "That window has closed"));
+            }
+            let (l, t, r, b) = input::window_bounds(w);
+            (l, t, r - l, b - t)
+        }
+        Spec::Rect(x, y, w, h) => (x, y, w, h),
+        Spec::Screen | Spec::Scroll => desktop()?,
+    })
+}
+
+fn shoot(spec: &Spec) -> Res<Img> {
+    let (x, y, w, h) = area(spec)?;
     let _px = PhysicalPixels::new();
     grab(x, y, w, h)
 }
@@ -274,52 +336,43 @@ fn to_clipboard(img: &Img) -> Res<()> {
     Ok(())
 }
 
-/// One shot, saved and put on the clipboard. Returns the file name.
+/// Saves a shot, puts it on the clipboard and remembers what it was of. Returns the file name.
+fn keep(img: &Img, spec: Spec) -> Res<String> {
+    let name = save(img)?;
+    let _ = to_clipboard(img);
+    *LAST.lock().unwrap() = Some(spec);
+    Ok(name)
+}
+
+/// One shot: "screen", "monitor" (n, 1 is the leftmost) or "window" (the one in use).
 pub fn take(what: &str, monitor: usize) -> Res<String> {
-    let img = shoot(what, monitor)?;
-    let name = save(&img)?;
-    let _ = to_clipboard(&img);
-    Ok(name)
+    let spec = spec_of(what, monitor)?;
+    let img = shoot(&spec)?;
+    keep(&img, spec)
 }
 
-// ---- a part of a monitor, picked on the tablet
-
-/// Grabs the monitor and keeps it; the tablet shows it and sends back the part to keep.
-pub fn region_start(monitor: usize) -> Res<Value> {
-    let img = shoot("monitor", monitor)?;
-    let v = json!({"ok": true, "w": img.w, "h": img.h});
-    *REGION.lock().unwrap() = Some(img);
-    Ok(v)
-}
-
-/// Saves the part (fractions 0..1 of the grabbed monitor) and puts it on the clipboard.
-pub fn region_save(x: f64, y: f64, w: f64, h: f64) -> Res<String> {
-    let img = REGION.lock().unwrap().take().ok_or_else(|| crate::tr!("영역을 다시 골라 주세요", "Please pick the part again"))?;
-    let c = |v: f64| v.clamp(0.0, 1.0);
-    let (x0, y0) = ((c(x) * img.w as f64) as usize, (c(y) * img.h as f64) as usize);
-    let (x1, y1) = (((c(x + w)) * img.w as f64) as usize, ((c(y + h)) * img.h as f64) as usize);
-    if x1 <= x0 + 2 || y1 <= y0 + 2 {
-        return Err(crate::tr!("고른 영역이 너무 작아요", "The part is too small"));
+/// The last shot's place once more (the same monitor, window or part of the screen).
+pub fn again() -> Res<String> {
+    let spec = LAST.lock().unwrap().clone().ok_or_else(|| crate::tr!("아직 찍은 게 없어요", "Nothing has been taken yet"))?;
+    if let Spec::Scroll = spec {
+        return scroll_shot();
     }
-    let (cw, ch) = (x1 - x0, y1 - y0);
-    let mut rgb = Vec::with_capacity(cw * ch * 3);
-    for row in y0..y1 {
-        rgb.extend_from_slice(&img.rgb[(row * img.w + x0) * 3..(row * img.w + x1) * 3]);
-    }
-    let part = Img { w: cw, h: ch, rgb };
-    let name = save(&part)?;
-    let _ = to_clipboard(&part);
-    Ok(name)
-}
-
-pub fn region_cancel() {
-    *REGION.lock().unwrap() = None;
+    let img = shoot(&spec)?;
+    keep(&img, spec)
 }
 
 // ---- the same shot every few seconds
 
 pub fn repeat_start(what: &str, monitor: usize, every: u32, count: u32) -> Res<()> {
     let (every, count) = (every.clamp(1, 3600), count.clamp(1, 500));
+    let spec = if what == "again" {
+        match LAST.lock().unwrap().clone() {
+            Some(Spec::Scroll) | None => return Err(crate::tr!("먼저 한 번 찍어 주세요", "Take one shot first")),
+            Some(s) => s,
+        }
+    } else {
+        spec_of(what, monitor)?
+    };
     {
         let mut r = REPEAT.lock().unwrap();
         if r.is_some() {
@@ -328,7 +381,6 @@ pub fn repeat_start(what: &str, monitor: usize, every: u32, count: u32) -> Res<(
         *r = Some((0, count, every));
     }
     REPEAT_STOP.store(false, Ordering::SeqCst);
-    let what = what.to_string();
     std::thread::spawn(move || {
         for i in 0..count {
             if i > 0 {
@@ -342,7 +394,7 @@ pub fn repeat_start(what: &str, monitor: usize, every: u32, count: u32) -> Res<(
             if REPEAT_STOP.load(Ordering::SeqCst) {
                 break;
             }
-            if let Err(e) = shoot(&what, monitor).and_then(|img| save(&img)) {
+            if let Err(e) = shoot(&spec).and_then(|img| save(&img)) {
                 crate::log!("repeated screenshot failed: {e}");
             }
             if let Some(r) = REPEAT.lock().unwrap().as_mut() {
@@ -420,7 +472,7 @@ fn shift(a: &[u8], b: &[u8], w: usize, h: usize, head: usize, foot: usize) -> Op
 pub fn scroll_shot() -> Res<String> {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
-    let (x, y, w, h) = area("window", 0)?;
+    let (x, y, w, h) = area(&Spec::Window(active_window()?))?;
     if w < 50 || h < 100 {
         return Err(crate::tr!("앞에 있는 윈도우가 너무 작아요", "The window in front is too small"));
     }
@@ -477,9 +529,7 @@ pub fn scroll_shot() -> Res<String> {
         let _ = SetCursorPos(cursor.x, cursor.y);
     }
     let img = result?;
-    let name = save(&img)?;
-    let _ = to_clipboard(&img);
-    Ok(name)
+    keep(&img, Spec::Scroll)
 }
 
 // ---- the list, previews and what to do with a shot
@@ -505,16 +555,21 @@ pub fn state() -> Value {
         input::monitor_rects().iter().map(|m| json!({"w": m.2 - m.0, "h": m.3 - m.1, "main": m.4})).collect()
     };
     let rep = REPEAT.lock().unwrap().map(|(done, total, every)| json!({"done": done, "total": total, "every": every}));
-    json!({"ok": true, "shots": shots, "monitors": mons, "repeat": rep, "folder": dir().to_string_lossy()})
+    let last = match *LAST.lock().unwrap() {
+        None => Value::Null,
+        Some(Spec::Screen) => json!("screen"),
+        Some(Spec::Monitor(n)) => json!(format!("monitor {n}")),
+        Some(Spec::Window(_)) => json!("window"),
+        Some(Spec::Rect(..)) => json!("part"),
+        Some(Spec::Scroll) => json!("scroll"),
+    };
+    json!({"ok": true, "shots": shots, "monitors": mons, "repeat": rep, "folder": dir().to_string_lossy(),
+           "last": last, "picking": PICKING.load(Ordering::SeqCst)})
 }
 
-/// A shot (or the monitor grabbed for picking a part: "-region-") as PNG, made to fit max×max.
+/// A shot as PNG, made to fit max×max.
 pub fn image(name: &str, max: usize) -> Res<Vec<u8>> {
-    let img = if name == "-region-" {
-        REGION.lock().unwrap().clone().ok_or("no region")?
-    } else {
-        decode(&file_of(name)?)?
-    };
+    let img = decode(&file_of(name)?)?;
     encode(&shrink(&img, max.clamp(64, 2400)), true)
 }
 
@@ -555,5 +610,385 @@ impl WideZ for std::ffi::OsStr {
     fn encode_wide_z(&self) -> Vec<u16> {
         use std::os::windows::ffi::OsStrExt;
         self.encode_wide().chain(std::iter::once(0)).collect()
+    }
+}
+
+// ---- a part of the screen or a window, picked on the PC with a crosshair
+//
+// The screen is frozen into a full-screen window that dims it. Hovering lights up the window
+// under the pointer; a click takes that window (or the monitor, over the desktop), a drag takes
+// the box drawn. Esc or a right click puts it away. Shows and returns at once; the shot turns up
+// in the tablet's list when it is taken.
+
+mod pick {
+    use super::*;
+    use std::cell::RefCell;
+    use windows::core::w;
+    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        BeginPaint, CreateDIBSection, CreateFontW, CreatePen, EndPaint, GetStockObject, InvalidateRect, LineTo, MoveToEx, Rectangle,
+        SetBkColor, SetBkMode, SetTextColor, TextOutW, HBITMAP, HDC, HFONT, HGDIOBJ, HPEN, NULL_BRUSH, OPAQUE, PAINTSTRUCT, PS_SOLID,
+    };
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE};
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    /// What was picked, in the frozen picture's own pixels.
+    enum Picked {
+        Window(isize, RECT),
+        Part(RECT),
+    }
+
+    struct Gdi {
+        dc: HDC,
+        bmp: HBITMAP,
+        old: HGDIOBJ,
+    }
+
+    impl Drop for Gdi {
+        fn drop(&mut self) {
+            unsafe {
+                SelectObject(self.dc, self.old);
+                let _ = DeleteObject(self.bmp.into());
+                let _ = DeleteDC(self.dc);
+            }
+        }
+    }
+
+    struct State {
+        w: i32,
+        h: i32,
+        bright: Gdi,
+        dim: Gdi,
+        back: Gdi,
+        font: HFONT,
+        pen: HPEN,
+        guide: HPEN,
+        /// windows front to back, and monitors, in the picture's pixels
+        wins: Vec<(isize, RECT)>,
+        mons: Vec<RECT>,
+        cur: (i32, i32),
+        start: Option<(i32, i32)>,
+        done: Option<Option<Picked>>,
+    }
+
+    thread_local! {
+        static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+    }
+
+    /// A memory picture holding BGRA pixels.
+    unsafe fn picture(w: i32, h: i32, bgra: &[u8]) -> Res<Gdi> {
+        unsafe {
+            let mut bi = BITMAPINFO::default();
+            bi.bmiHeader = BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            };
+            let mut bits = std::ptr::null_mut();
+            let bmp = CreateDIBSection(None, &bi, DIB_RGB_COLORS, &mut bits, None, 0).msg()?;
+            std::ptr::copy_nonoverlapping(bgra.as_ptr(), bits as *mut u8, bgra.len());
+            let dc = CreateCompatibleDC(None);
+            let old = SelectObject(dc, bmp.into());
+            Ok(Gdi { dc, bmp, old })
+        }
+    }
+
+    fn norm(a: (i32, i32), b: (i32, i32)) -> RECT {
+        RECT { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0) + 1, bottom: a.1.max(b.1) + 1 }
+    }
+
+    fn inside(r: &RECT, p: (i32, i32)) -> bool {
+        p.0 >= r.left && p.0 < r.right && p.1 >= r.top && p.1 < r.bottom
+    }
+
+    fn clip(r: RECT, w: i32, h: i32) -> RECT {
+        RECT { left: r.left.max(0), top: r.top.max(0), right: r.right.min(w), bottom: r.bottom.min(h) }
+    }
+
+    impl State {
+        /// The box to light up now: the one being drawn, or the window (else monitor) under the pointer.
+        fn lit(&self) -> Option<(RECT, Option<isize>)> {
+            if let Some(s) = self.start {
+                return Some((norm(s, self.cur), None));
+            }
+            if let Some((h, r)) = self.wins.iter().find(|(_, r)| inside(r, self.cur)) {
+                return Some((clip(*r, self.w, self.h), Some(*h)));
+            }
+            self.mons.iter().find(|r| inside(r, self.cur)).map(|r| (*r, None))
+        }
+
+        unsafe fn paint(&self, to: HDC) {
+            unsafe {
+                let b = self.back.dc;
+                let _ = BitBlt(b, 0, 0, self.w, self.h, Some(self.dim.dc), 0, 0, SRCCOPY);
+                let lit = self.lit();
+                if let Some((r, _)) = lit {
+                    let _ = BitBlt(b, r.left, r.top, r.right - r.left, r.bottom - r.top, Some(self.bright.dc), r.left, r.top, SRCCOPY);
+                    let op = SelectObject(b, self.pen.into());
+                    let ob = SelectObject(b, GetStockObject(NULL_BRUSH));
+                    let _ = Rectangle(b, r.left, r.top, r.right, r.bottom);
+                    SelectObject(b, ob);
+                    SelectObject(b, op);
+                }
+                if self.start.is_none() {
+                    // guide lines through the pointer, edge to edge
+                    let op = SelectObject(b, self.guide.into());
+                    let _ = MoveToEx(b, 0, self.cur.1, None);
+                    let _ = LineTo(b, self.w, self.cur.1);
+                    let _ = MoveToEx(b, self.cur.0, 0, None);
+                    let _ = LineTo(b, self.cur.0, self.h);
+                    SelectObject(b, op);
+                }
+                let of = SelectObject(b, self.font.into());
+                SetBkMode(b, OPAQUE);
+                SetBkColor(b, COLORREF(0x202020));
+                SetTextColor(b, COLORREF(0xffffff));
+                // the size next to the pointer
+                if let Some((r, _)) = lit {
+                    let t: Vec<u16> = format!(" {} × {} ", r.right - r.left, r.bottom - r.top).encode_utf16().collect();
+                    let _ = TextOutW(b, self.cur.0 + 18, self.cur.1 + 18, &t);
+                }
+                // what to do, at the top of the monitor under the pointer
+                if let Some(m) = self.mons.iter().find(|r| inside(r, self.cur)) {
+                    let hint = crate::tr!(
+                        "  끌어서 영역을 고르거나, 윈도우를 누르세요 · Esc 또는 오른쪽 클릭: 취소  ",
+                        "  Drag over a part, or click a window · Esc or right-click: cancel  "
+                    );
+                    let t: Vec<u16> = hint.encode_utf16().collect();
+                    let _ = TextOutW(b, m.left + 24, m.top + 24, &t);
+                }
+                SelectObject(b, of);
+                let _ = BitBlt(to, 0, 0, self.w, self.h, Some(b), 0, 0, SRCCOPY);
+            }
+        }
+    }
+
+    fn at(lp: LPARAM) -> (i32, i32) {
+        ((lp.0 & 0xffff) as i16 as i32, ((lp.0 >> 16) & 0xffff) as i16 as i32)
+    }
+
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        unsafe {
+            // decide inside the borrow, act on the window after it (DestroyWindow calls back in here)
+            let mut finish = false;
+            let mut redraw = false;
+            match msg {
+                WM_ERASEBKGND => return LRESULT(1),
+                WM_PAINT => {
+                    let mut ps = PAINTSTRUCT::default();
+                    let dc = BeginPaint(hwnd, &mut ps);
+                    STATE.with(|s| if let Some(s) = s.borrow().as_ref() { s.paint(dc) });
+                    let _ = EndPaint(hwnd, &ps);
+                    return LRESULT(0);
+                }
+                WM_MOUSEMOVE => {
+                    STATE.with(|s| if let Some(s) = s.borrow_mut().as_mut() { s.cur = at(lp) });
+                    redraw = true;
+                }
+                WM_LBUTTONDOWN => {
+                    SetCapture(hwnd);
+                    STATE.with(|s| if let Some(s) = s.borrow_mut().as_mut() { s.cur = at(lp); s.start = Some(s.cur) });
+                }
+                WM_LBUTTONUP => {
+                    let _ = ReleaseCapture();
+                    STATE.with(|s| {
+                        if let Some(s) = s.borrow_mut().as_mut() {
+                            s.cur = at(lp);
+                            let start = s.start.take();
+                            let dragged = start.is_some_and(|a| (a.0 - s.cur.0).abs() > 4 || (a.1 - s.cur.1).abs() > 4);
+                            s.done = Some(if dragged {
+                                Some(Picked::Part(clip(norm(start.unwrap(), s.cur), s.w, s.h)))
+                            } else {
+                                match s.lit() {
+                                    Some((r, Some(h))) => Some(Picked::Window(h, r)),
+                                    Some((r, None)) => Some(Picked::Part(r)),
+                                    None => None,
+                                }
+                            });
+                        }
+                    });
+                    finish = true;
+                }
+                WM_RBUTTONUP | WM_TIMER => finish = true,
+                WM_KEYDOWN if wp.0 == VK_ESCAPE.0 as usize => finish = true,
+                WM_DESTROY => {
+                    PostQuitMessage(0);
+                    return LRESULT(0);
+                }
+                _ => {}
+            }
+            if redraw {
+                let _ = InvalidateRect(Some(hwnd), None, false);
+            }
+            if finish {
+                let _ = DestroyWindow(hwnd);
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+    }
+
+    /// Runs the crosshair on this thread until something is picked or it is put away.
+    pub fn run() -> Res<()> {
+        let _px = PhysicalPixels::new();
+        let (x0, y0, w, h) = desktop()?;
+        let bgra = grab_bgra(x0, y0, w, h)?;
+        let local = |r: (i32, i32, i32, i32)| RECT { left: r.0 - x0, top: r.1 - y0, right: r.2 - x0, bottom: r.3 - y0 };
+        let wins: Vec<(isize, RECT)> = input::alt_tab_windows()
+            .into_iter()
+            .filter(|w| !input::is_minimized(*w))
+            .map(|w| (w, local(input::window_bounds(w))))
+            .collect();
+        let mons: Vec<RECT> = input::monitor_rects().iter().map(|m| local((m.0, m.1, m.2, m.3))).collect();
+        let dim: Vec<u8> = bgra.iter().map(|&v| (v as u16 * 45 / 100) as u8).collect();
+        unsafe {
+            let state = State {
+                w,
+                h,
+                bright: picture(w, h, &bgra)?,
+                dim: picture(w, h, &dim)?,
+                back: picture(w, h, &bgra)?,
+                font: CreateFontW(-22, 0, 0, 0, 500, 0, 0, 0, Default::default(), Default::default(), Default::default(), Default::default(), 0, w!("Segoe UI")),
+                pen: CreatePen(PS_SOLID, 2, COLORREF(0x00d0ff)),
+                guide: CreatePen(PS_SOLID, 1, COLORREF(0xb0b0b0)),
+                wins,
+                mons,
+                cur: (-100, -100),
+                start: None,
+                done: None,
+            };
+            drop(dim);
+            STATE.with(|s| *s.borrow_mut() = Some(state));
+            let inst = GetModuleHandleW(None).msg()?;
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(proc),
+                hInstance: inst.into(),
+                lpszClassName: w!("DustdeckPick"),
+                hCursor: LoadCursorW(None, IDC_CROSS).unwrap_or_default(),
+                ..Default::default()
+            };
+            RegisterClassW(&class); // fails harmlessly when already registered
+            let made = CreateWindowExW(
+                WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+                w!("DustdeckPick"),
+                w!("Dustdeck"),
+                WS_POPUP | WS_VISIBLE,
+                x0,
+                y0,
+                w,
+                h,
+                None,
+                None,
+                Some(inst.into()),
+                None,
+            );
+            let hwnd = match made {
+                Ok(h) => h,
+                Err(e) => {
+                    STATE.with(|s| s.borrow_mut().take());
+                    return Err(e.to_string());
+                }
+            };
+            let _ = input::focus_window(hwnd.0 as isize);
+            // nobody at the PC: put it away after a minute
+            SetTimer(Some(hwnd), 1, 60_000, None);
+            let mut msg = MSG::default();
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            let state = STATE.with(|s| s.borrow_mut().take()).unwrap();
+            let _ = DeleteObject(state.font.into());
+            let _ = DeleteObject(state.pen.into());
+            let _ = DeleteObject(state.guide.into());
+            let (img, spec) = match state.done.flatten() {
+                None => return Ok(()),
+                Some(Picked::Window(h, r)) => (r, Spec::Window(h)),
+                Some(Picked::Part(r)) => (r, Spec::Rect(r.left + x0, r.top + y0, r.right - r.left, r.bottom - r.top)),
+            };
+            let (cw, ch) = (img.right - img.left, img.bottom - img.top);
+            if cw < 3 || ch < 3 {
+                return Ok(());
+            }
+            let shot = crop(&bgra, w as usize, img.left as usize, img.top as usize, cw as usize, ch as usize);
+            keep(&shot, spec).map(|_| ())
+        }
+    }
+}
+
+/// Puts the crosshair up on the PC; the shot is saved when something is picked there.
+pub fn pick() -> Res<()> {
+    if PICKING.swap(true, Ordering::SeqCst) {
+        return Err(crate::tr!("PC에 이미 십자선이 떠 있어요", "The crosshair is already up on the PC"));
+    }
+    std::thread::spawn(|| {
+        if let Err(e) = pick::run() {
+            crate::log!("screenshot pick failed: {e}");
+        }
+        PICKING.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+// ---- the folder shots go to, picked on the PC
+
+/// Opens a folder picker on the PC; the folder chosen there becomes "captureDir".
+pub fn pick_folder() -> Res<()> {
+    std::thread::spawn(|| {
+        match folder_dialog() {
+            Ok(Some(p)) => {
+                let saved = util::load_config().and_then(|(mut cfg, _)| {
+                    cfg["captureDir"] = json!(p);
+                    crate::editor::save_deck(&cfg)
+                });
+                match saved {
+                    Ok(()) => crate::log!("screenshots now go to {p}"),
+                    Err(e) => crate::log!("screenshot folder not saved: {e}"),
+                }
+            }
+            Ok(None) => {}
+            Err(e) => crate::log!("folder picker failed: {e}"),
+        }
+    });
+    Ok(())
+}
+
+fn folder_dialog() -> Res<Option<String>> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{FileOpenDialog, IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH};
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let d: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).msg()?;
+        d.SetOptions(d.GetOptions().msg()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).msg()?;
+        let _ = d.SetTitle(&HSTRING::from(crate::tr!("스크린샷을 저장할 폴더", "Folder for screenshots")));
+        if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(dir().as_os_str()), None) {
+            let _ = d.SetFolder(&item);
+        }
+        // the server isn't the program in front, so Windows would open the picker behind:
+        // bring it forward once it is up
+        std::thread::spawn(|| {
+            for _ in 0..30 {
+                std::thread::sleep(Duration::from_millis(100));
+                let me = std::process::id();
+                if let Some((w, _)) = input::list_windows(None).into_iter().find(|(w, _)| input::window_pid(*w) == me) {
+                    let _ = input::focus_window(w);
+                    return;
+                }
+            }
+        });
+        if d.Show(None).is_err() {
+            return Ok(None); // cancelled
+        }
+        let item = d.GetResult().msg()?;
+        let p = item.GetDisplayName(SIGDN_FILESYSPATH).msg()?;
+        let s = p.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(p.0 as *const _));
+        Ok((!s.is_empty()).then_some(s))
     }
 }

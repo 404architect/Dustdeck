@@ -203,7 +203,7 @@ html, body {
 .panel.monitors .dsub, .panel.capture .dsub { text-align: left; }
 .capwhat { white-space: normal; font-size: 0; }
 .capwhat .dtile { margin-bottom: 10px; }
-.capwhat .dtile:nth-child(3n) { margin-right: 0; }
+.dtile.dim { opacity: 0.45; }
 .dtile.busy { opacity: 0.5; }
 .cpill { display: inline-block; vertical-align: middle; height: 48px; line-height: 48px; padding: 0 20px; margin: 0 8px 8px 0;
   border-radius: 24px; background: rgba(255, 255, 255, 0.08); font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
@@ -212,10 +212,11 @@ html, body {
 .cpill.go { background: #3a6fd8; color: #fff; }
 .cpill.stop, .cpill.del { color: #ff6961; }
 .cpill.err { box-shadow: inset 0 0 0 2px #e06666; }
-.crep { background: rgba(255, 255, 255, 0.04); border-radius: 16px; padding: 14px 14px 6px; }
-.crep-line { white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.crep-label { display: inline-block; vertical-align: middle; width: 70px; margin-bottom: 8px; font-size: 15px; color: #8b9099; }
-.crep-now { display: inline-block; vertical-align: middle; margin: 0 14px 8px 0; font-size: 18px; font-weight: 600; color: #fff; }
+.chead { position: relative; margin-top: 6px; min-height: 48px; }
+.chead .psub { display: inline-block; vertical-align: middle; margin: 0 12px 8px 0; }
+.cwhere { display: inline-block; vertical-align: middle; max-width: 55%; margin-bottom: 8px; font-size: 14px; color: #8b9099;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chead .cpill { position: absolute; right: 0; top: 0; height: 40px; line-height: 40px; padding: 0 18px; font-size: 15px; margin: 0; }
 .cgrid { font-size: 0; }
 .cshot { display: inline-block; vertical-align: top; margin: 0 10px 10px 0; border-radius: 12px; overflow: hidden; background: #1c1e22; }
 .cshot:nth-child(4n) { margin-right: 0; }
@@ -232,10 +233,17 @@ html, body {
 .cv-ask { position: absolute; left: 50%; top: 50%; width: 520px; margin: -110px 0 0 -260px; padding: 26px 20px 18px; border-radius: 22px; background: #23262b; }
 .cv-q { font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 18px; }
 .cv-ask .cpill { height: 56px; line-height: 56px; font-size: 19px; background: rgba(255, 255, 255, 0.12); color: #fff; }
-.cr-wrap { position: relative; margin: 20px auto 0; }
-.cr-wrap img { display: block; width: 100%; height: 100%; }
-.cr-sel { display: none; position: absolute; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(0, 0, 0, 0.5); }
-.cr-hint { position: absolute; left: 0; right: 0; top: 45%; font-size: 22px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px #000; pointer-events: none; }
+.cpop { width: 620px; margin: -200px 0 0 -310px; text-align: left; }
+.cpop .cv-q { text-align: center; }
+.cpop-line { margin-bottom: 10px; }
+.cpop-label { font-size: 14px; color: #8b9099; margin: 0 0 8px 4px; }
+.cpop .cpop-pills .cpill { height: 46px; line-height: 46px; padding: 0 18px; font-size: 17px; }
+.cpop .cpop-pills .cpill.on { background: rgba(255, 255, 255, 0.88); color: #111; }
+.cpop-now { font-size: 20px; font-weight: 600; color: #fff; text-align: center; margin: 6px 0 18px; }
+.cpop-acts { text-align: center; margin-top: 10px; }
+.cpop-acts .cpill { min-width: 140px; margin: 0 6px; }
+.cpop .cpill.go { background: #3a6fd8; color: #fff; }
+.cpop .cpill.stop { color: #ff8a84; }
 
 #nb-vol svg { fill: none; stroke: #fff; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 
@@ -273,12 +281,7 @@ html, body {
   background: rgba(255, 255, 255, 0.045); border-radius: 20px; }
 .scard:nth-child(2n) { margin-right: 0; }
 .scard.wide { width: 100%; margin-right: 0; }
-.sfps { box-sizing: border-box; margin: 0 0 14px; padding: 12px 20px; border-radius: 20px; background: rgba(255, 255, 255, 0.045);
-  white-space: nowrap; overflow: hidden; }
-.sfps .stitle, .sfps .sfnum, .sfps .sfapp, .sfps .sfgo { display: inline-block; vertical-align: middle; }
-.sfnum { font-size: 34px; font-weight: 600; color: #fff; margin: 0 16px 0 14px; min-width: 56px; letter-spacing: -1px; }
-.sfapp { font-size: 16px; color: rgba(255, 255, 255, 0.55); max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
-.sfgo { margin-left: 14px; }
+.sfgo { display: inline-block; margin-top: 8px; height: 36px; line-height: 36px; padding: 0 16px; font-size: 15px; }
 .stitle { font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.5); }
 .sbig { font-size: 46px; font-weight: 600; color: #fff; line-height: 56px; margin-top: 6px; white-space: nowrap; letter-spacing: -1px; }
 .sunit { font-size: 0.5em; font-weight: 500; color: rgba(255, 255, 255, 0.55); margin-left: 2px; letter-spacing: 0; }

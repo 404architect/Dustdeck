@@ -200,6 +200,8 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
             let n = action.get("monitor").and_then(Value::as_u64).unwrap_or(1) as usize;
             match util::s(action, "cmd") {
                 "scroll" => crate::capture::scroll_shot(),
+                "again" => crate::capture::again(),
+                "pick" => crate::capture::pick().map(|_| String::new()),
                 c => crate::capture::take(if c.is_empty() { "screen" } else { c }, n),
             }
             .map(|_| ())

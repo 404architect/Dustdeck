@@ -532,9 +532,9 @@ fn capture_cmd(req: &Value) -> Res<Value> {
     match util::s(req, "cmd") {
         w @ ("screen" | "monitor" | "window") => shot = Some(c::take(w, n)?),
         "scroll" => shot = Some(c::scroll_shot()?),
-        "region" => return c::region_start(n),
-        "region-save" => shot = Some(c::region_save(f("x"), f("y"), f("w"), f("h"))?),
-        "region-cancel" => c::region_cancel(),
+        "again" => shot = Some(c::again()?),
+        "pick" => c::pick()?,
+        "pick-folder" => c::pick_folder()?,
         "repeat" => c::repeat_start(util::s(req, "what"), n, f("every") as u32, f("count") as u32)?,
         "repeat-stop" => c::repeat_stop(),
         "copy" => c::copy(name)?,
