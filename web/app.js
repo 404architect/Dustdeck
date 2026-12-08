@@ -474,17 +474,18 @@
   }
 
   // Lying down: tabs from the top, the gear at the bottom. Upright: a centered row.
-  function placeTile(el, i, n, s) {
+  // i: the tile's cell (on the side bar, cells can be left empty; see railCells); gear: the editor gear
+  function placeTile(el, i, n, s, gear) {
     var wide = TILEW;
     if (RAILSIDE && RAILCOLS === 2) {
       // two columns: tabs left to right, then down; the gear across both at the bottom
-      var last = i === n - 1;
+      var last = gear;
       el.style.left = (TABGAP + (last ? 0 : i % 2) * (TILEW + TABGAP)) + 'px';
       el.style.top = (last ? window.innerHeight - TABGAP - s : TABGAP + Math.floor(i / 2) * (s + TABGAP)) + 'px';
       if (last) wide = 2 * TILEW + TABGAP;
     } else if (RAILSIDE) {
       el.style.left = TABGAP + 'px';
-      el.style.top = (i === n - 1 ? window.innerHeight - TABGAP - s : TABGAP + i * (s + TABGAP)) + 'px';
+      el.style.top = (gear ? window.innerHeight - TABGAP - s : TABGAP + i * (s + TABGAP)) + 'px';
     } else {
       var left = Math.floor((window.innerWidth - (n * s + (n - 1) * TABGAP)) / 2);
       el.style.left = (left + i * (s + TABGAP)) + 'px';
@@ -498,8 +499,22 @@
   // (same rule as menuEntries for the left menu).
   function pageEntries() { return menuEntries(deck.pages); }
 
+  // The cell of each shown tab on the side bar, which is laid out like the editor shows it:
+  // deck "railGaps" lists cells left empty on purpose, and a tab switched off keeps its cell
+  // (empty here). Along the bottom the tabs simply follow one another.
+  function railCells() {
+    var out = [], gaps = RAILSIDE && deck.railGaps ? deck.railGaps : [], cell = 0, all = menuEntries(deck.pages, true);
+    for (var i = 0; i < all.length; i++) {
+      if (!RAILSIDE) { if (!all[i].off) out.push(out.length); continue; }
+      while (gaps.indexOf(cell) >= 0) cell++;
+      if (!all[i].off) out.push(cell);
+      cell++;
+    }
+    return out;
+  }
+
   function renderTabs() {
-    var tabs = $('tabs'), entries = pageEntries(), n = entries.length + 1, s = tileSize();
+    var tabs = $('tabs'), entries = pageEntries(), n = entries.length + 1, s = tileSize(), cells = railCells();
     tabs.innerHTML = '';
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i], first = deck.pages[e.members[0]];
@@ -515,11 +530,11 @@
         bd.id = mt === 'notify' ? 'notify-badge' : 'win-badge';
         t.appendChild(bd);
       }
-      placeTile(t, i, n, s);
+      placeTile(t, cells[i], n, s, false);
       tabs.appendChild(t);
       onTap(t, goEntry(e));
     }
-    placeTile($('editbtn'), n - 1, n, s);
+    placeTile($('editbtn'), n - 1, n, s, true);
     // on the side the gear has a footer of its own, always in sight, and the tabs above it are a
     // separate area that scrolls when they don't fit (they are placed from the top of #tabs)
     var ts = tabs.style;
@@ -668,14 +683,20 @@
 
   // Menus that share a "group" name become one menu item whose grids are tabs above the keys.
   // Returns [{ name, icon, members: [section index, ...] }] in the order they first appear.
-  function menuEntries(secs) {
+  // withOff: keep items switched off in the editor too (marked off when all their pages are)
+  function menuEntries(secs, withOff) {
     var out = [], byGroup = {};
     for (var i = 0; i < secs.length; i++) {
-      if (secs[i].hidden) continue;  // switched off in the editor
+      if (secs[i].hidden && !withOff) continue;  // switched off in the editor
       var g = secs[i].group;
-      if (g && byGroup.hasOwnProperty(g)) { out[byGroup[g]].members.push(i); continue; }
+      if (g && byGroup.hasOwnProperty(g)) {
+        var e = out[byGroup[g]];
+        e.members.push(i);
+        if (!secs[i].hidden) e.off = false;
+        continue;
+      }
       if (g) byGroup[g] = out.length;
-      out.push({ name: g || secs[i].name, icon: secs[i].icon, members: [i] });
+      out.push({ name: g || secs[i].name, icon: secs[i].icon, members: [i], off: !!secs[i].hidden });
     }
     return out;
   }
