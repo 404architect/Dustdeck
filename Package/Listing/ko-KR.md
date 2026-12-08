@@ -50,7 +50,7 @@ Dustdeck은 집 네트워크 안에서만 동작해요. 태블릿은 PC가 보�
 
 설치한 뒤 시작 메뉴에서 Dustdeck을 열면 버튼 편집 화면이 열리고, 태블릿 브라우저에 입력할 주소가 나와요.
 
-## What's new in this version (2.0.15)
+## What's new in this version (2.0.14)
 
 - Microsoft Store 첫 출시
 - 설정은 문서\Dustdeck에 저장돼요. 직접 찾거나 AI 도우미에게 맡기기 쉬워요.
