@@ -1174,10 +1174,10 @@
     };
   }
 
-  // ---- open windows, as app tiles (like a task switcher): tap one and the PC switches to that
-  // window; hold one for minimize and close. Redrawn only when the list changes, so a tap is never
-  // lost to a redraw (an open hold menu is put back on its tile).
-  var winMenu = null, winMenuTimer = null;
+  // ---- open windows, as a list: tap a window and its actions open under it (bring it to the
+  // front, arrange it, minimize, close); tap it again to fold them. One is open at a time.
+  // Redrawn only when the list changes, so a tap is never lost to a redraw (the open one stays open).
+  var winOpen = null;
 
   function showWindows(d) {
     if (!d || !d.ok) return;
@@ -1188,67 +1188,50 @@
     var list = panel.list;
     list.innerHTML = '';
     if (!d.windows.length) { list.appendChild(div('pempty', T('열린 창이 없어요'))); return; }
-    list.appendChild(div('whint', d.arrange ? T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 배치, 최소화, 닫기')
-      : T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 최소화와 닫기')));
-    var grid = div('wgrid' + (list.offsetWidth < 700 ? ' narrow' : ''));
-    for (var i = 0; i < d.windows.length; i++) grid.appendChild(winTile(d.windows[i], d));
-    list.appendChild(grid);
-    if (winMenu !== null && !$('wt-' + winMenu)) winMenu = null;
-    if (winMenu !== null) openWinMenu(winMenu);
+    var found = false;
+    for (var i = 0; i < d.windows.length; i++) {
+      list.appendChild(winItem(d.windows[i], d));
+      if (d.windows[i].id === winOpen) found = true;
+    }
+    if (!found) winOpen = null;
   }
 
   // d: the list's answer (whether windows can be arranged, how many monitors)
-  function winTile(w, d) {
-    var tile = div('wtile'), card = div('wcard' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
-    tile.id = 'wt-' + w.id;
+  function winItem(w, d) {
+    var item = div('witem' + (w.id === winOpen ? ' open' : '')), row = div('wrow' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
+    item.id = 'wi-' + w.id;
     var ic = div('wico');
     ic.innerHTML = iconHtml(w.icon || 'window');
-    card.appendChild(ic);
-    card.appendChild(div('wtitle', w.title));
+    row.appendChild(ic);
+    row.appendChild(div('wtitle', w.title));
     var app = w.app.replace(/\.exe$/i, '');
-    card.appendChild(div('wapp', w.done ? T('끝났어요') : w.front ? T('지금 앞') : w.min ? T('최소화됨') : app));
-    // the hold menu: on Windows two columns (halves; maximize and the other monitor; minimize and
-    // close), elsewhere just minimize and close
-    var menu = div('wmenu' + (d.arrange ? ' cols' : '')), btns = [];
+    row.appendChild(div('wapp', app + (w.done ? ' · ' + T('끝났어요') : w.front ? ' · ' + T('지금 앞') : w.min ? ' · ' + T('최소화됨') : '')));
+    row.appendChild(div('wchev'));
+    item.appendChild(row);
+    var acts = div('wacts'), btns = [['focus', T('앞으로'), ' wmain']];
     if (d.arrange) {
-      btns.push(['left', T('왼쪽 반')], ['right', T('오른쪽 반')]);
-      btns.push(['maximize', T('최대화'), d.monitors > 1 ? '' : ' full']);
+      btns.push(['left', T('왼쪽 반')], ['right', T('오른쪽 반')], ['maximize', T('최대화')]);
       if (d.monitors > 1) btns.push(['next-monitor', T('다른 모니터')]);
     }
     btns.push(['minimize', T('최소화')], ['close', T('창 닫기'), ' wclose']);
     for (var i = 0; i < btns.length; i++) {
       var bt = div('wbtn' + (btns[i][2] || ''), btns[i][1]);
-      menu.appendChild(bt);
-      onTap(bt, winMenuCmd(w.id, btns[i][0], card));
+      acts.appendChild(bt);
+      onTap(bt, winCmd(w.id, btns[i][0], bt));
     }
-    tile.appendChild(card);
-    tile.appendChild(menu);  // beside the card, not in it: a touch on the menu must not start a hold
-    onHold(card, function () {
-      if (winMenu === w.id) { closeWinMenu(); return; }
-      closeWinMenu();
-      winCmd(w.id, 'focus', card)();
-    }, function () { openWinMenu(w.id); });
-    return tile;
+    item.appendChild(acts);
+    onTap(row, function () {
+      var was = winOpen;
+      winFold();
+      if (was !== w.id) { winOpen = w.id; addClass(item, 'open'); }
+    });
+    return item;
   }
 
-  function winMenuCmd(id, cmd, card) {
-    return function () { closeWinMenu(); winCmd(id, cmd, card)(); };
-  }
-
-  function openWinMenu(id) {
-    closeWinMenu();
-    var t = $('wt-' + id);
-    if (!t) return;
-    winMenu = id;
-    addClass(t, 'menu');
-    winMenuTimer = setTimeout(closeWinMenu, 5000);
-  }
-
-  function closeWinMenu() {
-    clearTimeout(winMenuTimer);
-    var t = winMenu !== null && $('wt-' + winMenu);
-    if (t) removeClass(t, 'menu');
-    winMenu = null;
+  function winFold() {
+    var el = winOpen !== null && $('wi-' + winOpen);
+    if (el) removeClass(el, 'open');
+    winOpen = null;
   }
 
   function winCmd(id, cmd, el) {
