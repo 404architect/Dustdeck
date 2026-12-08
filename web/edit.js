@@ -464,8 +464,9 @@ function renderIpad() {
   };
   const moveTab = rail ? moveCell : (a, b) => reorderPages(moveIn(tabEntries(), a, b));
   const tabbar = sortEnd(h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
-    style: (two ? `grid-template-rows: repeat(${Math.ceil(cells.length / 2)}, min-content) 1fr min-content;` : '') +
-      (rail ? `width: ${((two ? 22 : 13) * k).toFixed(1)}%;` : '') },
+    // the tiles share the bar's height so it never scrolls (the spare row, shown while dragging, adds rows of its own)
+    style: (two ? `grid-template-rows: repeat(${Math.ceil(used / 2)}, minmax(0, 1fr)) min-content;` : '') +
+      (rail ? `width: ${((two ? 17 : 10) * k).toFixed(1)}%;` : '') },
     cells.map((e, c) => {
       if (!e) return sortable(h('div', { class: 'm-tab empty' + (c >= used ? ' spare' : ''), title: '' }), 'tab', c, moveTab);
       // the gear: opens the settings, as it opens the editor on the tablet
@@ -1051,30 +1052,31 @@ function more(...kids) {
 }
 
 // a button that asks once more before it deletes
-function dangerBtn(label, again, fn) {
-  const b = h('button', { class: 'danger wide' }, label);
-  b.addEventListener('click', () => {
-    if (b.dataset.armed) fn();
-    else { b.dataset.armed = '1'; b.textContent = again; }
-  });
-  return b;
-}
-
 const kicker = (text) => h('div', { class: 'p-kicker' }, text);
 const titleEl = (text) => h('h2', { class: 'p-title' }, text);
 
 // The on/off switch shared by the editor: a checkbox drawn as a sliding switch (see label.check in
 // edit.css). Here it sits right of a panel title and says whether the tablet shows that item.
 // list: the item's siblings, so the last one shown cannot be switched off.
-function shownSwitch(title, item, list, lastMsg) {
+// del: { label, fn } puts a delete button beside the switch (a first press asks, a second deletes).
+function shownSwitch(title, item, list, lastMsg, del) {
   const box = h('input', { type: 'checkbox', checked: !item.hidden });
   box.addEventListener('change', () => {
     if (!box.checked && list.filter((x) => !x.hidden).length <= 1) { box.checked = true; setStatus(lastMsg, 'error'); return; }
     if (box.checked) delete item.hidden; else item.hidden = true;
     changed(); renderAll();
   });
+  let delBtn = null;
+  if (del) {
+    delBtn = h('button', { class: 'p-del', title: del.label }, iconNode('trash'));
+    delBtn.addEventListener('click', () => {
+      if (delBtn.dataset.armed) { del.fn(); return; }
+      delBtn.dataset.armed = '1';
+      delBtn.replaceChildren(iconNode('trash'), h('span', {}, T('한 번 더 누르면 지워져요')));
+    });
+  }
   return h('div', { class: 'p-title-row' }, title,
-    h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐'))));
+    h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐'))), delBtn);
 }
 const offNote = (item) => item.hidden
   ? h('p', { class: 'note off-note' }, T('꺼져 있어요. 태블릿에는 안 보이지만 버튼은 그대로 남아 있어요. 다시 켜면 돌아와요.')) : null;
@@ -1420,7 +1422,10 @@ function pagePanel() {
   const ent = ents.find((e) => e.pages.includes(state.page));
   const [tab, tabs] = panelTabs();
   const out = [kicker(p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭')),
-    shownSwitch(title, p, state.deck.pages, T('페이지가 하나는 켜져 있어야 해요')), offNote(p), tabs].filter(Boolean);
+    shownSwitch(title, p, state.deck.pages, T('페이지가 하나는 켜져 있어야 해요'), state.deck.pages.length > 1 ? { label: T('이 페이지 지우기'), fn: () => {
+      state.deck.pages.splice(state.page, 1);
+      changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
+    } } : null), offNote(p), tabs].filter(Boolean);
   if (tab === 'follow') {
     if (hasMenu(p)) out.push(h('p', { class: 'note' }, T('왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 "프로그램 연결" 탭을 보세요.')));
     else out.push(followFields(p, isButtons(p) ? T('이 페이지를 열 프로그램') : null));
@@ -1435,12 +1440,6 @@ function pagePanel() {
       h('p', { class: 'note' }, T('같은 묶음 이름을 적은 페이지끼리 아래 탭 한 칸으로 합쳐지고, 화면 위쪽 탭으로 나뉘어요.')),
       h('button', { class: 'wide', onclick: () => exportPages([p], 'dustdeck-' + p.name) }, T('이 페이지 파일로 내보내기')),
       h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
-    if (state.deck.pages.length > 1) {
-      out.push(dangerBtn(T('이 페이지 지우기'), T('한 번 더 누르면 버튼까지 지워져요'), () => {
-        state.deck.pages.splice(state.page, 1);
-        changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
-      }));
-    }
     return out;
   }
   out.push(nameField(T('이름'), p, (n) => { title.textContent = n; }),
@@ -1480,7 +1479,11 @@ function menuPanel() {
   const title = titleEl(sel.name);
   const [tab, tabs] = panelTabs();
   const out = [kicker(inGroup ? T('왼쪽 메뉴 "{g}" 안의 탭', { g: row.group }) : T('왼쪽 메뉴')),
-    shownSwitch(title, sel, p.sections, T('메뉴가 하나는 켜져 있어야 해요')), offNote(sel), tabs].filter(Boolean);
+    shownSwitch(title, sel, p.sections, T('메뉴가 하나는 켜져 있어야 해요'), p.sections.length > 1 ? { label: inGroup ? T('이 탭 지우기') : T('이 메뉴 지우기'), fn: () => {
+      takeSec(rows, sel);
+      state.focus = 'help';
+      setRows(p, rows, row.secs[0] || p.sections.find((x) => x !== sel));
+    } } : null), offNote(sel), tabs].filter(Boolean);
   if (tab === 'follow') {
     out.push(followFields(sel, sel.type ? null : T('이 메뉴를 열 프로그램')));
     return out;
@@ -1536,13 +1539,6 @@ function menuMore(p, rows, row, ri, sel, inGroup) {
     inGroup ? null : h('option', { value: 'bookmarks', selected: sel.type === 'bookmarks' }, T('브라우저 즐겨찾기 목록')),
     h('option', { value: 'chat', selected: sel.type === 'chat' }, T('방송 채팅')))],
   ];
-  if (p.sections.length > 1) {
-    out.push(dangerBtn(inGroup ? T('이 탭 지우기') : T('이 메뉴 지우기'), T('한 번 더 누르면 버튼까지 지워져요'), () => {
-      takeSec(rows, sel);
-      state.focus = 'help';
-      setRows(p, rows, row.secs[0] || p.sections.find((x) => x !== sel));
-    }));
-  }
   return out;
 }
 
