@@ -10,6 +10,7 @@
 #[path = "actions.rs"] mod actions;
 #[path = "appicon.rs"] mod appicon;
 #[path = "chat.rs"] mod chat;
+#[cfg_attr(not(target_os = "macos"), path = "display.rs")] #[cfg_attr(target_os = "macos", path = "mac/display.rs")] mod display;
 #[path = "editor.rs"] mod editor;
 #[path = "http.rs"] mod http;
 #[path = "i18n.rs"] mod i18n;

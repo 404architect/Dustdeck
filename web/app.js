@@ -813,6 +813,47 @@
     else if (Date.now() - panel.touched > 1500) drawSound(panel, data);
   }
 
+  // A new monitor layout waits to be kept, and the PC puts the old one back after 15 s: ask here,
+  // where it can be answered even when the PC's screens went dark.
+  var dispAsk = null, dispEnd = 0, dispTimer = null, dispAnswered = 0;
+  function askDisplay(left) {
+    if (typeof left !== 'number' || Date.now() - dispAnswered < 3000) {
+      if (dispAsk) { clearInterval(dispTimer); dispAsk.parentNode.removeChild(dispAsk); dispAsk = null; }
+      return;
+    }
+    dispEnd = Date.now() + left * 1000;
+    if (dispAsk) return;
+    dispAsk = div('dispask');
+    var box = div('da-box'), sub = div('da-sub'), btns = div('da-btns');
+    var undo = div('da-btn', T('되돌리기')), keep = div('da-btn da-keep', T('그대로 두기'));
+    box.appendChild(div('da-title', T('바뀐 모니터 구성을 그대로 둘까요?')));
+    box.appendChild(sub);
+    btns.appendChild(undo);
+    btns.appendChild(keep);
+    box.appendChild(btns);
+    dispAsk.appendChild(box);
+    document.body.appendChild(dispAsk);
+    function answer(cmd) {
+      return function () {
+        dispAnswered = Date.now();
+        askDisplay(null);
+        request('POST', '/api/display', { cmd: cmd }, function (st, data) {
+          if (st === 200 && data && data.ok) toast(cmd === 'keep' ? T('이 모니터 구성을 그대로 둬요') : T('원래 모니터 구성으로 돌렸어요'), true);
+          else toast((data && data.error) || T('PC에 연결할 수 없어요'));
+        });
+      };
+    }
+    onTap(undo, answer('undo'));
+    onTap(keep, answer('keep'));
+    function draw() {
+      var s = Math.max(0, Math.ceil((dispEnd - Date.now()) / 1000));
+      sub.textContent = T('{n}초 뒤에 원래대로 돌아가요', { n: s });
+      if (s <= 0) askDisplay(null);
+    }
+    draw();
+    dispTimer = setInterval(draw, 250);
+  }
+
   function div(cls, text) {
     var d = document.createElement('div');
     d.className = cls;
@@ -2759,6 +2800,7 @@
         }
         showUpdate(data.update);
         if (deck) checkWinDone(data.windone);
+        askDisplay(data.display);
         // the editor's "show on the tablet" button: the idle clock now (the first number seen is only noted)
         if (typeof data.showClock === 'number') {
           if (showClockSeen !== null && data.showClock > showClockSeen) { clockNow = true; tick(); }

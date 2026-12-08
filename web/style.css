@@ -807,3 +807,15 @@ html, body {
 .chpaid { display: inline-block; margin-right: 10px; padding: 0 10px; border-radius: 8px; background: #e8a33d; color: #1a1410;
   font-size: 16px; font-weight: 700; line-height: 26px; }
 
+
+/* "keep this monitor layout?": over everything, until answered or the PC puts the old one back */
+.dispask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 900; background: rgba(0, 0, 0, 0.6); }
+.da-box { position: absolute; left: 50%; top: 50%; width: 520px; margin: -120px 0 0 -260px; padding: 28px 24px 22px; box-sizing: border-box;
+  border-radius: 22px; background: #1c1c1e; text-align: center; }
+.da-title { font-size: 24px; font-weight: 600; color: #fff; }
+.da-sub { margin-top: 10px; font-size: 18px; color: #ff9f0a; }
+.da-btns { margin-top: 24px; font-size: 0; }
+.da-btn { display: inline-block; width: 48%; margin: 0 1%; height: 60px; line-height: 60px; border-radius: 14px; background: rgba(255, 255, 255, 0.12);
+  color: #fff; font-size: 20px; font-weight: 600; }
+.da-btn.da-keep { background: #fff; color: #000; }
+.da-btn.down { opacity: 0.7; }

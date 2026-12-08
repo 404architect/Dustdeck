@@ -195,6 +195,15 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         }
         "text" => input::type_text(util::s(action, "text")),
         // the window in front: left / right half, maximize (toggle), restore, minimize
+        // a saved monitor layout (cfg.displays, by name); it undoes itself unless kept
+        "display" => {
+            let name = util::s(action, "name");
+            let saved = cfg.get("displays").and_then(Value::as_array).into_iter().flatten().find(|d| util::s(d, "name") == name);
+            let Some(saved) = saved else {
+                return Err(crate::tr!("저장한 모니터 구성 '{name}'이(가) 없어요", "There is no saved monitor layout '{name}'"));
+            };
+            crate::display::apply(saved)
+        }
         // "layout": put the windows where a saved layout (cfg.layouts, by name) had them
         "window" if util::s(action, "cmd") == "layout" => {
             let name = util::s(action, "layout");

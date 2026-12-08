@@ -19,6 +19,7 @@ const TYPES = [
   ['sound', T('소리 · 출력 장치')],
   ['obs', 'OBS'],
   ['window', T('윈도우 배치')],
+  ['display', T('모니터 구성')],
   ['light', T('조명')],
   ['page', T('다른 페이지로 이동')],
   ['http', T('웹 요청 (자동화)')],
@@ -63,7 +64,7 @@ async function api(path, body) {
 function buttonCat(a) {
   a = a || {};
   const t = a.target || '';
-  if (a.type === 'window') return 'window';
+  if (a.type === 'window' || a.type === 'display') return 'window';
   if (['media', 'sound', 'obs'].includes(a.type)) return 'media';
   if (a.type === 'light') return 'file';
   if (a.type === 'run') return JSON.stringify(a).includes('LockWorkStation') ? 'alert' : 'app';
@@ -251,6 +252,7 @@ const ACTION_CARDS = [
   ['open', T('폴더 · 파일 열기'), 'folder', T('자주 여는 폴더를 바로 열어요')],
   ['text', T('글자 입력'), 'note', T('자주 쓰는 문장을 대신 입력해요')],
   ['window', T('윈도우 배치'), 'split', T('반쪽·4분할·최대화, 다른 모니터로, 저장한 배치 불러오기')],
+  ['display', T('모니터 구성'), 'monitor', T('켤 모니터, 주 모니터, 해상도, 주사율을 저장해 두고 한 번에 바꾸기')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
@@ -613,6 +615,58 @@ function layoutBox(a, b, refresh) {
         } }, T('이 배치 지우기'))) : '',
       h('div', { class: 'layout-new' }, name, h('button', { class: 'primary', onclick: () => capture(null) }, T('지금 윈도우 배치를 새로 저장'))),
       h('p', { class: 'note' }, msg || T('PC에서 윈도우들을 원하는 자리에 놓고 저장하세요. 버튼을 누르면 프로그램마다 저장한 자리로 돌아가요. 꺼져 있는 프로그램은 건너뛰어요.')));
+  };
+  draw();
+  return box;
+}
+
+// Saved monitor layouts (deck.displays: [{name, paths, modes, monitors}]): which monitors are on,
+// where they sit, the main one, resolution and refresh rate. Pick the one this button puts in
+// place, or save the monitors as they are now.
+function displayBox(a, b, refresh) {
+  const displays = state.deck.displays || (state.deck.displays = []);
+  const box = h('div', { class: 'layout-box' });
+  const pick = (n) => {
+    const was = a.name;
+    a.name = n;
+    if (b.label !== '-' && (!b.label || b.label === was || b.label === T('새 버튼'))) b.label = n;
+  };
+  const draw = (msg) => {
+    const cur = displays.find((d) => d.name === a.name);
+    const name = h('input', { type: 'text', placeholder: T('새 구성 이름 (예: 게임용)') });
+    const capture = async (into) => {
+      const n = name.value.trim();
+      if (!into && !n) { name.focus(); return; }
+      let r;
+      try { r = await api('/api/edit/display'); } catch (e) { draw(T('서버에 연결할 수 없어요')); return; }
+      if (!r.ok) { draw(r.error || T('모니터 구성을 읽지 못했어요')); return; }
+      let target = into || displays.find((d) => d.name === n);
+      if (!target) displays.push(target = { name: n });
+      Object.assign(target, r.display);
+      pick(target.name);
+      refresh();
+      draw(T('모니터 {n}대의 구성을 저장했어요', { n: r.display.monitors.length }));
+    };
+    box.replaceChildren(
+      h('label', {}, T('바꿀 모니터 구성')),
+      displays.length
+        ? h('select', { onchange: (e) => { pick(e.target.value); refresh(); draw(); } },
+          h('option', { value: '', selected: !cur }, T('고르세요')),
+          displays.map((d) => h('option', { value: d.name, selected: d === cur }, d.name)))
+        : h('p', { class: 'note' }, T('아직 저장한 모니터 구성이 없어요')),
+      cur ? h('ul', { class: 'layout-list' }, (cur.monitors || []).map((m) => h('li', {},
+        h('b', {}, m.name), m.main ? ' · ' + T('주 모니터') : '',
+        h('small', {}, m.width + '×' + m.height + ' · ' + m.hz + 'Hz')))) : '',
+      cur ? h('div', { class: 'layout-acts' },
+        h('button', { onclick: () => capture(cur) }, T('지금 구성으로 다시 저장')),
+        h('button', { onclick: () => {
+          if (!confirm(T('\'{n}\' 모니터 구성을 지울까요? 이 구성을 쓰는 다른 버튼도 동작하지 않게 돼요.', { n: cur.name }))) return;
+          displays.splice(displays.indexOf(cur), 1);
+          a.name = '';
+          refresh(); draw();
+        } }, T('이 구성 지우기'))) : '',
+      h('div', { class: 'layout-new' }, name, h('button', { class: 'primary', onclick: () => capture(null) }, T('지금 모니터 구성을 새로 저장'))),
+      h('p', { class: 'note' }, msg || T('윈도우 설정 > 디스플레이에서 모니터를 원하는 대로 맞춘 뒤 저장하세요. 버튼을 누르면 그 구성으로 바뀌고, 태블릿에서 15초 안에 \'그대로 두기\'를 누르지 않으면 원래대로 돌아가요. 화면이 안 나와도 안전해요.')));
   };
   draw();
   return box;
@@ -1384,8 +1438,16 @@ function buttonPanel() {
   actionFields(actionBox, type, b, refresh);
 
   const test = h('button', { class: 'primary wide', onclick: async () => {
+    // the PC runs what is saved: a layout saved a moment ago must be in the file first
+    if (dirty) await save();
     const r = await api('/api/edit/test', { action: b.action });
     setStatus(r.ok ? T('시험 실행 완료') : T('시험 실행 실패: ') + r.error, r.ok ? '' : 'error');
+    // a new monitor layout goes back by itself unless kept
+    if (r.ok && b.action && b.action.type === 'display') {
+      const keep = confirm(T('바뀐 모니터 구성을 그대로 둘까요? 15초 안에 답하지 않으면 원래대로 돌아가요.'));
+      const k = await api('/api/edit/display', { cmd: keep ? 'keep' : 'undo' });
+      setStatus(keep && k.ok ? T('이 모니터 구성을 그대로 둬요') : T('원래 모니터 구성으로 돌렸어요'));
+    }
   } }, T('PC에서 눌러 보기'));
 
   const label = h('input', { class: 'big', value: b.label || '', oninput: (e) => { b.label = e.target.value; refresh(); } });
@@ -1476,7 +1538,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http', 'multi', 'wait'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1491,6 +1553,7 @@ function defaultAction(type) {
     case 'sound': return { type: 'sound', cmd: 'panel' };
     case 'obs': return { type: 'obs', cmd: 'scene', scene: '' };
     case 'window': return { type: 'window', cmd: 'maximize' };
+    case 'display': return { type: 'display', name: '' };
     case 'light': return { type: 'light', light: state.lights[0] || 'all', cmd: 'toggle' };
     case 'page': return { type: 'page', page: state.deck.pages[0].name };
     case 'http': return { type: 'http', method: 'POST', url: 'http://' };
@@ -1665,6 +1728,11 @@ function actionFields(box, type, b, refresh) {
     h('div', { style: 'margin-top:8px' }, load),
     h('p', { class: 'note' }, T('OBS의 도구 > WebSocket 서버 설정에서 서버를 켜 두세요. 같은 PC의 OBS라면 비밀번호는 자동으로 읽어요.')));
     load.click();
+    return;
+  }
+
+  if (type === 'display') {
+    box.replaceChildren(displayBox(a, b, refresh));
     return;
   }
 

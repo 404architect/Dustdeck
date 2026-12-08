@@ -190,6 +190,8 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             }
             // "Save the windows as they are now" for a window layout button
             "/api/edit/layout" => ok(json!({"ok": true, "windows": input::capture_layout()})),
+            // "Save the monitors as they are now" for a monitor layout button
+            "/api/edit/display" => result(crate::display::capture().map(|d| json!({"ok": true, "display": d}))),
             // The editor's "connect a tablet" box: where to go, and the pairing number once the tablet asks.
             "/api/edit/connect" => ok(json!({
                 "ok": true,
@@ -220,6 +222,8 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "update": crate::update::available(&cfg),
             "windone": crate::winlist::done(),
             "showClock": SHOW_CLOCK.load(std::sync::atomic::Ordering::Relaxed),
+            // a new monitor layout waiting to be kept: seconds left (the tablet asks)
+            "display": crate::display::waiting(),
             // the program in front, for pages that follow it ("autopage")
             "front": if cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false) { json!(input::process_name(input::foreground())) } else { Value::Null },
         })),
@@ -311,6 +315,8 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
                 SHOW_CLOCK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 Ok(json!({"ok": true}))
             }
+            // keep or undo a monitor layout tried from the editor
+            "display" => return display_cmd(util::s(req, "cmd")),
             "test" => util::load_config().and_then(|(cfg, _)| run_action(req.get("action").unwrap_or(&Value::Null), &cfg)).map(|_| json!({"ok": true})),
             _ => return err(404, "not found"),
         });
@@ -322,6 +328,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/media" => media_post(req),
         "/api/notify" => result(NOTIFY.command(util::s(req, "cmd"), req.get("id")).map(|_| NOTIFY.snapshot())),
         "/api/windows" => result(crate::winlist::command(req.get("id"), util::s(req, "cmd"))),
+        "/api/display" => display_cmd(util::s(req, "cmd")),
         "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
         "/api/clientlog" => {
@@ -497,4 +504,16 @@ fn media_post(req: &Value) -> Reply {
             ok(json!({"ok": false, "error": e, "media": media::tablet_snapshot()}))
         }
     }
+}
+
+/// {cmd: "keep" | "undo"} for a monitor layout that waits to be kept.
+fn display_cmd(cmd: &str) -> Reply {
+    result(match cmd {
+        "keep" => {
+            crate::display::keep();
+            Ok(json!({"ok": true}))
+        }
+        "undo" => crate::display::undo().map(|_| json!({"ok": true})),
+        _ => Err(crate::tr!("잘못된 명령", "Unknown command")),
+    })
 }
