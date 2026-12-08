@@ -101,6 +101,9 @@ Dustdeck works differently:
   so it can stay on your desk all day.
 - Buttons send commands to the PC, so they work no matter which window is in front: skip a song or
   start recording without leaving your game.
+- **Handle your other monitor mid-game.** Move or close a window on the side screen, change the
+  music, the volume or the stream, all without Alt+Tab. No more game minimizing because the mouse
+  slipped onto the second screen.
 
 ## Which tablets work?
 
