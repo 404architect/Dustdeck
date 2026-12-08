@@ -39,6 +39,7 @@ mod pair;
 mod sound;
 mod status;
 mod theme;
+mod triggers;
 #[cfg_attr(target_os = "macos", path = "mac/tray.rs")]
 mod tray;
 mod update;
@@ -133,6 +134,7 @@ fn main() {
     media::MEDIA.start();
     notify::NOTIFY.start();
     update::start();
+    triggers::start();
     util::watch_sleep();
     log!("Dustdeck running: {url}");
     // First run: the tray icon is easy to miss, so open the editor, which shows how to connect the tablet.

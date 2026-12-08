@@ -61,6 +61,9 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   resolution and refresh rate, then switch with one tap (say, one 4K screen for work, three for
   games). If the screens go dark, nothing sticks: unless you tap **Keep** on the tablet within
   15 seconds, the old setup comes back.
+- **Game triggers**: when a game (any program) starts, Dustdeck switches to a saved monitor setup
+  and window layout, and puts the earlier ones back when it closes. Set them in the editor under
+  Settings → Programs; the tablet page can follow the game too.
 - **Monitors page** (a tab beside PC status): each monitor's brightness on a fader, over the cable
   (DDC/CI, on in most monitors' own menu), HDR on and off, and your saved monitor setups one tap away.
 - **Screenshots page**: capture the whole screen, one monitor, the window in front, a part you drag

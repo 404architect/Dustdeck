@@ -585,6 +585,48 @@ function windowList() {
   return dl;
 }
 
+// Game triggers (deck.triggers: [{app, display, layout, restore}]): when the program opens a window,
+// the server puts a saved monitor setup and window layout in place, and puts back the earlier
+// ones when it closes. The tablet's page follows through "autopage" above.
+function triggerBox() {
+  const box = h('div', { class: 'layout-box trigger-box' });
+  const draw = () => {
+    const list = state.deck.triggers || [];
+    const names = (key) => (state.deck[key] || []).map((x) => x.name);
+    const pick = (t, key, label, saved) => [h('label', {}, label),
+      h('select', { onchange: (e) => { if (e.target.value) t[key] = e.target.value; else delete t[key]; changed(); } },
+        h('option', { value: '', selected: !t[key] }, T('바꾸지 않기')),
+        saved.map((n) => h('option', { value: n, selected: t[key] === n }, n)))];
+    const row = (t) => {
+      const restore = h('input', { type: 'checkbox', checked: t.restore !== false });
+      restore.addEventListener('change', () => { if (restore.checked) delete t.restore; else t.restore = false; changed(); });
+      return h('div', { class: 'trigger' },
+        h('label', {}, T('프로그램')),
+        h('input', { value: t.app || '', list: 'window-names', placeholder: T('예: ') + 'eldenring.exe',
+          onchange: (e) => { t.app = e.target.value.trim().toLowerCase(); changed(); } }),
+        pick(t, 'display', T('모니터 구성'), names('displays')),
+        pick(t, 'layout', T('윈도우 배치'), names('layouts')),
+        h('label', { class: 'check' }, restore, T('끝나면 원래대로 돌리기')),
+        h('button', { onclick: () => {
+          list.splice(list.indexOf(t), 1);
+          if (!list.length) delete state.deck.triggers;
+          changed(); draw();
+        } }, T('이 연결 지우기')));
+    };
+    box.replaceChildren(
+      h('h3', {}, T('게임을 켜면')),
+      h('p', { class: 'note' }, T('프로그램이 켜지면 저장한 모니터 구성과 윈도우 배치로 바꾸고, 끝나면 켜기 전으로 돌려요. 모니터 구성과 배치는 버튼 편집에서 "모니터 구성"이나 "윈도우 배치" 버튼을 만들 때 저장해요. 태블릿 페이지는 위의 "페이지 넘기기"로 따라와요.')),
+      ...list.map(row),
+      h('button', { class: 'wide', onclick: () => {
+        (state.deck.triggers || (state.deck.triggers = [])).push({ app: '' });
+        changed(); draw();
+      } }, T('게임 연결 추가')),
+      windowList());
+  };
+  draw();
+  return box;
+}
+
 // Saved window layouts (deck.layouts: [{name, windows: [{exe, title, state, rect}]}]): pick the one
 // this button brings back, save the windows as they are now under a new name, or save over one.
 function layoutBox(a, b, refresh) {
@@ -1091,6 +1133,7 @@ function settingsPanel(part) {
     h('p', { class: 'note' }, state.deck.autopage
       ? T('PC에서 다른 프로그램을 앞으로 가져오면 태블릿이 그 프로그램용 페이지로 넘어갈지 묻고, 10초 뒤에 넘어가요. 어느 프로그램이 어느 화면을 여는지는 페이지나 메뉴를 누른 뒤 "프로그램 연결" 탭에서 정해요. 태블릿을 만지는 중에는 묻지 않아요.')
       : T('켜면 포토샵을 쓸 때 포토샵 페이지가 열리는 식으로 태블릿 화면이 따라와요.')),
+    triggerBox(),
   ];
   return [
     kicker(T('전체')), titleEl(T('설정')), tabs,
