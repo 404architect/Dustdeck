@@ -46,6 +46,8 @@ var EN = {
   '오른쪽 반': 'Right half',
   '다른 모니터': 'Other screen',
   '위치 바꾸기': 'Move',
+  "왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 \"더 보기\" 탭을 보세요.": "A page with a left menu sets this per menu: tap a menu item on the tablet screen and look at its \"More\" tab.",
+  "내용": "Contents",
   '왼쪽 크기': 'Size of the left bars',
   "{n}개 더": "{n} more",
   "1줄": "1 col",

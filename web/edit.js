@@ -1022,10 +1022,11 @@ function nameField(label, obj, onName) {
 
 // Page and menu panels come in tabs, so nothing sits folded away at the bottom. The tab picked
 // stays while other pages and menus are picked (going through menus to set their programs).
-// pages and menus: 모양 (name, icon, layout) like a key's 모양 tab, then what is particular to them
-const PANEL_TABS = [['basic', T('모양')], ['follow', T('프로그램 연결')], ['more', T('더 보기')]];
+// Pages and menus have three tabs like a key's (동작 / 모양 / 누르기): what is in it, how it
+// looks (name and icon, as on a key), and the rest (programs that open it, groups, export).
+const PANEL_TABS = [['content', T('내용')], ['basic', T('모양')], ['more', T('더 보기')]];
 function panelTabs() {
-  const cur = PANEL_TABS.some(([k]) => k === state.panelTab) ? state.panelTab : 'basic';
+  const cur = PANEL_TABS.some(([k]) => k === state.panelTab) ? state.panelTab : 'content';
   const bar = h('div', { class: 'seg settings-tabs' }, PANEL_TABS.map(([k, label]) =>
     h('button', { class: k === cur ? 'on' : '', onclick: () => { state.panelTab = k; renderPanel(); } }, label)));
   return [cur, bar];
@@ -1442,13 +1443,11 @@ function pagePanel() {
       state.deck.pages.splice(state.page, 1);
       changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
     } } : null, { kicker: p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭'), icon: pageIcon(p) }), offNote(p), tabs].filter(Boolean);
-  if (tab === 'follow') {
-    if (hasMenu(p)) out.push(h('p', { class: 'note' }, T('왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 "프로그램 연결" 탭을 보세요.')));
-    else out.push(followFields(p, isButtons(p) ? T('이 페이지를 열 프로그램') : null));
-    return out;
-  }
   if (tab === 'more') {
     const groups = [...new Set(state.deck.pages.map((x) => x.group).filter(Boolean))];
+    out.push(h('label', {}, T('프로그램 연결')));
+    if (hasMenu(p)) out.push(h('p', { class: 'note' }, T('왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 "더 보기" 탭을 보세요.')));
+    else out.push(followFields(p, isButtons(p) ? T('이 페이지를 열 프로그램') : null));
     out.push(h('label', {}, T('묶음 (아래 탭 한 칸으로 합치기)')),
       h('input', { value: p.group || '', list: 'page-group-names', placeholder: T('없음'),
         onchange: (e) => { const g = e.target.value.trim(); if (g) p.group = g; else delete p.group; changed(); renderAll(); } }),
@@ -1458,8 +1457,13 @@ function pagePanel() {
       h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
     return out;
   }
-  out.push(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
-    h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') }));
+  if (tab === 'basic') {
+    out.push(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
+      h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') }),
+      h('p', { class: 'note' }, T('탭 순서는 왼쪽 태블릿 화면에서 탭을 끌어서 바꿔요.')));
+    return out;
+  }
+  // 내용: what the page holds
   if (isButtons(p)) {
     const menuToggle = h('input', { type: 'checkbox', checked: hasMenu(p) });
     menuToggle.addEventListener('change', () => {
@@ -1482,7 +1486,6 @@ function pagePanel() {
   } else {
     out.push(h('p', { class: 'note' }, KIND_NOTES[p.type] || ''));
   }
-  out.push(h('p', { class: 'note' }, T('탭 순서는 왼쪽 태블릿 화면에서 탭을 끌어서 바꿔요.')));
   return out;
 }
 
@@ -1501,27 +1504,36 @@ function menuPanel() {
       setRows(p, rows, row.secs[0] || p.sections.find((x) => x !== sel));
     } } : null, { kicker: inGroup ? T('왼쪽 메뉴 "{g}" 안의 탭', { g: row.group }) : T('왼쪽 메뉴'),
       icon: sel.icon || (sel.type === 'bookmarks' ? 'bookmark' : sel.type === 'chat' ? 'chat' : 'grid') }), offNote(sel), tabs].filter(Boolean);
-  if (tab === 'follow') {
-    out.push(followFields(sel, sel.type ? null : T('이 메뉴를 열 프로그램')));
+  if (tab === 'more') {
+    return out.concat(h('label', {}, T('프로그램 연결')), followFields(sel, sel.type ? null : T('이 메뉴를 열 프로그램')),
+      menuMore(p, rows, row, ri, sel, inGroup));
+  }
+  if (tab === 'basic') {
+    out.push(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; headTile(n); }),
+      h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); renderPanel(); }),
+      h('p', { class: 'note' }, T('메뉴와 탭의 순서는 왼쪽 태블릿 화면에서 끌어서 바꿔요.')));
     return out;
   }
-  if (tab === 'more') return out.concat(menuMore(p, rows, row, ri, sel, inGroup));
-  out.push(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; headTile(n); }),
-    h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); renderPanel(); }));
+  // 내용: its kind, then what that kind holds
+  out.push(h('label', {}, T('종류')), h('select', { onchange: (e) => {
+    const v = e.target.value;
+    if (v === 'bookmarks') { sel.type = 'bookmarks'; delete sel.group; } else if (v === 'chat') sel.type = 'chat';
+    else { delete sel.type; sel.buttons = sel.buttons || []; }
+    changed(); renderAll();
+  } }, h('option', { value: 'buttons', selected: !sel.type }, T('버튼판')),
+  inGroup ? null : h('option', { value: 'bookmarks', selected: sel.type === 'bookmarks' }, T('브라우저 즐겨찾기 목록')),
+  h('option', { value: 'chat', selected: sel.type === 'chat' }, T('방송 채팅'))));
   if (sel.type === 'bookmarks') out.push(browserPicker(sel));
   else if (sel.type === 'chat') out.push(chatFields(sel));
-  else out.push(sizeFields(sel, 4));
-
-  out.push(h('p', { class: 'note' }, T('메뉴와 탭의 순서는 왼쪽 태블릿 화면에서 끌어서 바꿔요.')));
-  if (sel.type !== 'bookmarks' && sel.type !== 'chat') {
-    out.push(h('button', { class: 'wide', onclick: () => addTab(p, row) }, inGroup ? T('+ 탭 하나 더') : T('+ 이 메뉴를 탭으로 나누기')),
+  else {
+    out.push(sizeFields(sel, 4),
+      h('button', { class: 'wide', onclick: () => addTab(p, row) }, inGroup ? T('+ 탭 하나 더') : T('+ 이 메뉴를 탭으로 나누기')),
       h('p', { class: 'note' }, T('탭을 만들면 태블릿에서 버튼판 위에 탭이 생겨요.')));
   }
-
   return out;
 }
 
-// The 더 보기 tab of a menu: its group, moving it in or out of a group, its kind, deleting it.
+// The 더 보기 tab of a menu, after its programs: its group, moving it in or out of a group.
 function menuMore(p, rows, row, ri, sel, inGroup) {
   const others = rows.filter((r) => r !== row && r.secs[0].type !== 'bookmarks');
   const join = sel.type === 'bookmarks' || !others.length ? null : [
@@ -1547,14 +1559,6 @@ function menuMore(p, rows, row, ri, sel, inGroup) {
       setRows(p, rows, sel);
     } }, T('탭에서 빼서 따로 메뉴로')) : null,
     join,
-    [h('label', {}, T('종류')), h('select', { onchange: (e) => {
-      const v = e.target.value;
-      if (v === 'bookmarks') { sel.type = 'bookmarks'; delete sel.group; } else if (v === 'chat') sel.type = 'chat';
-      else { delete sel.type; sel.buttons = sel.buttons || []; }
-      changed(); renderAll();
-    } }, h('option', { value: 'buttons', selected: !sel.type }, T('버튼판')),
-    inGroup ? null : h('option', { value: 'bookmarks', selected: sel.type === 'bookmarks' }, T('브라우저 즐겨찾기 목록')),
-    h('option', { value: 'chat', selected: sel.type === 'chat' }, T('방송 채팅')))],
   ];
   return out;
 }
