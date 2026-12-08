@@ -13,6 +13,8 @@
 .demo-langs { margin-left: auto; }
 .demo-reset { flex: none; font-size: 13px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line2); background: none; color: var(--text2); cursor: pointer; text-decoration: none; }
 .demo-reset:hover, .demo-seg button:hover { color: var(--text); }
+/* the picked page keeps its dark text on the light fill when the pointer is over it */
+.demo-views button.on:hover { color: #111; background: var(--accent); }
 @media (max-width: 1100px) { .demo-note { display: none; } }
 
 /* the tablet screen demo: an iPad frame in the middle of the window */
