@@ -1188,15 +1188,17 @@
     var list = panel.list;
     list.innerHTML = '';
     if (!d.windows.length) { list.appendChild(div('pempty', T('열린 창이 없어요'))); return; }
-    list.appendChild(div('whint', T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 최소화와 닫기')));
+    list.appendChild(div('whint', d.arrange ? T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 배치, 최소화, 닫기')
+      : T('누르면 PC가 그 창으로 바뀌어요 · 길게 누르면 최소화와 닫기')));
     var grid = div('wgrid' + (list.offsetWidth < 700 ? ' narrow' : ''));
-    for (var i = 0; i < d.windows.length; i++) grid.appendChild(winTile(d.windows[i]));
+    for (var i = 0; i < d.windows.length; i++) grid.appendChild(winTile(d.windows[i], d));
     list.appendChild(grid);
     if (winMenu !== null && !$('wt-' + winMenu)) winMenu = null;
     if (winMenu !== null) openWinMenu(winMenu);
   }
 
-  function winTile(w) {
+  // d: the list's answer (whether windows can be arranged, how many monitors)
+  function winTile(w, d) {
     var tile = div('wtile'), card = div('wcard' + (w.front ? ' front' : '') + (w.done ? ' done' : ''));
     tile.id = 'wt-' + w.id;
     var ic = div('wico');
@@ -1205,9 +1207,20 @@
     card.appendChild(div('wtitle', w.title));
     var app = w.app.replace(/\.exe$/i, '');
     card.appendChild(div('wapp', w.done ? T('끝났어요') : w.front ? T('지금 앞') : w.min ? T('최소화됨') : app));
-    var menu = div('wmenu'), min = div('wbtn', T('최소화')), close = div('wbtn wclose', T('창 닫기'));
-    menu.appendChild(min);
-    menu.appendChild(close);
+    // the hold menu: on Windows two columns (halves; maximize and the other monitor; minimize and
+    // close), elsewhere just minimize and close
+    var menu = div('wmenu' + (d.arrange ? ' cols' : '')), btns = [];
+    if (d.arrange) {
+      btns.push(['left', T('왼쪽 반')], ['right', T('오른쪽 반')]);
+      btns.push(['maximize', T('최대화'), d.monitors > 1 ? '' : ' full']);
+      if (d.monitors > 1) btns.push(['next-monitor', T('다른 모니터')]);
+    }
+    btns.push(['minimize', T('최소화')], ['close', T('창 닫기'), ' wclose']);
+    for (var i = 0; i < btns.length; i++) {
+      var bt = div('wbtn' + (btns[i][2] || ''), btns[i][1]);
+      menu.appendChild(bt);
+      onTap(bt, winMenuCmd(w.id, btns[i][0], card));
+    }
     tile.appendChild(card);
     tile.appendChild(menu);  // beside the card, not in it: a touch on the menu must not start a hold
     onHold(card, function () {
@@ -1215,9 +1228,11 @@
       closeWinMenu();
       winCmd(w.id, 'focus', card)();
     }, function () { openWinMenu(w.id); });
-    onTap(min, function () { closeWinMenu(); winCmd(w.id, 'minimize', card)(); });
-    onTap(close, function () { closeWinMenu(); winCmd(w.id, 'close', card)(); });
     return tile;
+  }
+
+  function winMenuCmd(id, cmd, card) {
+    return function () { closeWinMenu(); winCmd(id, cmd, card)(); };
   }
 
   function openWinMenu(id) {

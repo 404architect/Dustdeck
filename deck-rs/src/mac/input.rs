@@ -590,3 +590,19 @@ pub fn window_cmd(cmd: &str) -> Res<()> {
     forget();
     Ok(())
 }
+
+/// Arranging a given window (by id) is Windows-only for now: the window page hides the choices.
+pub fn place(hwnd: Hwnd, cmd: &str) -> Res<()> {
+    match cmd {
+        "minimize" => {
+            minimize_window(hwnd);
+            Ok(())
+        }
+        _ => Err(crate::tr!("macOS에서는 아직 쓸 수 없어요", "Not available on macOS yet")),
+    }
+}
+
+/// Only used to offer "to the other monitor", which macOS doesn't have yet.
+pub fn monitor_count() -> usize {
+    1
+}

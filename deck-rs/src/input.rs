@@ -463,75 +463,233 @@ pub fn check<T>(r: windows::core::Result<T>) -> Res<T> {
 
 // ---------------------------------------------------------------- window placement
 
-/// Moves the window in front without keyboard shortcuts (Win+arrow depends on Windows' snap
-/// settings): "left" / "right" half of its monitor, "maximize" (again: back to its old size),
-/// "restore", "minimize", "topmost" (always on top; again: off).
-pub fn window_cmd(cmd: &str) -> Res<()> {
-    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, IsZoomed, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE,
-    };
-    unsafe {
-        let w = GetForegroundWindow();
-        let mut class = [0u16; 64];
-        let n = GetClassNameW(w, &mut class) as usize;
-        let class = String::from_utf16_lossy(&class[..n]);
-        if w.is_invalid() || ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str()) {
-            return Err(crate::tr!("앞에 있는 창이 없어요", "No window is in front"));
+/// A monitor: its whole area, the part not taken by the taskbar, and whether it is the main one.
+struct Monitor {
+    whole: RECT,
+    work: RECT,
+    primary: bool,
+}
+
+/// The monitors, left to right (then top to bottom), in physical pixels.
+fn monitors() -> Vec<Monitor> {
+    use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+    unsafe extern "system" fn cb(m: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+        let list = &mut *(data.0 as *mut Vec<Monitor>);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(m, &mut mi).as_bool() {
+            list.push(Monitor { whole: mi.rcMonitor, work: mi.rcWork, primary: mi.dwFlags & 1 != 0 });
         }
-        match cmd {
-            "maximize" => {
-                let _ = ShowWindow(w, if IsZoomed(w).as_bool() { SW_RESTORE } else { SW_MAXIMIZE });
+        true.into()
+    }
+    let mut list: Vec<Monitor> = vec![];
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut list as *mut _ as isize));
+    }
+    list.sort_by_key(|m| (m.whole.left, m.whole.top));
+    list
+}
+
+pub fn monitor_count() -> usize {
+    let _dpi = PhysicalPixels::new();
+    monitors().len()
+}
+
+/// Works in physical pixels while it lives: Dustdeck itself isn't DPI aware, and without this a
+/// monitor at 150% would hand it scaled, and on mixed monitors wrong, window positions.
+struct PhysicalPixels(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT);
+
+impl PhysicalPixels {
+    fn new() -> Self {
+        use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+        PhysicalPixels(unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) })
+    }
+}
+
+impl Drop for PhysicalPixels {
+    fn drop(&mut self) {
+        if !self.0.is_invalid() {
+            unsafe {
+                windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(self.0);
             }
-            "restore" => {
-                let _ = ShowWindow(w, SW_RESTORE);
-            }
-            "minimize" => {
-                let _ = ShowWindow(w, SW_MINIMIZE);
-            }
-            "topmost" => {
-                toggle_topmost(w.0 as Hwnd)?;
-            }
-            "left" | "right" => {
-                if IsZoomed(w).as_bool() || IsIconic(w).as_bool() {
-                    let _ = ShowWindow(w, SW_RESTORE);
-                }
-                let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-                if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
-                    return Err(crate::tr!("모니터 정보를 읽지 못했어요", "Couldn't read the monitor layout"));
-                }
-                let area = mi.rcWork;
-                let half = (area.right - area.left) / 2;
-                let x = if cmd == "left" { area.left } else { area.left + half };
-                let width = if cmd == "left" { half } else { area.right - area.left - half };
-                // Windows 10/11 frames have invisible borders; widen by them so the visible
-                // edges meet the screen and each other.
-                let (mut outer, mut seen) = (RECT::default(), RECT::default());
-                let _ = GetWindowRect(w, &mut outer);
-                let got = DwmGetWindowAttribute(
-                    w,
-                    DWMWA_EXTENDED_FRAME_BOUNDS,
-                    &mut seen as *mut RECT as *mut _,
-                    std::mem::size_of::<RECT>() as u32,
-                );
-                let (l, t, r, b) = if got.is_ok() {
-                    (seen.left - outer.left, seen.top - outer.top, outer.right - seen.right, outer.bottom - seen.bottom)
-                } else {
-                    (0, 0, 0, 0)
-                };
-                SetWindowPos(
-                    w,
-                    None,
-                    x - l,
-                    area.top - t,
-                    width + l + r,
-                    area.bottom - area.top + t + b,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                )
-                .msg()?;
-            }
-            _ => return Err(format!("unknown window cmd: {cmd}")),
+        }
+    }
+}
+
+/// The window's edges as seen: Windows 10/11 frames have invisible borders around them.
+/// Returns the seen rect and the border widths (left, top, right, bottom).
+fn seen_rect(w: HWND) -> (RECT, (i32, i32, i32, i32)) {
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+    let (mut outer, mut seen) = (RECT::default(), RECT::default());
+    unsafe {
+        let _ = GetWindowRect(w, &mut outer);
+        let got = DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &mut seen as *mut RECT as *mut _, std::mem::size_of::<RECT>() as u32);
+        if got.is_err() {
+            return (outer, (0, 0, 0, 0));
+        }
+    }
+    (seen, (seen.left - outer.left, seen.top - outer.top, outer.right - seen.right, outer.bottom - seen.bottom))
+}
+
+/// Puts the window's seen edges at x, y, width, height.
+fn set_seen_rect(w: HWND, x: i32, y: i32, width: i32, height: i32) -> Res<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+    let (_, (l, t, r, b)) = seen_rect(w);
+    let set = || unsafe { SetWindowPos(w, None, x - l, y - t, width + l + r, height + t + b, SWP_NOZORDER | SWP_NOACTIVATE) };
+    set().msg()?;
+    // a window that lands on a monitor of another scale resizes itself for it: set it once more
+    let (now, _) = seen_rect(w);
+    if (now.right - now.left - width).abs() > 2 || (now.bottom - now.top - height).abs() > 2 || (now.left - x).abs() > 2 {
+        let _ = set();
+    }
+    Ok(())
+}
+
+fn not_a_window(w: HWND) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut class = [0u16; 64];
+    let n = unsafe { GetClassNameW(w, &mut class) } as usize;
+    let class = String::from_utf16_lossy(&class[..n]);
+    w.is_invalid() || ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"].contains(&class.as_str())
+}
+
+fn work_area_of(w: HWND) -> Res<RECT> {
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    if !unsafe { GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut mi) }.as_bool() {
+        return Err(crate::tr!("모니터 정보를 읽지 못했어요", "Couldn't read the monitor layout"));
+    }
+    Ok(mi.rcWork)
+}
+
+/// Moves the window from one work area to another, keeping where it sits and how much of the
+/// screen it takes; a maximized window ends up maximized there.
+fn move_between(w: HWND, from: RECT, to: RECT) -> Res<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{IsZoomed, SW_MAXIMIZE};
+    let zoomed = unsafe { IsZoomed(w).as_bool() };
+    if zoomed {
+        unsafe {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+    }
+    let (r, _) = seen_rect(w);
+    let (fw, fh) = ((from.right - from.left).max(1) as f64, (from.bottom - from.top).max(1) as f64);
+    let (tw, th) = ((to.right - to.left) as f64, (to.bottom - to.top) as f64);
+    let width = (((r.right - r.left) as f64 * tw / fw) as i32).clamp(200, to.right - to.left);
+    let height = (((r.bottom - r.top) as f64 * th / fh) as i32).clamp(120, to.bottom - to.top);
+    let x = (to.left + ((r.left - from.left) as f64 * tw / fw) as i32).clamp(to.left, to.right - width);
+    let y = (to.top + ((r.top - from.top) as f64 * th / fh) as i32).clamp(to.top, to.bottom - height);
+    set_seen_rect(w, x, y, width, height)?;
+    if zoomed {
+        unsafe {
+            let _ = ShowWindow(w, SW_MAXIMIZE);
         }
     }
     Ok(())
+}
+
+/// Moves the window in front without keyboard shortcuts (Win+arrow depends on Windows' snap
+/// settings); see `place` for the commands. Two act on no one window: "gather" (every window
+/// onto the main monitor) and "monitors-off".
+pub fn window_cmd(cmd: &str) -> Res<()> {
+    match cmd {
+        "gather" => return gather_windows(),
+        "monitors-off" => return monitors_off(),
+        _ => {}
+    }
+    let w = unsafe { GetForegroundWindow() };
+    if not_a_window(w) {
+        return Err(crate::tr!("앞에 있는 창이 없어요", "No window is in front"));
+    }
+    place(w.0 as Hwnd, cmd)
+}
+
+/// "left" / "right" half, "top-left" / "top-right" / "bottom-left" / "bottom-right" quarter,
+/// "center", "next-monitor", "maximize" (again: back to its old size), "restore", "minimize",
+/// "topmost" (always on top; again: off).
+pub fn place(hwnd: Hwnd, cmd: &str) -> Res<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{IsZoomed, SW_MAXIMIZE, SW_MINIMIZE};
+    let _dpi = PhysicalPixels::new();
+    let w = h(hwnd);
+    unsafe {
+        match cmd {
+            "maximize" => {
+                let _ = ShowWindow(w, if IsZoomed(w).as_bool() { SW_RESTORE } else { SW_MAXIMIZE });
+                return Ok(());
+            }
+            "restore" => {
+                let _ = ShowWindow(w, SW_RESTORE);
+                return Ok(());
+            }
+            "minimize" => {
+                let _ = ShowWindow(w, SW_MINIMIZE);
+                return Ok(());
+            }
+            "topmost" => return toggle_topmost(hwnd).map(|_| ()),
+            _ => {}
+        }
+        if IsIconic(w).as_bool() {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        let area = work_area_of(w)?;
+        if cmd == "next-monitor" {
+            let list = monitors();
+            if list.len() < 2 {
+                return Err(crate::tr!("모니터가 하나뿐이에요", "There is only one monitor"));
+            }
+            let i = list.iter().position(|m| m.work == area).unwrap_or(0);
+            return move_between(w, area, list[(i + 1) % list.len()].work);
+        }
+        let (aw, ah) = (area.right - area.left, area.bottom - area.top);
+        let (hw, hh) = (aw / 2, ah / 2);
+        let (x, y, width, height) = match cmd {
+            "left" => (0, 0, hw, ah),
+            "right" => (hw, 0, aw - hw, ah),
+            "top-left" => (0, 0, hw, hh),
+            "top-right" => (hw, 0, aw - hw, hh),
+            "bottom-left" => (0, hh, hw, ah - hh),
+            "bottom-right" => (hw, hh, aw - hw, ah - hh),
+            "center" => {
+                let (cw, ch) = (aw * 3 / 5, ah * 3 / 4);
+                ((aw - cw) / 2, (ah - ch) / 2, cw, ch)
+            }
+            _ => return Err(format!("unknown window cmd: {cmd}")),
+        };
+        if IsZoomed(w).as_bool() {
+            let _ = ShowWindow(w, SW_RESTORE);
+        }
+        set_seen_rect(w, area.left + x, area.top + y, width, height)
+    }
+}
+
+/// Every window onto the main monitor: also brings back windows left off screen when a monitor
+/// was unplugged. Minimized windows stay as they are.
+fn gather_windows() -> Res<()> {
+    let _dpi = PhysicalPixels::new();
+    let list = monitors();
+    let Some(main) = list.iter().find(|m| m.primary).or(list.first()) else {
+        return Err(crate::tr!("모니터 정보를 읽지 못했어요", "Couldn't read the monitor layout"));
+    };
+    for hwnd in alt_tab_windows() {
+        let w = h(hwnd);
+        if is_minimized(hwnd) {
+            continue;
+        }
+        let Ok(from) = work_area_of(w) else { continue };
+        let (r, _) = seen_rect(w);
+        // well inside the main monitor already: leave it
+        let inside = |a: &RECT| r.left >= a.left - 8 && r.top >= a.top - 8 && r.right <= a.right + 8 && r.bottom <= a.bottom + 8;
+        if inside(&main.work) || inside(&main.whole) {
+            continue;
+        }
+        // (one partly off the main monitor is pulled in whole)
+        let _ = move_between(w, from, main.work);
+    }
+    Ok(())
+}
+
+/// Turns the monitors off (moving the mouse or a key turns them on again).
+fn monitors_off() -> Res<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, HWND_BROADCAST, SC_MONITORPOWER, WM_SYSCOMMAND};
+    // a moment first, so the tap that asked for it doesn't count as the wake-up
+    sleep(Duration::from_millis(400));
+    unsafe { PostMessageW(Some(HWND_BROADCAST), WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER as usize), LPARAM(2)) }.msg()
 }

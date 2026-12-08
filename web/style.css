@@ -655,7 +655,7 @@ html, body {
 .wapp { margin-top: 4px; font-size: 13px; color: rgba(255, 255, 255, 0.42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wcard.front .wapp { color: rgba(255, 255, 255, 0.75); }
 .wcard.done .wapp { color: #e8a33d; }
-/* the hold menu: covers the tile with two buttons */
+/* the hold menu: covers the tile with two buttons, or (.cols) six small ones in two columns */
 .wmenu { position: absolute; left: 6px; top: 0; right: 6px; bottom: 12px; display: none; padding: 18px 14px 0; box-sizing: border-box;
   background: #1c1c1e; border-radius: 18px; }
 .wtile.menu .wmenu { display: block; }
@@ -663,6 +663,10 @@ html, body {
   color: rgba(255, 255, 255, 0.85); font-size: 17px; font-weight: 600; text-align: center; }
 .wbtn.down { background: rgba(255, 255, 255, 0.22); }
 .wbtn.wclose { color: #ff6961; }
+.wmenu.cols { padding: 10px 8px 0; font-size: 0; }
+.wmenu.cols .wbtn { display: inline-block; vertical-align: top; width: 48%; margin: 0 1% 6px; height: 44px; line-height: 44px;
+  border-radius: 12px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wmenu.cols .wbtn.full { width: 98%; }
 
 /* timer and stopwatch: two cards, side by side when the page is wide, else one above the other */
 .panel.timer { left: 0; padding: 0; }

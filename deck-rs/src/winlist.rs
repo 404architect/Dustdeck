@@ -61,10 +61,10 @@ pub fn list() -> Value {
             })
         })
         .collect();
-    json!({"ok": true, "windows": windows})
+    json!({"ok": true, "windows": windows, "monitors": input::monitor_count(), "arrange": cfg!(windows)})
 }
 
-/// {id, cmd: "focus" | "minimize" | "close"}; answers with the list as it is afterwards.
+/// {id, cmd: "focus" | "minimize" | "close" | "left" | "right" | "maximize" | "next-monitor"}; answers with the list as it is afterwards.
 pub fn command(id: Option<&Value>, cmd: &str) -> Res<Value> {
     let id = id.and_then(Value::as_i64).ok_or_else(|| crate::tr!("잘못된 창", "Unknown window"))? as Hwnd;
     if !input::alt_tab_windows().contains(&id) {
@@ -77,6 +77,7 @@ pub fn command(id: Option<&Value>, cmd: &str) -> Res<Value> {
         }
         "minimize" => input::minimize_window(id),
         "close" => input::close_window(id),
+        "left" | "right" | "maximize" | "next-monitor" => input::place(id, cmd)?,
         _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
     }
     crate::log!("window {cmd}: {}", input::process_name(id));

@@ -278,7 +278,10 @@ const PAGE_CARDS = [
 const MEDIA_SHORT = { playpause: [T('재생'), 'play'], next: [T('다음 곡'), 'next'], prev: [T('이전 곡'), 'prev'],
   back10: [T('10초 뒤로'), 'left'], fwd10: [T('10초 앞으로'), 'right'], ontop: [T('항상 위'), 'up'] };
 const WINDOW_SHORT = { left: [T('왼쪽 절반'), 'left'], right: [T('오른쪽 절반'), 'right'], maximize: [T('최대화'), 'monitor'],
-  restore: [T('원래 크기'), 'window'], minimize: [T('최소화'), 'down'], topmost: [T('항상 위'), 'up'] };
+  restore: [T('원래 크기'), 'window'], minimize: [T('최소화'), 'down'], topmost: [T('항상 위'), 'up'],
+  'top-left': [T('왼쪽 위'), 'grid'], 'top-right': [T('오른쪽 위'), 'grid'], 'bottom-left': [T('왼쪽 아래'), 'grid'],
+  'bottom-right': [T('오른쪽 아래'), 'grid'], center: [T('가운데'), 'window'], 'next-monitor': [T('다른 모니터'), 'monitor'],
+  gather: [T('창 모으기'), 'split'], 'monitors-off': [T('화면 끄기'), 'moon'] };
 function autoName(b, was, now) {
   if (!now) return;
   if (!b.label || b.label === T('새 버튼') || (was && b.label === was[0])) b.label = now[0];
@@ -1614,12 +1617,21 @@ function actionFields(box, type, b, refresh) {
   }
 
   if (type === 'window') {
-    const opts = [['left', T('화면 왼쪽 절반')], ['right', T('화면 오른쪽 절반')], ['maximize', T('최대화 (다시 누르면 원래 크기)')], ['restore', T('원래 크기로')], ['minimize', T('최소화')], ['topmost', T('항상 위 (다시 누르면 해제)')]];
-    box.replaceChildren(h('label', {}, T('앞에 있는 창을')), h('select', { onchange: (e) => {
+    const opts = [['left', T('화면 왼쪽 절반')], ['right', T('화면 오른쪽 절반')],
+      ['top-left', T('왼쪽 위 4분의 1')], ['top-right', T('오른쪽 위 4분의 1')], ['bottom-left', T('왼쪽 아래 4분의 1')], ['bottom-right', T('오른쪽 아래 4분의 1')],
+      ['center', T('가운데에 알맞은 크기로')], ['maximize', T('최대화 (다시 누르면 원래 크기)')], ['restore', T('원래 크기로')], ['minimize', T('최소화')],
+      ['topmost', T('항상 위 (다시 누르면 해제)')], ['next-monitor', T('다른 모니터로 보내기')]];
+    // these two act on no one window
+    const all = [['gather', T('모든 창을 주 모니터로 모으기')], ['monitors-off', T('모니터 화면 끄기')]];
+    const notes = { gather: T('모니터를 뺐을 때 화면 밖으로 사라진 창도 돌아와요.'), 'monitors-off': T('마우스를 움직이거나 키를 누르면 다시 켜져요.') };
+    const opt = ([v, t]) => h('option', { value: v, selected: a.cmd === v }, t);
+    box.replaceChildren(h('label', {}, T('창 배치')), h('select', { onchange: (e) => {
       const was = WINDOW_SHORT[a.cmd]; a.cmd = e.target.value;
-      if (b.label !== '-') { autoName(b, was, WINDOW_SHORT[a.cmd]); refresh(); renderPanel(); } else refresh();
+      if (b.label !== '-') { autoName(b, was, WINDOW_SHORT[a.cmd]); refresh(); renderPanel(); } else { refresh(); renderPanel(); }
     } },
-      opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))));
+      h('optgroup', { label: T('앞에 있는 창을') }, opts.map(opt)),
+      h('optgroup', { label: T('모든 창과 화면') }, all.map(opt))),
+      notes[a.cmd] ? h('p', { class: 'note' }, notes[a.cmd]) : '');
     return;
   }
 
