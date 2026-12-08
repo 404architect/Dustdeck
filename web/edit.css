@@ -161,7 +161,7 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .rail .m-tab.add { flex: 1 1 0; }
 .m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 19%; min-width: 132px; }
 .m-tabbar.rail.two .m-tab { aspect-ratio: 1; max-height: none; }
-.m-tabbar.rail.two .m-tab.add { grid-column: span 2; grid-row: -2; aspect-ratio: auto; }
+.m-tabbar.rail.two .m-tab.add { grid-row: -2; aspect-ratio: auto; }
 .m-tab.add:hover, .m-tab.add.sel { color: var(--text2); }
 
 .m-menu { flex: none; width: 25%; background: #151619; padding: 8px 0; overflow-y: auto; }
@@ -213,6 +213,8 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .slot.empty:hover .plus { color: var(--text2); }
 .slot.selected, .slot.selected:hover { outline: 2px solid var(--accent); }
 .slot.dragover { outline-color: var(--text2); }
+.m-tab.dragover, .m-mi.dragover, .m-stab.dragover { box-shadow: inset 0 0 0 2px var(--text2); border-radius: 8px; }
+.m-tab.dragging, .m-mi.dragging, .m-stab.dragging { opacity: .4; }
 .slot .ic { width: calc(var(--slot) * .4); height: calc(var(--slot) * .4); color: rgba(255, 255, 255, .86); }
 .slot .ic span { display: flex; width: 100%; height: 100%; }
 .slot .ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
