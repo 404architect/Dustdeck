@@ -43,18 +43,8 @@
         <desktop:Extension Category="windows.startupTask" Executable="dustdeck.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="DustdeckStartup" Enabled="false" DisplayName="Dustdeck" />
         </desktop:Extension>
-      </Extensions>
-    </Application>
-    <!-- The command line tool AI assistants use to edit the buttons: "dustdeck-cli" in any terminal. -->
-    <Application Id="DustdeckCli" Executable="dustdeck-cli.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements
-        DisplayName="Dustdeck CLI"
-        Description="Edit Dustdeck buttons from the command line"
-        BackgroundColor="transparent"
-        Square150x150Logo="Assets\Square150x150Logo.png"
-        Square44x44Logo="Assets\Square44x44Logo.png"
-        AppListEntry="none" />
-      <Extensions>
+        <!-- The command line tool AI assistants use to edit the buttons: "dustdeck-cli" in any
+             terminal. Hung on this app: the Store refuses an app without a Start menu entry. -->
         <uap3:Extension Category="windows.appExecutionAlias" Executable="dustdeck-cli.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="dustdeck-cli.exe" />
