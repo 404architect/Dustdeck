@@ -229,6 +229,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         })),
         "/api/notify" => ok(NOTIFY.snapshot()),
         "/api/windows" => ok(crate::winlist::list()),
+        "/api/monitors" => ok(monitors_state(&cfg)),
         "/api/chat" => ok(crate::chat::poll(&cfg, query_param(query, "after").and_then(|a| a.parse().ok()).unwrap_or(0))),
         "/api/sound" => ok(sound::state()),
         "/api/status" => {
@@ -329,6 +330,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/notify" => result(NOTIFY.command(util::s(req, "cmd"), req.get("id")).map(|_| NOTIFY.snapshot())),
         "/api/windows" => result(crate::winlist::command(req.get("id"), util::s(req, "cmd"))),
         "/api/display" => display_cmd(util::s(req, "cmd")),
+        "/api/monitors" => result(monitors_cmd(req).inspect_err(|e| crate::log!("monitors failed: {e}"))),
         "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
         "/api/clientlog" => {
@@ -507,6 +509,28 @@ fn media_post(req: &Value) -> Reply {
 }
 
 /// {cmd: "keep" | "undo"} for a monitor layout that waits to be kept.
+/// The tablet's monitor page: each monitor (brightness, HDR) and the saved monitor setups by name.
+fn monitors_state(cfg: &Value) -> Value {
+    let saved: Vec<Value> = cfg.get("displays").and_then(Value::as_array).into_iter().flatten().map(|d| json!(util::s(d, "name"))).collect();
+    json!({"ok": true, "monitors": crate::display::screens(), "displays": saved})
+}
+
+/// {cmd: "brightness", id, value} | {cmd: "hdr", id, on} | {cmd: "display", name}; answers with the page's state.
+fn monitors_cmd(req: &Value) -> Res<Value> {
+    let id = util::s(req, "id");
+    match util::s(req, "cmd") {
+        "brightness" => crate::display::set_brightness(id, req.get("value").and_then(Value::as_u64).unwrap_or(50) as u32)?,
+        "hdr" => crate::display::set_hdr(id, req.get("on").and_then(Value::as_bool).unwrap_or(false))?,
+        "display" => {
+            let (cfg, _) = util::load_config()?;
+            run_action(&json!({"type": "display", "name": util::s(req, "name")}), &cfg)?;
+        }
+        _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
+    }
+    let cfg = util::load_config().map(|(c, _)| c).unwrap_or(Value::Null);
+    Ok(monitors_state(&cfg))
+}
+
 fn display_cmd(cmd: &str) -> Reply {
     result(match cmd {
         "keep" => {

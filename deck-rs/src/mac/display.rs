@@ -20,3 +20,15 @@ pub fn undo() -> Res<()> {
 pub fn waiting() -> Option<u64> {
     None
 }
+
+pub fn screens() -> Vec<Value> {
+    vec![]
+}
+
+pub fn set_brightness(_id: &str, _percent: u32) -> Res<()> {
+    Err(crate::tr!("macOS에서는 아직 쓸 수 없어요", "Not available on macOS yet"))
+}
+
+pub fn set_hdr(_id: &str, _on: bool) -> Res<()> {
+    Err(crate::tr!("macOS에서는 아직 쓸 수 없어요", "Not available on macOS yet"))
+}

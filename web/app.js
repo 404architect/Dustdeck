@@ -394,7 +394,7 @@
     layoutBar();
     renderPageTabs();
     if (p.type === 'player') buildPlayer();
-    else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks' || p.type === 'windows') buildPanel(p.type, 0);
+    else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks' || p.type === 'windows' || p.type === 'monitors') buildPanel(p.type, 0);
     else if (p.type === 'timer') buildTimer();
     else if (p.type === 'remote') buildRemote();
     else if (p.type === 'chat') buildChat();
@@ -406,7 +406,7 @@
     updateMedia();
   }
 
-  var PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat' };
+  var PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor' };
 
   function pageIcon(p) { return p.icon || PAGE_ICONS[p.type] || 'grid'; }
 
@@ -787,9 +787,9 @@
         else openPowerPicker();
       });
     } else {
-      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('윈도우 제어') }[type];
+      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('윈도우 제어'), monitors: T('모니터') }[type];
       btn.style.display = 'none';
-      if (type === 'sound') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
+      if (type === 'sound' || type === 'monitors') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
     }
     panelPoll(panel);
   }
@@ -800,7 +800,7 @@
       if (panel !== p) return;
       if (st === 200 && data) showPanel(data);
       // bookmarks rarely change: read them once per visit
-      if (p.type !== 'bookmarks') setTimeout(function () { panelPoll(p); }, p.type === 'notify' ? 3000 : 2000);
+      if (p.type !== 'bookmarks') setTimeout(function () { panelPoll(p); }, p.type === 'notify' || p.type === 'monitors' ? 3000 : 2000);
     });
   }
 
@@ -810,7 +810,7 @@
     else if (panel.type === 'status') showStatus(data);
     else if (panel.type === 'bookmarks') showBookmarks(data);
     else if (panel.type === 'windows') showWindows(data);
-    else if (Date.now() - panel.touched > 1500) drawSound(panel, data);
+    else if (Date.now() - panel.touched > 1500) (panel.type === 'monitors' ? drawMonitors : drawSound)(panel, data);
   }
 
   // A new monitor layout waits to be kept, and the PC puts the old one back after 15 s: ask here,
@@ -2142,6 +2142,7 @@
     fader.innerHTML = '<div class="mtrack"><div class="mfill" style="height:' + a.volume + '%"></div>' +
       '<div class="mknob" style="bottom:' + a.volume + '%"></div></div>';
     el.appendChild(fader);
+    if (a.noMute) { bindFader(t, a, fader, el); onTap(minus, function () { setVol(t, a, a.volume - 1, el); }); onTap(plus, function () { setVol(t, a, a.volume + 1, el); }); return el; }
     var mute = div('abtn amute');
     if (a.key === '__mic') mute.innerHTML = a.muted ? ICONS.micoff : ICONS.mic;
     else mute.innerHTML = a.muted ? ICONS.mute : ICONS.speaker;
@@ -2205,11 +2206,12 @@
     a.busy = true;
     a.dirty = false;
     var v = a.volume;
-    request('POST', '/api/sound', { cmd: 'volume', app: a.key, value: v }, function (st, data) {
+    var url = a.url || '/api/sound', body = a.url ? a.body(v) : { cmd: 'volume', app: a.key, value: v };
+    request('POST', url, body, function (st, data) {
       a.busy = false;
       if (!(st === 200 && data && data.ok)) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); return; }
       if (a.dirty || a.volume !== v) { sendVol(t, a, el); return; }
-      if (!t.dragging) drawSound(t, data);
+      if (!t.dragging) (t.draw || drawSound)(t, data);
     });
   }
 
@@ -2218,6 +2220,82 @@
       if (st === 200 && data && data.ok) { t.touched = 0; drawSound(t, data); if (okMsg) toast(okMsg, true); }
       else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
     });
+  }
+
+  // ---- monitors: saved monitor setups and HDR as tiles, then a brightness fader per monitor
+  // (over the cable, DDC/CI), drawn like the sound mixer.
+  function drawMonitors(t, data) {
+    if (t.dragging) return;
+    var W = t.list.clientWidth, H = t.list.clientHeight;
+    var key = JSON.stringify(data) + '|' + W + 'x' + H;
+    if (key === t.key) return;
+    t.key = key;
+    t.draw = drawMonitors;
+    var list = t.list, i;
+    list.innerHTML = '';
+    if (!data.ok || !data.monitors || !data.monitors.length) { list.appendChild(div('pempty', data.error || T('모니터 정보를 읽지 못했어요'))); return; }
+    var inner = W - 40;
+    var fit = function (n, lo, hi) { n = Math.max(n, 5); return Math.max(lo, Math.min(hi, Math.floor((inner - 10 * (n - 1)) / n))); };
+
+    list.appendChild(div('psub', T('저장한 모니터 구성')));
+    if (data.displays.length) {
+      var srow = div('drow hscroll'), tw = fit(data.displays.length, 150, 220);
+      for (i = 0; i < data.displays.length; i++) {
+        var st = monTile(t, 'monitor', data.displays[i], '', false, { cmd: 'display', name: data.displays[i] });
+        st.style.width = tw + 'px';
+        srow.appendChild(st);
+      }
+      list.appendChild(srow);
+    } else list.appendChild(div('mnote', T('편집 화면의 모니터 구성 버튼에서 지금 구성을 저장하면 여기 나와요')));
+
+    var hdr = [];
+    for (i = 0; i < data.monitors.length; i++) if (data.monitors[i].hdr === true || data.monitors[i].hdr === false) hdr.push(data.monitors[i]);
+    if (hdr.length) {
+      list.appendChild(div('psub', 'HDR'));
+      var hrow = div('drow hscroll'), hw = fit(hdr.length, 150, 220);
+      for (i = 0; i < hdr.length; i++) {
+        var m = hdr[i];
+        var ht = monTile(t, 'sun', m.name, m.hdr ? T('켜짐') : T('꺼짐'), m.hdr, { cmd: 'hdr', id: m.id, on: !m.hdr });
+        ht.style.width = hw + 'px';
+        hrow.appendChild(ht);
+      }
+      list.appendChild(hrow);
+    }
+
+    list.appendChild(div('psub', T('밝기')));
+    var mix = div('mixer hscroll');
+    list.appendChild(mix);
+    var mh = Math.max(240, H - mix.offsetTop - 24), sw = fit(data.monitors.length, 96, 124);
+    mix.style.height = mh + 'px';
+    for (i = 0; i < data.monitors.length; i++) {
+      var mo = data.monitors[i], s;
+      if (mo.brightness === null || mo.brightness === undefined) {
+        s = div('mstrip off');
+        s.appendChild(div('mname', mo.name));
+        s.appendChild(div('mnote', T('밝기를 바꿀 수 없는 모니터예요. 모니터 메뉴에서 DDC/CI를 켜 보세요')));
+      } else {
+        s = strip(t, { key: mo.id, name: mo.name, volume: mo.brightness, muted: false, active: false, noMute: true,
+          url: '/api/monitors', body: monBody(mo.id) });
+      }
+      s.style.width = sw + 'px';
+      mix.appendChild(s);
+    }
+  }
+
+  function monBody(id) { return function (v) { return { cmd: 'brightness', id: id, value: v }; }; }
+
+  function monTile(t, icon, name, sub, on, body) {
+    var el = div('dtile' + (on ? ' on' : '') + (sub ? '' : ' nosub'));
+    el.innerHTML = '<div class="dicon">' + iconHtml(icon) + '</div>';
+    el.appendChild(div('dname', name));
+    if (sub) el.appendChild(div('dsub', sub));
+    onTap(el, function () {
+      request('POST', '/api/monitors', body, function (st, data) {
+        if (st === 200 && data && data.ok) { flash(el, true); t.touched = 0; drawMonitors(t, data); }
+        else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+      });
+    });
+    return el;
   }
 
   // ---- quick sound sheet: opens over any page from the speaker in the now-playing strip or a

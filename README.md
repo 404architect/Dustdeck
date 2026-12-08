@@ -60,6 +60,8 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   resolution and refresh rate, then switch with one tap (say, one 4K screen for work, three for
   games). If the screens go dark, nothing sticks: unless you tap **Keep** on the tablet within
   15 seconds, the old setup comes back.
+- **Monitors page** (a tab beside PC status): each monitor's brightness on a fader, over the cable
+  (DDC/CI, on in most monitors' own menu), HDR on and off, and your saved monitor setups one tap away.
 - **Timer and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a stopwatch with
   laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
 - **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap

@@ -228,7 +228,7 @@ function setStatus(text, cls = '') {
 
 // ---------------------------------------------------------------- what things are and look like
 
-const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅') };
+const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅'), monitors: T('모니터') };
 const KIND_NOTES = {
   remote: T('태블릿을 PC의 터치패드와 키보드로 써요. 한 손가락으로 움직이고 톡 치면 클릭, 두 손가락으로 스크롤해요. 이 페이지가 있을 때만 태블릿이 마우스와 키보드를 움직일 수 있어요.'),
   timer: T('타이머와 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
@@ -238,8 +238,9 @@ const KIND_NOTES = {
   status: T('CPU · 메모리 · GPU · 디스크 · 네트워크를 자동으로 보여줘요. 고칠 버튼이 없어요.'),
   player: T('지금 나오는 음악 · 영상에 맞춰 자동으로 꾸며져요. 고칠 버튼이 없어요.'),
   bookmarks: T('PC 브라우저의 즐겨찾기를 보여줘요. 태블릿에서 누르면 PC에서 열려요.'),
+  monitors: T('모니터마다 밝기와 HDR을 바꾸고, 저장한 모니터 구성으로 바꿔요. 밝기는 모니터 메뉴에서 DDC/CI가 켜져 있어야 해요. 고칠 버튼이 없어요.'),
 };
-const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat' };
+const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor' };
 const pageIcon = (p) => p.icon || PAGE_ICONS[p.type] || 'grid';
 
 // The big cards shown when a slot is empty: what the new button should do.
@@ -271,6 +272,7 @@ const PAGE_CARDS = [
   ['status', T('PC 상태'), 'pcstatus', T('CPU · 메모리 · 온도')],
   ['bookmarks', T('즐겨찾기'), 'bookmark', T('PC 브라우저 즐겨찾기')],
   ['windows', T('윈도우 제어'), 'window', T('PC에 열린 윈도우 · 누르면 앞으로')],
+  ['monitors', T('모니터'), 'monitor', T('밝기 · HDR · 모니터 구성')],
   ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
   ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
   ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
@@ -455,6 +457,17 @@ function newPage(kind) {
   const p = kind === 'buttons' ? { name: T('새 페이지'), columns: 4, rows: 5, buttons: [] }
     : kind === 'menu' ? { name: T('새 페이지'), sections: [{ name: T('기본'), icon: '', columns: 4, rows: 4, buttons: [] }] }
     : { name: KIND_NAMES[kind], type: kind };
+  // the monitor page goes with PC status, as a tab beside it
+  const st = kind === 'monitors' && state.deck.pages.find((x) => x.type === 'status');
+  if (st) {
+    st.group = st.group || st.name;
+    p.group = st.group;
+    let at = -1;
+    state.deck.pages.forEach((x, i) => { if (x.group === st.group) at = i; });
+    state.deck.pages.splice(at + 1, 0, p);
+    changed(); selectPage(at + 1);
+    return;
+  }
   state.deck.pages.push(p);
   changed(); selectPage(state.deck.pages.length - 1);
 }

@@ -295,7 +295,13 @@
     },
     {
       "name": "PC 상태",
-      "type": "status"
+      "type": "status",
+      "group": "PC 상태"
+    },
+    {
+      "name": "모니터",
+      "type": "monitors",
+      "group": "PC 상태"
     }
   ],
   "lights": {}

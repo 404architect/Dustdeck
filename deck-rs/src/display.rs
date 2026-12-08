@@ -233,3 +233,187 @@ pub fn waiting() -> Option<u64> {
     let p = PENDING.lock().unwrap();
     p.as_ref().map(|p| p.until.saturating_duration_since(Instant::now()).as_secs() + 1)
 }
+
+// ---- the tablet's monitor page: each monitor's brightness (over the cable, DDC/CI) and HDR
+
+use windows::Win32::Devices::Display::{
+    DestroyPhysicalMonitors, DisplayConfigSetDeviceInfo, GetNumberOfPhysicalMonitorsFromHMONITOR, GetPhysicalMonitorsFromHMONITOR,
+    GetVCPFeatureAndVCPFeatureReply, SetVCPFeature, DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+    DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE, DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO, DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE,
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME, PHYSICAL_MONITOR,
+};
+use windows::core::BOOL;
+use windows::Win32::Foundation::{LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFOEXW};
+
+/// VCP code of the brightness ("luminance") control.
+const VCP_BRIGHTNESS: u8 = 0x10;
+
+/// Brightness read over the cable is slow (tens of ms a monitor) and the page asks every few
+/// seconds: what was read or set lately is remembered for a while. None: the monitor doesn't answer.
+static BRIGHT: Mutex<Option<std::collections::HashMap<String, (Instant, Option<u32>)>>> = Mutex::new(None);
+const BRIGHT_KEEP: Duration = Duration::from_secs(15);
+
+fn wide(s: &[u16]) -> String {
+    let end = s.iter().position(|&c| c == 0).unwrap_or(s.len());
+    String::from_utf16_lossy(&s[..end])
+}
+
+/// The GDI name ("\\.\DISPLAY1") of a path's source: what ties it to a monitor handle.
+fn source_name(p: &DISPLAYCONFIG_PATH_INFO) -> String {
+    let mut n = DISPLAYCONFIG_SOURCE_DEVICE_NAME::default();
+    n.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+    n.header.size = std::mem::size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32;
+    n.header.adapterId = p.sourceInfo.adapterId;
+    n.header.id = p.sourceInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut n.header) } != 0 {
+        return String::new();
+    }
+    wide(&n.viewGdiDeviceName)
+}
+
+/// HDR on this monitor: Some(on) when it has HDR, None when it hasn't (a plain screen, or one
+/// whose "advanced color" is only Windows' automatic color management).
+fn hdr_state(p: &DISPLAYCONFIG_PATH_INFO) -> Option<bool> {
+    let mut c = DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO::default();
+    c.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+    c.header.size = std::mem::size_of::<DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO>() as u32;
+    c.header.adapterId = p.targetInfo.adapterId;
+    c.header.id = p.targetInfo.id;
+    if unsafe { DisplayConfigGetDeviceInfo(&mut c.header) } != 0 {
+        return None;
+    }
+    let bits = unsafe { c.Anonymous.value };
+    // bit 0 supported, 1 enabled, 2 wide color enforced (automatic color management), 3 force disabled
+    if bits & 1 == 0 || bits & 4 != 0 || bits & 8 != 0 {
+        return None;
+    }
+    Some(bits & 2 != 0)
+}
+
+/// Every monitor handle with its GDI name.
+fn monitor_handles() -> Vec<(String, HMONITOR)> {
+    unsafe extern "system" fn cb(m: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+        let list = &mut *(data.0 as *mut Vec<(String, HMONITOR)>);
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(m, &mut mi.monitorInfo).as_bool() {
+            list.push((wide(&mi.szDevice), m));
+        }
+        true.into()
+    }
+    let mut list: Vec<(String, HMONITOR)> = vec![];
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut list as *mut _ as isize));
+    }
+    list
+}
+
+/// Runs f on the physical monitor(s) behind a GDI name; the first answer counts.
+fn with_physical<T>(gdi: &str, f: impl Fn(&PHYSICAL_MONITOR) -> Option<T>) -> Option<T> {
+    let (_, h) = monitor_handles().into_iter().find(|(n, _)| n == gdi)?;
+    let mut n = 0u32;
+    unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(h, &mut n) }.ok()?;
+    if n == 0 {
+        return None;
+    }
+    let mut list = vec![PHYSICAL_MONITOR::default(); n as usize];
+    unsafe { GetPhysicalMonitorsFromHMONITOR(h, &mut list) }.ok()?;
+    let found = list.iter().find_map(&f);
+    let _ = unsafe { DestroyPhysicalMonitors(&list) };
+    found
+}
+
+fn read_brightness(gdi: &str) -> Option<u32> {
+    with_physical(gdi, |m| {
+        let (mut cur, mut max) = (0u32, 0u32);
+        let r = unsafe { GetVCPFeatureAndVCPFeatureReply(m.hPhysicalMonitor, VCP_BRIGHTNESS, None, &mut cur, Some(&mut max)) };
+        (r != 0 && max > 0).then(|| (cur * 100 + max / 2) / max)
+    })
+}
+
+fn brightness(gdi: &str) -> Option<u32> {
+    let mut cache = BRIGHT.lock().unwrap();
+    let map = cache.get_or_insert_with(Default::default);
+    if let Some((at, v)) = map.get(gdi) {
+        if at.elapsed() < BRIGHT_KEEP {
+            return *v;
+        }
+    }
+    let v = read_brightness(gdi);
+    map.insert(gdi.to_string(), (Instant::now(), v));
+    v
+}
+
+/// The monitors that are on, left to right, for the tablet's monitor page:
+/// [{id, name, main, width, height, hz, brightness: 0-100 | null, hdr: true | false | null}].
+pub fn screens() -> Vec<Value> {
+    let Ok(c) = query(QDC_ONLY_ACTIVE_PATHS) else {
+        return vec![];
+    };
+    let mut list: Vec<Value> = c
+        .paths
+        .iter()
+        .filter(|p| p.flags & 1 != 0) // DISPLAYCONFIG_PATH_ACTIVE
+        .map(|p| {
+            let gdi = source_name(p);
+            let mut m = describe(&Config { paths: vec![*p], modes: c.modes.clone() }).pop().unwrap_or(json!({}));
+            m["id"] = json!(gdi.trim_start_matches(r"\\.\"));
+            m["brightness"] = json!(brightness(&gdi));
+            m["hdr"] = json!(hdr_state(p));
+            m
+        })
+        .collect();
+    list.sort_by_key(|m| (m["x"].as_i64().unwrap_or(0), m["y"].as_i64().unwrap_or(0)));
+    list
+}
+
+fn path_of(id: &str) -> Res<DISPLAYCONFIG_PATH_INFO> {
+    let c = query(QDC_ONLY_ACTIVE_PATHS)?;
+    c.paths
+        .into_iter()
+        .filter(|p| p.flags & 1 != 0)
+        .find(|p| source_name(p).trim_start_matches(r"\\.\") == id)
+        .ok_or_else(|| crate::tr!("그 모니터를 찾지 못했어요", "Couldn't find that monitor"))
+}
+
+/// Brightness 0-100 over the cable (DDC/CI). The monitor must have DDC/CI on in its own menu.
+pub fn set_brightness(id: &str, percent: u32) -> Res<()> {
+    let gdi = format!(r"\\.\{id}");
+    let percent = percent.min(100);
+    let done = with_physical(&gdi, |m| {
+        let (mut cur, mut max) = (0u32, 0u32);
+        let r = unsafe { GetVCPFeatureAndVCPFeatureReply(m.hPhysicalMonitor, VCP_BRIGHTNESS, None, &mut cur, Some(&mut max)) };
+        if r == 0 || max == 0 {
+            return None;
+        }
+        (unsafe { SetVCPFeature(m.hPhysicalMonitor, VCP_BRIGHTNESS, (percent * max + 50) / 100) } != 0).then_some(())
+    });
+    if done.is_none() {
+        return Err(crate::tr!(
+            "이 모니터는 밝기를 바꿀 수 없어요. 모니터 메뉴에서 DDC/CI를 켜 보세요",
+            "This monitor's brightness can't be changed. Try turning on DDC/CI in the monitor's own menu"
+        ));
+    }
+    BRIGHT.lock().unwrap().get_or_insert_with(Default::default).insert(gdi, (Instant::now(), Some(percent)));
+    Ok(())
+}
+
+/// HDR on or off, as the switch in Settings > Display does.
+pub fn set_hdr(id: &str, on: bool) -> Res<()> {
+    let p = path_of(id)?;
+    if hdr_state(&p).is_none() {
+        return Err(crate::tr!("이 모니터는 HDR을 쓸 수 없어요", "This monitor has no HDR"));
+    }
+    let mut s = DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE::default();
+    s.header.r#type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
+    s.header.size = std::mem::size_of::<DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE>() as u32;
+    s.header.adapterId = p.targetInfo.adapterId;
+    s.header.id = p.targetInfo.id;
+    s.Anonymous.Anonymous._bitfield = on as u32;
+    let r = unsafe { DisplayConfigSetDeviceInfo(&s.header) };
+    if r != 0 {
+        return Err(crate::tr!("HDR을 바꾸지 못했어요 ({r})", "Couldn't switch HDR ({r})"));
+    }
+    Ok(())
+}

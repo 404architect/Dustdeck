@@ -108,6 +108,24 @@
     return { ok: true, windows: wins, monitors: 2, arrange: true };
   }
 
+  // ---- monitors: brightness and HDR per monitor, saved setups
+  var mons = {
+    ok: true,
+    monitors: [
+      { id: 'DISPLAY1', name: 'LG HDR 4K', width: 3840, height: 2160, hz: 144, main: true, brightness: 70, hdr: false },
+      { id: 'DISPLAY2', name: 'DELL U2419H', width: 1920, height: 1080, hz: 60, main: false, brightness: 55, hdr: null }],
+    displays: [S('작업', 'Work'), S('게임', 'Gaming'), S('방송', 'Stream')]
+  };
+  function monitorsCmd(b) {
+    for (var i = 0; i < mons.monitors.length; i++) {
+      var m = mons.monitors[i];
+      if (m.id !== b.id) continue;
+      if (b.cmd === 'brightness') m.brightness = Math.max(0, Math.min(100, Math.round(+b.value)));
+      if (b.cmd === 'hdr') m.hdr = !!b.on;
+    }
+    return mons;
+  }
+
   // ---- sound
   var snd = {
     ok: true,
@@ -172,6 +190,7 @@
       if (path === '/api/bookmarks') return bookmarks();
       if (path === '/api/windows') return { ok: true, windows: wins, monitors: 2, arrange: true };
       if (path === '/api/sound') return snd;
+      if (path === '/api/monitors') return mons;
       if (path === '/api/running') return { ok: true, app: '' };
       if (path === '/api/chat') return { ok: false, error: S('데모에는 방송 채팅이 없어요', 'No stream chat in the demo') };
       return { ok: false, error: S('데모에서는 볼 수 없어요', 'Not in the demo') };
@@ -184,6 +203,7 @@
     }
     if (path === '/api/windows') return windowCmd(b);
     if (path === '/api/sound') return soundCmd(b);
+    if (path === '/api/monitors') return monitorsCmd(b);
     if (path === '/api/power') return OFF;
     if (path === '/api/remote') { tell({ kind: 'remote', body: b }); return { ok: true }; }
     if (path === '/api/press') return pressed(b);

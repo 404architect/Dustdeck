@@ -192,6 +192,15 @@ html, body {
 .mstrip.drag .mknob { -webkit-transform: scale(1.08); transform: scale(1.08); }
 .mstrip.muted .mfill, .mstrip.muted .mknob { background: #6d727b; }
 .mnote { display: inline-block; vertical-align: middle; font-size: 17px; color: #7d828b; padding: 0 20px; white-space: normal; }
+.mstrip.off .mnote { display: block; padding: 14px 10px 0; font-size: 15px; }
+.panel.monitors .scroll > .mnote { display: block; padding: 4px 0 14px; }
+/* the monitor page's tiles are low, icon on the left, so the brightness faders keep their height */
+.panel.monitors .dtile { height: 64px; padding: 13px 10px 0 54px; }
+.panel.monitors .dtile.nosub { padding-top: 22px; }
+.panel.monitors .dicon { left: 14px; top: 15px; margin-left: 0; width: 30px; height: 30px; }
+.panel.monitors .dicon svg { width: 30px; height: 30px; }
+.panel.monitors .dname { text-align: left; -webkit-line-clamp: 1; max-height: 18px; }
+.panel.monitors .dsub { text-align: left; }
 
 #nb-vol svg { fill: none; stroke: #fff; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 

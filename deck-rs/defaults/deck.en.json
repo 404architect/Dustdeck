@@ -295,7 +295,13 @@
     },
     {
       "name": "PC status",
-      "type": "status"
+      "type": "status",
+      "group": "PC status"
+    },
+    {
+      "name": "Monitors",
+      "type": "monitors",
+      "group": "PC status"
     }
   ],
   "lights": {}
