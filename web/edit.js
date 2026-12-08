@@ -1055,6 +1055,18 @@ function more(...kids) {
 const kicker = (text) => h('div', { class: 'p-kicker' }, text);
 const titleEl = (text) => h('h2', { class: 'p-title' }, text);
 
+// Delete, the same everywhere (pages, menus, keys): a bin beside the name that turns red and asks
+// once before it deletes.
+function binBtn(label, fn) {
+  const b = h('button', { class: 'p-del', title: label }, iconNode('trash'));
+  b.addEventListener('click', () => {
+    if (b.dataset.armed) { fn(); return; }
+    b.dataset.armed = '1';
+    b.replaceChildren(iconNode('trash'), h('span', {}, T('한 번 더 누르면 지워져요')));
+  });
+  return b;
+}
+
 // The on/off switch shared by the editor: a checkbox drawn as a sliding switch (see label.check in
 // edit.css). Here it sits right of a panel title and says whether the tablet shows that item.
 // list: the item's siblings, so the last one shown cannot be switched off.
@@ -1066,17 +1078,9 @@ function shownSwitch(title, item, list, lastMsg, del) {
     if (box.checked) delete item.hidden; else item.hidden = true;
     changed(); renderAll();
   });
-  let delBtn = null;
-  if (del) {
-    delBtn = h('button', { class: 'p-del', title: del.label }, iconNode('trash'));
-    delBtn.addEventListener('click', () => {
-      if (delBtn.dataset.armed) { del.fn(); return; }
-      delBtn.dataset.armed = '1';
-      delBtn.replaceChildren(iconNode('trash'), h('span', {}, T('한 번 더 누르면 지워져요')));
-    });
-  }
   return h('div', { class: 'p-title-row' }, title,
-    h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐'))), delBtn);
+    h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐'))),
+    del ? binBtn(del.label, del.fn) : null);
 }
 const offNote = (item) => item.hidden
   ? h('p', { class: 'note off-note' }, T('꺼져 있어요. 태블릿에는 안 보이지만 버튼은 그대로 남아 있어요. 다시 켜면 돌아와요.')) : null;
@@ -1657,8 +1661,7 @@ function buttonPanel() {
   const tabs = h('div', { class: 'seg settings-tabs' }, TABS.map(([k, t]) =>
     h('button', { class: k === tab ? 'on' : '', onclick: () => { state.buttonTab = k; renderPanel(); } }, t)));
   // deleting is about the key itself, whatever tab is open: it sits in the head, beside its name
-  const del = h('button', { class: 'danger b-del', title: T('자리를 바꾸려면 태블릿 화면에서 버튼을 끌어다 놓으세요.'),
-    onclick: () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); } }, T('지우기'));
+  const del = binBtn(T('이 버튼 지우기'), () => { grid().buttons[state.slot] = null; changed(); select('slot', { slot: state.slot }); });
   const head = [h('div', { class: 'b-head' }, preview, h('div', { class: 'b-name' }, kicker(T('버튼')), titleEl(b.label || T('이름 없음'))), del), tabs];
   if (tab === 'look') return [...head,
     h('label', {}, T('이름')), label,
