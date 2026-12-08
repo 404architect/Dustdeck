@@ -225,7 +225,10 @@ impl Media {
         }
         // Browsers often report a stale position (players inside iframes, the site's own seek
         // bar), so "position + 10 s" can land minutes back. Let the player skip by itself.
-        if (cmd == "back10" || cmd == "fwd10") && self.snapshot()["browser"].as_bool() == Some(true) {
+        // But pressing keys there means taking the focus for a moment, and a full-screen game in
+        // front (StarCraft II) takes it straight back and gets the arrow keys: then seek through
+        // the media session instead and leave the windows alone.
+        if (cmd == "back10" || cmd == "fwd10") && self.snapshot()["browser"].as_bool() == Some(true) && !game_in_front() {
             return browser_skip(cmd == "fwd10");
         }
         let s = self.session()?.ok_or_else(|| crate::tr!("재생 중인 음악 앱이 없어요", "No media app is playing"))?;
@@ -381,6 +384,16 @@ fn is_netflix(window_title: &str) -> bool {
 /// (10 s), Netflix's arrow keys once (10 s a press), elsewhere the arrow keys twice (most web
 /// players skip 5 s per press).
 /// Focus goes back to the window that was in front.
+/// A full-screen program other than a browser is in front (a game, most likely).
+fn game_in_front() -> bool {
+    let front = input::foreground();
+    if front == 0 || !input::is_fullscreen(front) {
+        return false;
+    }
+    let exe = input::process_name(front).to_lowercase();
+    !BROWSER_EXE.iter().any(|(_, e)| e.eq_ignore_ascii_case(&exe)) && exe != "explorer.exe"
+}
+
 fn browser_skip(forward: bool) -> Res<()> {
     let st = MEDIA.snapshot();
     let hwnd = media_window(util::s(&st, "app"), util::s(&st, "title"))?;
