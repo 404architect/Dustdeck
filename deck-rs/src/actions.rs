@@ -195,6 +195,15 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         }
         "text" => input::type_text(util::s(action, "text")),
         // the window in front: left / right half, maximize (toggle), restore, minimize
+        // a screenshot: "screen" | "monitor" (+ "monitor": n) | "window" | "scroll", saved in Pictures\Dustdeck
+        "capture" => {
+            let n = action.get("monitor").and_then(Value::as_u64).unwrap_or(1) as usize;
+            match util::s(action, "cmd") {
+                "scroll" => crate::capture::scroll_shot(),
+                c => crate::capture::take(if c.is_empty() { "screen" } else { c }, n),
+            }
+            .map(|_| ())
+        }
         // a saved monitor layout (cfg.displays, by name); it undoes itself unless kept
         "display" => {
             let name = util::s(action, "name");

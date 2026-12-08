@@ -24,6 +24,8 @@ mod media;
 mod chat;
 #[cfg_attr(target_os = "macos", path = "mac/display.rs")]
 mod display;
+#[cfg_attr(target_os = "macos", path = "mac/capture.rs")]
+mod capture;
 mod nas;
 mod remote;
 #[cfg_attr(target_os = "macos", path = "mac/net.rs")]

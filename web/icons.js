@@ -26,6 +26,8 @@ window.DECK_ICONS = {
   split: 'M3 4h18v16H3zM12 4v16',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   screenshot: 'M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0',
+  crop: 'M6 2v14a2 2 0 0 0 2 2h14M18 22V8a2 2 0 0 0-2-2H2',
+  longpage: 'M7 3h10v18H7zM12 8v8M9 13l3 3 3-3',
   left: 'M19 12H5M11 6l-6 6 6 6',
   right: 'M5 12h14M13 6l6 6-6 6',
   up: 'M12 19V5M6 11l6-6 6 6',

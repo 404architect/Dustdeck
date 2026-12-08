@@ -318,6 +318,7 @@ dependencies = [
  "nvml-wrapper",
  "objc2",
  "objc2-app-kit",
+ "png",
  "rusqlite",
  "serde_json",
  "sha2",

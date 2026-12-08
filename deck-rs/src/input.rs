@@ -489,6 +489,19 @@ fn monitors() -> Vec<Monitor> {
     list
 }
 
+/// The monitors left to right in physical pixels, (left, top, right, bottom, main), for
+/// screenshots. Call it while a PhysicalPixels lives.
+pub fn monitor_rects() -> Vec<(i32, i32, i32, i32, bool)> {
+    monitors().into_iter().map(|m| (m.whole.left, m.whole.top, m.whole.right, m.whole.bottom, m.primary)).collect()
+}
+
+/// A window's edges as seen on screen (without the invisible borders), in physical pixels while a
+/// PhysicalPixels lives.
+pub fn window_bounds(hwnd: Hwnd) -> (i32, i32, i32, i32) {
+    let (r, _) = seen_rect(h(hwnd));
+    (r.left, r.top, r.right, r.bottom)
+}
+
 pub fn monitor_count() -> usize {
     let _dpi = PhysicalPixels::new();
     monitors().len()
@@ -496,10 +509,10 @@ pub fn monitor_count() -> usize {
 
 /// Works in physical pixels while it lives: Dustdeck itself isn't DPI aware, and without this a
 /// monitor at 150% would hand it scaled, and on mixed monitors wrong, window positions.
-struct PhysicalPixels(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT);
+pub struct PhysicalPixels(windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT);
 
 impl PhysicalPixels {
-    fn new() -> Self {
+    pub fn new() -> Self {
         use windows::Win32::UI::HiDpi::{SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
         PhysicalPixels(unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) })
     }

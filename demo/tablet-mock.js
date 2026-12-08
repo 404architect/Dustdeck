@@ -126,6 +126,17 @@
     return mons;
   }
 
+  // ---- screenshots: the page's buttons answer; there are no pictures in the demo
+  var cap = { ok: true, shots: [], monitors: [{ w: 3840, h: 2160, main: true }, { w: 1920, h: 1080, main: false }], repeat: null, folder: '' };
+  function captureCmd(b) {
+    if (b.cmd === 'region') return { ok: false, error: S('데모에서는 PC 화면을 찍을 수 없어요', 'The demo has no PC screen to capture') };
+    if (b.cmd === 'repeat') cap.repeat = { done: 0, total: b.count, every: b.every };
+    if (b.cmd === 'repeat-stop') cap.repeat = null;
+    var r = JSON.parse(JSON.stringify(cap));
+    if (b.cmd === 'screen' || b.cmd === 'monitor' || b.cmd === 'window' || b.cmd === 'scroll') return { ok: false, error: S('데모에서는 PC 화면을 찍을 수 없어요', 'The demo has no PC screen to capture') };
+    return r;
+  }
+
   // ---- sound
   var snd = {
     ok: true,
@@ -191,6 +202,7 @@
       if (path === '/api/windows') return { ok: true, windows: wins, monitors: 2, arrange: true };
       if (path === '/api/sound') return snd;
       if (path === '/api/monitors') return mons;
+      if (path === '/api/capture') return cap;
       if (path === '/api/running') return { ok: true, app: '' };
       if (path === '/api/chat') return { ok: false, error: S('데모에는 방송 채팅이 없어요', 'No stream chat in the demo') };
       return { ok: false, error: S('데모에서는 볼 수 없어요', 'Not in the demo') };
@@ -204,6 +216,7 @@
     if (path === '/api/windows') return windowCmd(b);
     if (path === '/api/sound') return soundCmd(b);
     if (path === '/api/monitors') return monitorsCmd(b);
+    if (path === '/api/capture') return captureCmd(b);
     if (path === '/api/power') return OFF;
     if (path === '/api/remote') { tell({ kind: 'remote', body: b }); return { ok: true }; }
     if (path === '/api/press') return pressed(b);

@@ -62,6 +62,10 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   15 seconds, the old setup comes back.
 - **Monitors page** (a tab beside PC status): each monitor's brightness on a fader, over the cable
   (DDC/CI, on in most monitors' own menu), HDR on and off, and your saved monitor setups one tap away.
+- **Screenshots page**: capture the whole screen, one monitor, the window in front, a part you drag
+  out on the tablet, or a long page that scrolls (stitched into one picture), and repeat a capture
+  every few seconds. Shots go to Pictures\Dustdeck and the clipboard; the latest show up as
+  thumbnails to copy, open in the folder or send to the recycle bin.
 - **Timer and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a stopwatch with
   laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
 - **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap
@@ -343,6 +347,7 @@ For OBS on another PC, add this to `deck.json`:
 | `text` | `{"type":"text","text":"Hello"}` |
 | `window` | `{"type":"window","cmd":"left"}`: `left`, `right`, `top-left`, `top-right`, `bottom-left`, `bottom-right`, `center`, `maximize`, `restore`, `minimize`, `next-monitor`, `topmost`; for all windows `gather` (onto the main monitor) and `monitors-off`; `{"type":"window","cmd":"layout","layout":"Work"}` puts back a saved layout (`"layouts"` in `deck.json`, saved from the editor) |
 | `display` | `{"type":"display","name":"Gaming"}`: switches to a saved monitor setup (`"displays"` in `deck.json`, saved from the editor); undone after 15 seconds unless kept on the tablet |
+| `capture` | `{"type":"capture","cmd":"screen"}`: `screen` (every monitor), `monitor` (with `"monitor":2`, 1 is the leftmost), `window` (the one in front), `scroll` (scrolls the window in front to the end and stitches it); saved to Pictures\Dustdeck and copied to the clipboard |
 | `media` | `{"type":"media","cmd":"playpause"}`: also `next`, `prev` |
 | `sound` | `{"type":"sound","cmd":"panel"}`: also `mute`, `micmute`, `cycle`, `device` with `"device":"Speakers"` |
 | `obs` | see above |

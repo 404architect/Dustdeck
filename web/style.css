@@ -195,12 +195,47 @@ html, body {
 .mstrip.off .mnote { display: block; padding: 14px 10px 0; font-size: 15px; }
 .panel.monitors .scroll > .mnote { display: block; padding: 4px 0 14px; }
 /* the monitor page's tiles are low, icon on the left, so the brightness faders keep their height */
-.panel.monitors .dtile { height: 64px; padding: 13px 10px 0 54px; }
-.panel.monitors .dtile.nosub { padding-top: 22px; }
-.panel.monitors .dicon { left: 14px; top: 15px; margin-left: 0; width: 30px; height: 30px; }
-.panel.monitors .dicon svg { width: 30px; height: 30px; }
-.panel.monitors .dname { text-align: left; -webkit-line-clamp: 1; max-height: 18px; }
-.panel.monitors .dsub { text-align: left; }
+.panel.monitors .dtile, .panel.capture .dtile { height: 64px; padding: 13px 10px 0 54px; }
+.panel.monitors .dtile.nosub, .panel.capture .dtile.nosub { padding-top: 22px; }
+.panel.monitors .dicon, .panel.capture .dicon { left: 14px; top: 15px; margin-left: 0; width: 30px; height: 30px; }
+.panel.monitors .dicon svg, .panel.capture .dicon svg { width: 30px; height: 30px; }
+.panel.monitors .dname, .panel.capture .dname { text-align: left; -webkit-line-clamp: 1; max-height: 18px; }
+.panel.monitors .dsub, .panel.capture .dsub { text-align: left; }
+.capwhat { white-space: normal; font-size: 0; }
+.capwhat .dtile { margin-bottom: 10px; }
+.capwhat .dtile:nth-child(3n) { margin-right: 0; }
+.dtile.busy { opacity: 0.5; }
+.cpill { display: inline-block; vertical-align: middle; height: 48px; line-height: 48px; padding: 0 20px; margin: 0 8px 8px 0;
+  border-radius: 24px; background: rgba(255, 255, 255, 0.08); font-size: 17px; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+.cpill.on { background: rgba(255, 255, 255, 0.85); color: #111; }
+.cpill.down { background: rgba(255, 255, 255, 0.22); }
+.cpill.go { background: #3a6fd8; color: #fff; }
+.cpill.stop, .cpill.del { color: #ff6961; }
+.cpill.err { box-shadow: inset 0 0 0 2px #e06666; }
+.crep { background: rgba(255, 255, 255, 0.04); border-radius: 16px; padding: 14px 14px 6px; }
+.crep-line { white-space: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.crep-label { display: inline-block; vertical-align: middle; width: 70px; margin-bottom: 8px; font-size: 15px; color: #8b9099; }
+.crep-now { display: inline-block; vertical-align: middle; margin: 0 14px 8px 0; font-size: 18px; font-weight: 600; color: #fff; }
+.cgrid { font-size: 0; }
+.cshot { display: inline-block; vertical-align: top; margin: 0 10px 10px 0; border-radius: 12px; overflow: hidden; background: #1c1e22; }
+.cshot:nth-child(4n) { margin-right: 0; }
+.cshot img { display: block; width: 100%; object-fit: cover; background: #000; }
+.cshot.down { opacity: 0.7; }
+.ctime { font-size: 13px; color: #9aa0a8; padding: 6px 10px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cview { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 60; background: rgba(0, 0, 0, 0.92); text-align: center; }
+.cview > img { display: block; max-width: 96%; max-height: 82%; margin: 2% auto 0; }
+.cv-bar { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; }
+.cv-bar .cpill { height: 58px; line-height: 58px; padding: 0 28px; font-size: 19px; margin: 0 6px; background: rgba(255, 255, 255, 0.14); color: #fff; }
+.cv-bar .cpill.go { background: #3a6fd8; }
+.cv-bar .cpill.del { color: #ff8a84; }
+.cask { background: rgba(0, 0, 0, 0.7); }
+.cv-ask { position: absolute; left: 50%; top: 50%; width: 520px; margin: -110px 0 0 -260px; padding: 26px 20px 18px; border-radius: 22px; background: #23262b; }
+.cv-q { font-size: 22px; font-weight: 700; color: #fff; margin-bottom: 18px; }
+.cv-ask .cpill { height: 56px; line-height: 56px; font-size: 19px; background: rgba(255, 255, 255, 0.12); color: #fff; }
+.cr-wrap { position: relative; margin: 20px auto 0; }
+.cr-wrap img { display: block; width: 100%; height: 100%; }
+.cr-sel { display: none; position: absolute; box-shadow: 0 0 0 2px #fff, 0 0 0 9999px rgba(0, 0, 0, 0.5); }
+.cr-hint { position: absolute; left: 0; right: 0; top: 45%; font-size: 22px; font-weight: 600; color: #fff; text-shadow: 0 1px 6px #000; pointer-events: none; }
 
 #nb-vol svg { fill: none; stroke: #fff; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 

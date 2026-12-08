@@ -302,6 +302,10 @@
       "name": "Monitors",
       "type": "monitors",
       "group": "PC status"
+    },
+    {
+      "name": "Screenshots",
+      "type": "capture"
     }
   ],
   "lights": {}

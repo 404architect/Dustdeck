@@ -20,6 +20,7 @@ const TYPES = [
   ['obs', 'OBS'],
   ['window', T('윈도우 배치')],
   ['display', T('모니터 구성')],
+  ['capture', T('스크린샷')],
   ['light', T('조명')],
   ['page', T('다른 페이지로 이동')],
   ['http', T('웹 요청 (자동화)')],
@@ -228,7 +229,7 @@ function setStatus(text, cls = '') {
 
 // ---------------------------------------------------------------- what things are and look like
 
-const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅'), monitors: T('모니터') };
+const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅'), monitors: T('모니터'), capture: T('스크린샷') };
 const KIND_NOTES = {
   remote: T('태블릿을 PC의 터치패드와 키보드로 써요. 한 손가락으로 움직이고 톡 치면 클릭, 두 손가락으로 스크롤해요. 이 페이지가 있을 때만 태블릿이 마우스와 키보드를 움직일 수 있어요.'),
   timer: T('타이머와 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
@@ -238,9 +239,10 @@ const KIND_NOTES = {
   status: T('CPU · 메모리 · GPU · 디스크 · 네트워크를 자동으로 보여줘요. 고칠 버튼이 없어요.'),
   player: T('지금 나오는 음악 · 영상에 맞춰 자동으로 꾸며져요. 고칠 버튼이 없어요.'),
   bookmarks: T('PC 브라우저의 즐겨찾기를 보여줘요. 태블릿에서 누르면 PC에서 열려요.'),
+  capture: T('전체 화면, 모니터, 앞 윈도우, 태블릿에서 고른 영역, 긴 페이지를 찍고, 몇 초마다 반복해서 찍어요. 사진 폴더의 Dustdeck 폴더에 저장돼요. 고칠 버튼이 없어요.'),
   monitors: T('모니터마다 밝기와 HDR을 바꾸고, 저장한 모니터 구성으로 바꿔요. 밝기는 모니터 메뉴에서 DDC/CI가 켜져 있어야 해요. 고칠 버튼이 없어요.'),
 };
-const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor' };
+const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
 const pageIcon = (p) => p.icon || PAGE_ICONS[p.type] || 'grid';
 
 // The big cards shown when a slot is empty: what the new button should do.
@@ -254,6 +256,7 @@ const ACTION_CARDS = [
   ['text', T('글자 입력'), 'note', T('자주 쓰는 문장을 대신 입력해요')],
   ['window', T('윈도우 배치'), 'split', T('반쪽·4분할·최대화, 다른 모니터로, 저장한 배치 불러오기')],
   ['display', T('모니터 구성'), 'monitor', T('켤 모니터, 주 모니터, 해상도, 주사율을 저장해 두고 한 번에 바꾸기')],
+  ['capture', T('스크린샷'), 'screenshot', T('전체 화면, 모니터 하나, 앞 윈도우, 긴 페이지를 찍어요')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
@@ -273,6 +276,7 @@ const PAGE_CARDS = [
   ['bookmarks', T('즐겨찾기'), 'bookmark', T('PC 브라우저 즐겨찾기')],
   ['windows', T('윈도우 제어'), 'window', T('PC에 열린 윈도우 · 누르면 앞으로')],
   ['monitors', T('모니터'), 'monitor', T('밝기 · HDR · 모니터 구성')],
+  ['capture', T('스크린샷'), 'screenshot', T('전체 · 윈도우 · 영역 · 스크롤 · 반복 캡처')],
   ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
   ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
   ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
@@ -1551,7 +1555,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1567,6 +1571,7 @@ function defaultAction(type) {
     case 'obs': return { type: 'obs', cmd: 'scene', scene: '' };
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'display': return { type: 'display', name: '' };
+    case 'capture': return { type: 'capture', cmd: 'screen' };
     case 'light': return { type: 'light', light: state.lights[0] || 'all', cmd: 'toggle' };
     case 'page': return { type: 'page', page: state.deck.pages[0].name };
     case 'http': return { type: 'http', method: 'POST', url: 'http://' };
@@ -1746,6 +1751,25 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'display') {
     box.replaceChildren(displayBox(a, b, refresh));
+    return;
+  }
+
+  if (type === 'capture') {
+    const opts = [['screen', T('전체 화면 (모든 모니터)')], ['monitor', T('모니터 하나')], ['window', T('PC에서 앞에 있는 윈도우')], ['scroll', T('스크롤 캡처 (앞 윈도우를 끝까지 내리며)')]];
+    const NAME = { screen: T('스크린샷'), monitor: T('모니터 캡처'), window: T('윈도우 캡처'), scroll: T('스크롤 캡처') };
+    const mon = h('div');
+    const drawMon = () => mon.replaceChildren(...(a.cmd === 'monitor' ? [h('label', {}, T('몇 번째 모니터 (왼쪽부터 1)')),
+      h('input', { type: 'number', min: 1, max: 9, value: a.monitor || 1, oninput: (e) => { a.monitor = Math.max(1, +e.target.value || 1); refresh(); } })] : []));
+    box.replaceChildren(h('label', {}, T('찍을 곳')), h('select', { onchange: (e) => {
+      const was = NAME[a.cmd];
+      a.cmd = e.target.value;
+      if (a.cmd !== 'monitor') delete a.monitor; else a.monitor = a.monitor || 1;
+      if (!b.label || b.label === T('새 버튼') || b.label === was) b.label = NAME[a.cmd];
+      refresh(); drawMon();
+    } }, opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))), mon,
+    h('p', { class: 'note' }, T('사진 폴더의 Dustdeck 폴더에 PNG로 저장되고 클립보드에도 복사돼요. 태블릿의 스크린샷 페이지에서 영역 선택과 반복 캡처도 할 수 있어요.')));
+    if (!b.icon) b.icon = 'screenshot';
+    drawMon();
     return;
   }
 

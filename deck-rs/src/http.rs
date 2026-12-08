@@ -230,6 +230,15 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         "/api/notify" => ok(NOTIFY.snapshot()),
         "/api/windows" => ok(crate::winlist::list()),
         "/api/monitors" => ok(monitors_state(&cfg)),
+        "/api/capture" => ok(crate::capture::state()),
+        // a shot, made small: ?f=name&max=pixels
+        "/api/capture/img" => {
+            let max = query_param(query, "max").and_then(|m| m.parse().ok()).unwrap_or(320);
+            match crate::capture::image(&query_param(query, "f").unwrap_or_default(), max) {
+                Ok(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=3600" },
+                Err(e) => err(404, &e),
+            }
+        }
         "/api/chat" => ok(crate::chat::poll(&cfg, query_param(query, "after").and_then(|a| a.parse().ok()).unwrap_or(0))),
         "/api/sound" => ok(sound::state()),
         "/api/status" => {
@@ -330,6 +339,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/notify" => result(NOTIFY.command(util::s(req, "cmd"), req.get("id")).map(|_| NOTIFY.snapshot())),
         "/api/windows" => result(crate::winlist::command(req.get("id"), util::s(req, "cmd"))),
         "/api/display" => display_cmd(util::s(req, "cmd")),
+        "/api/capture" => result(capture_cmd(req).inspect_err(|e| crate::log!("capture failed: {e}"))),
         "/api/monitors" => result(monitors_cmd(req).inspect_err(|e| crate::log!("monitors failed: {e}"))),
         "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
@@ -509,6 +519,36 @@ fn media_post(req: &Value) -> Reply {
 }
 
 /// {cmd: "keep" | "undo"} for a monitor layout that waits to be kept.
+/// The tablet's screenshot page. Shots: {cmd: "screen" | "monitor" (+ monitor: n) | "window" | "scroll"};
+/// a part: {cmd: "region", monitor} then {cmd: "region-save", x, y, w, h} (0..1) or "region-cancel";
+/// {cmd: "repeat", what, monitor, every, count} | "repeat-stop"; a shot: {cmd: "copy" | "show" | "delete", name}.
+fn capture_cmd(req: &Value) -> Res<Value> {
+    use crate::capture as c;
+    let n = req.get("monitor").and_then(Value::as_u64).unwrap_or(1) as usize;
+    let f = |k: &str| req.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+    let name = util::s(req, "name");
+    let mut shot = None;
+    match util::s(req, "cmd") {
+        w @ ("screen" | "monitor" | "window") => shot = Some(c::take(w, n)?),
+        "scroll" => shot = Some(c::scroll_shot()?),
+        "region" => return c::region_start(n),
+        "region-save" => shot = Some(c::region_save(f("x"), f("y"), f("w"), f("h"))?),
+        "region-cancel" => c::region_cancel(),
+        "repeat" => c::repeat_start(util::s(req, "what"), n, f("every") as u32, f("count") as u32)?,
+        "repeat-stop" => c::repeat_stop(),
+        "copy" => c::copy(name)?,
+        "show" => c::show(name)?,
+        "folder" => {
+            std::process::Command::new("explorer.exe").arg(c::dir()).spawn().map_err(|e| e.to_string())?;
+        }
+        "delete" => c::delete(name)?,
+        _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
+    }
+    let mut v = c::state();
+    v["shot"] = json!(shot);
+    Ok(v)
+}
+
 /// The tablet's monitor page: each monitor (brightness, HDR) and the saved monitor setups by name.
 fn monitors_state(cfg: &Value) -> Value {
     let saved: Vec<Value> = cfg.get("displays").and_then(Value::as_array).into_iter().flatten().map(|d| json!(util::s(d, "name"))).collect();
