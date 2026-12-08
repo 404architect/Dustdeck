@@ -1,4 +1,9 @@
-# Dustdeck
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/dustdeck-logo-dark.png">
+  <img src="docs/brand/dustdeck-logo-light.png" height="64" alt="Dustdeck">
+</picture>
+</h1>
 
 [English](README.md) · 한국어
 
