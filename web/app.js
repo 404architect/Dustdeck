@@ -2297,7 +2297,7 @@
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
       pic.style.display = 'block';
-      $('pl-bg').style.backgroundImage = 'url("' + img.src + '")';
+      $('pl-bg').style.backgroundImage = 'url("' + softBg(img) + '")';
       $('pl-bg').style.opacity = '1';
       // the cover's shape: square covers stay square, video frames up to 16:9
       var shape = ratio >= 1.1 ? Math.min(ratio, 16 / 9) : 1;
@@ -2492,6 +2492,30 @@
   }
 
   // Album colour, darkened, becomes the page background.
+  // The page background: the cover shrunk to a few pixels on a canvas, darkened and made more
+  // colourful there, then stretched over the page, which smooths it into a blur. A CSS blur
+  // filter this size took the iPad 2 seconds to redraw, holding up taps and the screen with it.
+  function softBg(img) {
+    try {
+      var n = 12, c = document.createElement('canvas');
+      c.width = n; c.height = n;
+      var x = c.getContext('2d');
+      x.drawImage(img, 0, 0, n, n);
+      var im = x.getImageData(0, 0, n, n), d = im.data;
+      for (var i = 0; i < d.length; i += 4) {
+        var r = d[i], g = d[i + 1], b = d[i + 2], l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        // saturate 1.5, then brightness 0.55
+        d[i] = Math.max(0, Math.min(255, l + (r - l) * 1.5)) * 0.55;
+        d[i + 1] = Math.max(0, Math.min(255, l + (g - l) * 1.5)) * 0.55;
+        d[i + 2] = Math.max(0, Math.min(255, l + (b - l) * 1.5)) * 0.55;
+      }
+      x.putImageData(im, 0, 0);
+      return c.toDataURL('image/png');
+    } catch (e) {
+      return img.src;
+    }
+  }
+
   function tint(img) {
     try {
       var c = document.createElement('canvas');

@@ -278,7 +278,6 @@ html, body {
 #player .bg {
   position: absolute; left: -15%; top: -15%; width: 130%; height: 130%; opacity: 0;
   background-size: cover; background-position: center;
-  -webkit-filter: blur(60px) saturate(1.5) brightness(0.55); filter: blur(60px) saturate(1.5) brightness(0.55);
   -webkit-transition: opacity 0.8s; transition: opacity 0.8s;
 }
 #player.stacked .art { border-radius: 14px; box-shadow: 0 26px 60px rgba(0, 0, 0, 0.55); }
