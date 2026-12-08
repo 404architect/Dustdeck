@@ -1022,7 +1022,8 @@ function nameField(label, obj, onName) {
 
 // Page and menu panels come in tabs, so nothing sits folded away at the bottom. The tab picked
 // stays while other pages and menus are picked (going through menus to set their programs).
-const PANEL_TABS = [['basic', T('기본')], ['follow', T('프로그램 연결')], ['more', T('더 보기')]];
+// pages and menus: 모양 (name, icon, layout) like a key's 모양 tab, then what is particular to them
+const PANEL_TABS = [['basic', T('모양')], ['follow', T('프로그램 연결')], ['more', T('더 보기')]];
 function panelTabs() {
   const cur = PANEL_TABS.some(([k]) => k === state.panelTab) ? state.panelTab : 'basic';
   const bar = h('div', { class: 'seg settings-tabs' }, PANEL_TABS.map(([k, label]) =>
@@ -1073,17 +1074,26 @@ function binBtn(label, fn) {
 // edit.css). Here it sits right of a panel title and says whether the tablet shows that item.
 // list: the item's siblings, so the last one shown cannot be switched off.
 // del: { label, fn } puts a delete button beside the switch (a first press asks, a second deletes).
-function shownSwitch(title, item, list, lastMsg, del) {
+// head: { kicker, icon } lays it out like a key's head: a small tile of it, its kind over its
+// name, then the switch and delete, so tabs, menus and keys read alike.
+function shownSwitch(title, item, list, lastMsg, del, head) {
   const box = h('input', { type: 'checkbox', checked: !item.hidden });
   box.addEventListener('change', () => {
     if (!box.checked && list.filter((x) => !x.hidden).length <= 1) { box.checked = true; setStatus(lastMsg, 'error'); return; }
     if (box.checked) delete item.hidden; else item.hidden = true;
     changed(); renderAll();
   });
-  return h('div', { class: 'p-title-row' }, title,
-    h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐'))),
-    del ? binBtn(del.label, del.fn) : null);
+  const sw = h('label', { class: 'check shown', title: T('태블릿에 보이기') }, box, h('span', {}, item.hidden ? T('꺼짐') : T('켜짐')));
+  if (head) {
+    const tile = h('div', { class: 'preview' }, h('div', { class: 'slot big' },
+      h('div', { class: 'ic' }, iconNode(head.icon)), h('div', { class: 'lb' }, item.name || '')));
+    return h('div', { class: 'b-head' }, tile, h('div', { class: 'b-name' }, kicker(head.kicker), title), sw,
+      del ? binBtn(del.label, del.fn) : null);
+  }
+  return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
+// the name on the small tile in a panel's head follows the name being typed
+const headTile = (name) => { const lb = document.querySelector('#panel .b-head .preview .lb'); if (lb) lb.textContent = name; };
 const offNote = (item) => item.hidden
   ? h('p', { class: 'note off-note' }, T('꺼져 있어요. 태블릿에는 안 보이지만 버튼은 그대로 남아 있어요. 다시 켜면 돌아와요.')) : null;
 const cards = (list, onPick, cur) => h('div', { class: 'cards' }, list.map(([v, name, icon, desc]) =>
@@ -1427,11 +1437,11 @@ function pagePanel() {
   const ents = tabEntries();
   const ent = ents.find((e) => e.pages.includes(state.page));
   const [tab, tabs] = panelTabs();
-  const out = [kicker(p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭')),
+  const out = [
     shownSwitch(title, p, state.deck.pages, T('페이지가 하나는 켜져 있어야 해요'), state.deck.pages.length > 1 ? { label: T('이 페이지 지우기'), fn: () => {
       state.deck.pages.splice(state.page, 1);
       changed(); select('help', { page: Math.max(0, state.page - 1), sec: 0 });
-    } } : null), offNote(p), tabs].filter(Boolean);
+    } } : null, { kicker: p.group ? T('아래 탭 · 묶음 "{g}"', { g: p.group }) : T('아래 탭'), icon: pageIcon(p) }), offNote(p), tabs].filter(Boolean);
   if (tab === 'follow') {
     if (hasMenu(p)) out.push(h('p', { class: 'note' }, T('왼쪽 메뉴가 있는 페이지는 메뉴마다 정해요. 태블릿 화면의 왼쪽 메뉴를 누르고 "프로그램 연결" 탭을 보세요.')));
     else out.push(followFields(p, isButtons(p) ? T('이 페이지를 열 프로그램') : null));
@@ -1448,8 +1458,8 @@ function pagePanel() {
       h('p', { class: 'note' }, T('버튼과 그림을 파일 하나로 저장해요. 다른 PC에서 가져오거나 다른 사람과 나눌 수 있어요. 웹 요청의 토큰은 빼고 저장해요.')));
     return out;
   }
-  out.push(nameField(T('이름'), p, (n) => { title.textContent = n; }),
-    h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); }, { none: T('기본') }));
+  out.push(nameField(T('이름'), p, (n) => { title.textContent = n; headTile(n); }),
+    h('label', {}, T('아이콘')), iconPicker(p.icon, (v) => { if (v) p.icon = v; else delete p.icon; changed(); renderIpad(); renderPanel(); }, { none: T('기본') }));
   if (isButtons(p)) {
     const menuToggle = h('input', { type: 'checkbox', checked: hasMenu(p) });
     menuToggle.addEventListener('change', () => {
@@ -1484,19 +1494,20 @@ function menuPanel() {
   const inGroup = !!row.group;
   const title = titleEl(sel.name);
   const [tab, tabs] = panelTabs();
-  const out = [kicker(inGroup ? T('왼쪽 메뉴 "{g}" 안의 탭', { g: row.group }) : T('왼쪽 메뉴')),
+  const out = [
     shownSwitch(title, sel, p.sections, T('메뉴가 하나는 켜져 있어야 해요'), p.sections.length > 1 ? { label: inGroup ? T('이 탭 지우기') : T('이 메뉴 지우기'), fn: () => {
       takeSec(rows, sel);
       state.focus = 'help';
       setRows(p, rows, row.secs[0] || p.sections.find((x) => x !== sel));
-    } } : null), offNote(sel), tabs].filter(Boolean);
+    } } : null, { kicker: inGroup ? T('왼쪽 메뉴 "{g}" 안의 탭', { g: row.group }) : T('왼쪽 메뉴'),
+      icon: sel.icon || (sel.type === 'bookmarks' ? 'bookmark' : sel.type === 'chat' ? 'chat' : 'grid') }), offNote(sel), tabs].filter(Boolean);
   if (tab === 'follow') {
     out.push(followFields(sel, sel.type ? null : T('이 메뉴를 열 프로그램')));
     return out;
   }
   if (tab === 'more') return out.concat(menuMore(p, rows, row, ri, sel, inGroup));
-  out.push(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; }),
-    h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); }));
+  out.push(nameField(inGroup ? T('탭 이름') : T('메뉴 이름'), sel, (n) => { title.textContent = n; headTile(n); }),
+    h('label', {}, T('아이콘')), iconPicker(sel.icon, (v) => { sel.icon = v; changed(); renderIpad(); renderPanel(); }));
   if (sel.type === 'bookmarks') out.push(browserPicker(sel));
   else if (sel.type === 'chat') out.push(chatFields(sel));
   else out.push(sizeFields(sel, 4));
