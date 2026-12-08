@@ -448,8 +448,8 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .b-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .b-title .p-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
 .b-title .p-edit { height: 26px; padding: 0 10px; font-size: 12px; }
-.b-life { flex: none; display: flex; align-items: center; gap: 8px; }
-/* on/off and 지우기 are drawn as the same box: same height, border, corner and type */
-.b-life > label.check.shown, .b-life > .p-del { box-sizing: border-box; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
-#panel .b-life > label.check.shown { margin: 0; border: 1px solid var(--line2); color: var(--text); gap: 8px; }
+.b-life { flex: none; display: flex; flex-direction: column; gap: 8px; width: 104px; }
+/* on/off over 지우기, drawn as the same box: same width, height, border, corner and type */
+.b-life > label.check.shown, .b-life > .p-del { box-sizing: border-box; width: 100%; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+#panel .b-life > label.check.shown { margin: 0; justify-content: center; border: 1px solid var(--line2); color: var(--text); gap: 8px; }
 .b-head .b-del { flex: none; }
