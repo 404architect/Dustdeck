@@ -57,9 +57,9 @@ html, body {
 .tab.active { color: #eceef1; background: #25272b; }
 .tab.down { background: #2c313a; }
 /* ---------- left menu on pages with sections */
-#menu { position: absolute; left: 0; top: 0; bottom: 0; padding: 12px 0; box-sizing: border-box; background: #17181b;
+#menu { position: absolute; left: 0; top: 0; bottom: 0; padding: 8px; box-sizing: border-box; background: #17181b;
   overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.mitem { position: relative; box-sizing: border-box; color: #8a9098; text-align: center; overflow: hidden; }
+.mitem { position: relative; box-sizing: border-box; color: #8a9098; text-align: center; overflow: hidden; border-radius: 14px; }
 .mitem.active { background: #25272b; color: #eceef1; }
 .mitem.down { background: #2c313a; }
 /* tabs of a grouped menu item / page: a wide segmented bar across the top */

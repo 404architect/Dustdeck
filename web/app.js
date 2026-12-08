@@ -660,10 +660,13 @@
     return entries[0];
   }
 
+  // The section menu: rounded buttons like the side tabs, a fixed width on each side of the screen.
+  var MENU_W = 184, MENU_W_TALL = 156;
+
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
-    // beside a two-column tab bar the menu gives up a little width, so the page keeps its room
-    var navW = W > H ? (RAILSIDE && RAILCOLS === 2 ? 168 : 190) : 156, cur = sectionOf(page), secs = p.sections;
+    // a fixed width, whatever the tab bar beside it does, so the page's buttons stay put
+    var navW = W > H ? MENU_W : MENU_W_TALL, cur = sectionOf(page), secs = p.sections;
     var entries = menuEntries(secs), active = entryOf(entries, cur);
     // Items keep a comfortable height; when they don't all fit, the menu scrolls. On its side
     // the screen is short and the menu wide, so each item puts its icon beside the name and
@@ -672,7 +675,7 @@
     var wide = W > H, itemH = wide ? 64 : 96, size = p.menuSize;
     if (size === 'small') itemH = wide ? 48 : 68;
     else if (size === 'large') itemH = wide ? 84 : 128;
-    else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - 24) / entries.length)));
+    else if (size === 'fit') itemH = Math.max(44, Math.min(wide ? 110 : 160, Math.floor((H - TABGAP) / entries.length) - TABGAP));
     var nav = document.createElement('div');
     nav.id = 'menu';
     // short items put the icon beside the name, like on its side
@@ -684,6 +687,7 @@
       var it = document.createElement('div');
       it.className = 'mitem' + (e === active ? ' active' : '') + (e.icon ? '' : ' noicon');
       it.style.height = itemH + 'px';
+      it.style.marginBottom = TABGAP + 'px';
       if (!side) it.style.paddingTop = Math.max(0, e.icon ? padTop - 12 : padTop + 10) + 'px';
       it.innerHTML = (e.icon ? '<div class="micon">' + iconHtml(e.icon) + '</div>' : '') +
         '<div class="mlabel"></div>';
@@ -694,7 +698,7 @@
     $('grid').appendChild(nav);
     // keep where it was scrolled to (render rebuilds it), and keep the open item in sight
     var scrollKey = 'deck.menuscroll.' + page, y = parseInt(recall(scrollKey), 10) || 0;
-    var activeIdx = entries.indexOf(active), aTop = 12 + activeIdx * itemH;
+    var activeIdx = entries.indexOf(active), aTop = TABGAP + activeIdx * (itemH + TABGAP);
     if (aTop < y || aTop + itemH > y + H) y = Math.max(0, aTop - Math.floor((H - itemH) / 2));
     nav.scrollTop = y;
     nav.addEventListener('scroll', function () { remember(scrollKey, nav.scrollTop); }, false);
