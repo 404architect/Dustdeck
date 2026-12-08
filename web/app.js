@@ -422,8 +422,8 @@
   // Side tiles are square and fixed, RAIL_W in one column and RAIL_TWO_W in two; when they don't
   // all fit, the tabs scroll and the gear stays put at the bottom. Sizes step up toward what gets
   // pressed: side tabs, then the section menu's items (MENU_W less the gaps), then the page's
-  // buttons, each about a third bigger. TILEW is the tiles' width (tileSize() sets it).
-  var RAIL_W = 80, RAIL_TWO_W = 72, TILEW = 0;
+  // buttons, each a step bigger. TILEW is the tiles' width (tileSize() sets it).
+  var RAIL_W = 100, RAIL_TWO_W = 88, TILEW = 0;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -437,7 +437,7 @@
     var n = pageEntries().length + 1;
     RAILCOLS = 1;
     if (railSide()) {
-      // a fixed size: the smallest step of side tabs (80) < section menu (104) < page buttons
+      // a fixed size: the smallest step of side tabs (100) < section menu (120) < page buttons
       if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) { TILEW = RAIL_W; return TILEW; }
       RAILCOLS = 2;
       TILEW = RAIL_TWO_W;
@@ -677,7 +677,7 @@
   }
 
   // The section menu: rounded buttons like the side tabs, a fixed width on each side of the screen.
-  var MENU_W = 120, MENU_W_TALL = 120;  // items: 104 square
+  var MENU_W = 136, MENU_W_TALL = 136;  // items: 120 square
 
   function buildMenu(p) {
     var W = viewW(), H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0);
@@ -2671,8 +2671,8 @@
     if (W > H) { var t = cols; cols = rows; rows = t; }
     var s = Math.floor(Math.min((W - GAP * (cols + 1)) / cols, (H - GAP * (rows + 1)) / rows));
     // A screen wider than the grid (a 16:10 Android tablet on its side) would leave empty
-    // bands left and right: let the keys grow sideways into them, up to a third wider.
-    var sw = Math.max(s, Math.min(Math.floor((W - GAP * (cols + 1)) / cols), Math.round(s * 1.35)));
+    // bands left and right: let the keys grow sideways into them, a little (wide keys look heavy).
+    var sw = Math.max(s, Math.min(Math.floor((W - GAP * (cols + 1)) / cols), Math.round(s * 1.15)));
     var left = x0 + Math.floor((W - (sw * cols + GAP * (cols - 1))) / 2);
     var top = y0 + GAP;  // keys start at the top; spare height stays below them
     var grid = $('grid');
