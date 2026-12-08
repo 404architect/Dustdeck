@@ -409,7 +409,7 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .p-del:hover { color: #e06666; background: rgba(224, 102, 102, .1); }
 .p-del[data-armed] { color: #fff; background: #c94f4f; }
 /* 수정: beside 지우기, opens the name and icon under the head; the tile and name open it too */
-.p-edit { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line, #333); border-radius: 8px;
+.p-edit { flex: none; height: 30px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px;
   background: none; color: inherit; cursor: pointer; font-size: 13px; white-space: nowrap; }
 .p-edit:hover, .p-edit.on { background: rgba(255, 255, 255, .08); }
 .look-open { cursor: pointer; border-radius: 10px; }
@@ -448,5 +448,8 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .b-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .b-title .p-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: normal; }
 .b-title .p-edit { height: 26px; padding: 0 10px; font-size: 12px; }
-.b-life { flex: none; display: flex; align-items: center; gap: 14px; padding-left: 14px; border-left: 1px solid var(--line, #333); }
+.b-life { flex: none; display: flex; align-items: center; gap: 8px; }
+/* on/off and 지우기 are drawn as the same box: same height, border, corner and type */
+.b-life > label.check.shown, .b-life > .p-del { box-sizing: border-box; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
+#panel .b-life > label.check.shown { border: 1px solid var(--line2); color: var(--text); gap: 8px; }
 .b-head .b-del { flex: none; }
