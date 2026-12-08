@@ -320,6 +320,8 @@ function tabEntries() {
 }
 
 function select(focus, extra = {}) {
+  // the name and icon fields opened with 수정 belong to the item they were opened on
+  if (focus !== state.focus || Object.keys(extra).some((k) => extra[k] !== state[k])) state.editLook = false;
   Object.assign(state, { focus, picking: false }, extra);
   if (focus !== 'slot') state.slot = null;
   renderAll();
@@ -1099,8 +1101,8 @@ function shownSwitch(title, item, list, lastMsg, del, head) {
   return h('div', { class: 'p-title-row' }, title, sw, del ? binBtn(del.label, del.fn) : null);
 }
 // Name and icon (and a key's look) are changed from the head: pressing the tile, the name or
-// "수정" opens the fields right under it; pressing again closes them. It stays open while other
-// items are picked, so a row of keys can be renamed one after another.
+// "수정" opens the fields right under it; pressing again closes them. Picking another item
+// closes them (see select).
 const toggleLook = () => { state.editLook = !state.editLook; renderPanel(); };
 const lookOpener = (el) => { el.classList.add('look-open'); el.title = T('이름과 아이콘 바꾸기'); el.addEventListener('click', toggleLook); return el; };
 const editBtn = () => h('button', { class: 'p-edit' + (state.editLook ? ' on' : ''), onclick: toggleLook }, state.editLook ? T('닫기') : T('수정'));
