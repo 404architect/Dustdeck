@@ -502,7 +502,7 @@ function renderIpad() {
       h('div', { class: 'm-cols m-size', title: T('왼쪽 크기') }, [['small', T('작게')], ['normal', T('보통')], ['large', T('크게')]].map(([v, t], i) =>
         h('button', { class: (state.deck.navSize || 'normal') === v ? 'on' : '', title: t,
           onclick: () => { if (v === 'normal') delete state.deck.navSize; else state.deck.navSize = v; changed(); renderIpad(); } },
-          h('span', { class: 'ga', style: `font-size:${9 + i * 2}px` }, '가'))))) :
+          h('span', { class: 'ga', style: `font-size:${9 + i * 2}px` }, LANG === 'en' ? 'A' : '가'))))) :
     click('m-tab add', false, f === 'newpage', () => select('newpage'),
       h('div', { class: 'm-ti plus' }, '+'), h('div', { class: 'm-tl' }, T('페이지 추가')))),
     // below everything: the first free cell after the last tab

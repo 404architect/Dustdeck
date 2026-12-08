@@ -99,6 +99,10 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 <img src="docs/screenshots/windows.png" width="24%" alt="Open windows: tap one and its actions fold out; Move shows pictures of where it can go"> <img src="docs/screenshots/monitor-setup.png" width="24%" alt="After switching monitor setups the tablet asks: keep it, or it goes back in 15 seconds"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="Desk clock faces: numbers, flip, analog, bedside digital"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="Timer with one-tap presets">
 </p>
 
+<p align="center">
+<img src="docs/screenshots/screenshots-page.png" width="45%" alt="Screenshots page: whole screen, a monitor, the active window, a part picked with a crosshair, scrolling capture, again, repeated"> <img src="docs/screenshots/monitors-page.png" width="45%" alt="Monitors page: saved monitor setups, HDR, brightness per monitor">
+</p>
+
 ## Why not just use it as a second monitor?
 
 Most videos about old tablets show how to turn them into a second screen. That needs a cable, and on
@@ -261,8 +265,8 @@ Open the editor from the tray icon (double-click it), or go to `http://127.0.0.1
 The editor only opens on the PC itself. Opening it again brings back the editor window that is
 already open instead of a new one.
 
-- The middle of the editor is a picture of your tablet. Click anything on it (a tab at the bottom,
-  an item in the left menu, a button) and its settings open on the right.
+- The middle of the editor is a picture of your tablet. Click anything on it (a page tile at the
+  side, an item in the left menu, a button) and its settings open on the right.
 - Click an empty slot to make a button, then pick what it should do from big cards: press keys, open
   a program, open a website, and so on. Drag buttons to move them.
 - Changes save immediately and reach the tablet within 2 seconds. **↶ Undo** (Ctrl+Z) takes them
@@ -270,13 +274,24 @@ already open instead of a new one.
 - Pick a name, an icon, a color and what the button does. Hotkeys are recorded by pressing them.
   **Try it on the PC** runs the button without the tablet. A button that starts a program can show
   the program's own icon (**Program icon**, the first choice after "None").
-- A page can have a **left menu**: each menu item has its own buttons. **Left menu height** sets
-  how tall its items are: Small, Normal, Large, or Fit (fills the height, however many there are).
-  **+ Split this menu into tabs** adds tabs above a menu's buttons.
+- **The same head everywhere**: a page, a menu item and a button open alike: a small tile of it,
+  its name, and **Edit** right beside the name for the name and icon (clicking the tile or the name
+  does the same; **Save** closes it). The on/off switch and **Delete** (it asks once) stand apart at
+  the right, since they decide whether the item is there at all. Below are two tabs: a button has
+  **What it does** and **How to press**; a page or menu item has **Contents** and
+  **Auto-open & more**.
+- A page can have a **left menu**: each menu item has its own buttons. **+ Split this menu into
+  tabs** adds tabs above a menu's buttons. When adding a page, a small picture on each card shows
+  the difference between **Buttons** and **Left menu + buttons**.
+- **Arranging the side bar**: drag the page tiles at the side (the **Edit** tile too) to any cell. A
+  tile dropped on another swaps with it; dropped on an empty cell it moves there, and empty cells can
+  stay between tiles. Under the tiles, **1 col / 2 cols** sets the columns and **A A A** the size of
+  both left bars (Small, Normal, Large). `"railCols"` and `"navSize": "small" | "large"` in
+  `deck.json`.
 - **When held**: a button can do a second thing when you hold it for half a second (short tap: next
   track, hold: previous track). Buttons with one show a small mark in their top right corner.
 - **How to press**: Once, Twice (a second tap within 3 seconds) or Hold (runs only when held for half
-  a second; a short tap just shows a hint). Good for buttons that shut something down.
+  a second; a bar fills along the key while you hold, and a short tap just shows a hint). Good for buttons that shut something down.
   `"confirm": true` or `"holdToRun": true` in `deck.json`.
 - **⚙ Settings** at the top right holds the colors, the language, the idle screen, the update
   notice and the tablet connection.
@@ -284,7 +299,7 @@ already open instead of a new one.
   bar stands along the left edge (or the right) and the buttons get the height. Pick **Bottom** to
   keep it under the buttons. `"tabSide": "right" | "bottom"` in `deck.json`.
 - **Follow the program in use on the PC** (in Settings): when you switch programs on the PC, the
-  tablet opens the page or menu for it. Each page lists the programs that open it under **More**,
+  tablet opens the page or menu for it. Each page lists the programs that open it under **Auto-open & more**,
   such as `photoshop.exe`. It never switches while you are touching the tablet. Off by default.
 - **Page files**: **Export this page to a file** (in a page's settings) or **Export all pages** (in
   Settings, under Backup) saves the buttons and their pictures in one `.json` file. **Import pages
