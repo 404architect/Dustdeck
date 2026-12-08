@@ -321,39 +321,77 @@ function select(focus, extra = {}) {
 }
 const selectPage = (i) => select('page', { page: i, sec: 0 });
 
-// Dragging a tab or a menu item onto another moves it to that place (the rest shift along).
-// kind keeps tabs and menu items from landing in each other's list.
-let dragItem = null;
+// Dragging a tab or a menu item onto another moves it to that place (the rest shift along);
+// dropped on the empty space of its list, it goes to the end. kind keeps tabs and menu items
+// from landing in each other's list. Followed by hand with pointer events, not the browser's
+// drag and drop, which with a real mouse often ended without a drop and put the item back.
+let sorting = null;  // { kind, i, move, el, x, y, on, ghost, dx, dy, over }
 function sortable(el, kind, i, move) {
-  el.draggable = true;
   el.title = T('눌러서 고치기 · 끌어서 순서 바꾸기');
-  el.addEventListener('dragstart', (e) => { dragItem = { kind, i }; e.dataTransfer.effectAllowed = 'move'; el.classList.add('dragging'); });
-  el.addEventListener('dragend', () => { dragItem = null; el.classList.remove('dragging'); });
-  el.addEventListener('dragover', (e) => { if (dragItem && dragItem.kind === kind) { e.preventDefault(); el.classList.add('dragover'); } });
-  el.addEventListener('dragleave', () => el.classList.remove('dragover'));
-  el.addEventListener('drop', (e) => {
-    if (!dragItem || dragItem.kind !== kind) return;
-    e.preventDefault();
-    e.stopPropagation();  // not again as a drop on the empty space around (sortEnd)
-    el.classList.remove('dragover');
-    const from = dragItem.i;
-    dragItem = null;
-    if (from !== i) move(from, i);
+  el.dataset.sort = kind;
+  el.sortIndex = i;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    sorting = { kind, i, move, el, x: e.clientX, y: e.clientY, on: false };
   });
   return el;
 }
-// The empty space of a list (below its last item, the footer): a drop there moves to the end.
 function sortEnd(el, kind, count, move) {
-  el.addEventListener('dragover', (e) => { if (dragItem && dragItem.kind === kind) e.preventDefault(); });
-  el.addEventListener('drop', (e) => {
-    if (!dragItem || dragItem.kind !== kind) return;
-    e.preventDefault();
-    const from = dragItem.i;
-    dragItem = null;
-    if (from !== count - 1) move(from, count - 1);
-  });
+  el.sortEnd = { kind, count };
   return el;
 }
+// the item (or the empty space of a list) of this kind under the pointer
+function sortTarget(x, y, kind) {
+  for (let n = document.elementFromPoint(x, y); n; n = n.parentElement) {
+    if (n.dataset && n.dataset.sort === kind) return { el: n, i: n.sortIndex };
+    if (n.sortEnd && n.sortEnd.kind === kind) return { el: null, i: n.sortEnd.count - 1 };
+  }
+  return null;
+}
+function sortClear(d) {
+  d.el.classList.remove('dragging');
+  if (d.over) d.over.classList.remove('dragover');
+  if (d.ghost) d.ghost.remove();
+  document.body.classList.remove('sorting');
+}
+document.addEventListener('pointermove', (e) => {
+  const d = sorting;
+  if (!d) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;  // still a click
+    d.on = true;
+    const r = d.el.getBoundingClientRect();
+    d.dx = d.x - r.left;
+    d.dy = d.y - r.top;
+    d.ghost = d.el.cloneNode(true);
+    d.ghost.classList.add('sort-ghost');
+    Object.assign(d.ghost.style, { width: r.width + 'px', height: r.height + 'px' });
+    document.body.appendChild(d.ghost);
+    d.el.classList.add('dragging');
+    document.body.classList.add('sorting');
+  }
+  d.ghost.style.left = (e.clientX - d.dx) + 'px';
+  d.ghost.style.top = (e.clientY - d.dy) + 'px';
+  const t = sortTarget(e.clientX, e.clientY, d.kind), over = t && t.el !== d.el ? t.el : null;
+  if (over !== d.over) {
+    if (d.over) d.over.classList.remove('dragover');
+    if (over) over.classList.add('dragover');
+    d.over = over;
+  }
+});
+document.addEventListener('pointerup', (e) => {
+  const d = sorting;
+  sorting = null;
+  if (!d || !d.on) return;
+  sortClear(d);
+  // the click that ends a drag must not also select the item it started on
+  const stop = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+  window.addEventListener('click', stop, true);
+  setTimeout(() => window.removeEventListener('click', stop, true), 0);
+  const t = sortTarget(e.clientX, e.clientY, d.kind);
+  if (t && t.i !== d.i) d.move(d.i, t.i);
+});
+document.addEventListener('pointercancel', () => { if (sorting && sorting.on) sortClear(sorting); sorting = null; });
 const moveIn = (list, from, to) => { const [x] = list.splice(from, 1); list.splice(to, 0, x); return list; };
 
 const click = (cls, on, sel, onclick, ...kids) => h('div', { class: cls + ' click' + (on ? ' on' : '') + (sel ? ' sel' : ''), onclick }, ...kids);
