@@ -97,7 +97,14 @@ pub fn category(action: &Value) -> &'static str {
     }
 }
 
+/// The program's icon as PNG bytes, from the shell. Not available on macOS: buttons fall back to a line icon.
+#[cfg(not(windows))]
+fn extract(_target: &str) -> Option<Vec<u8>> {
+    None
+}
+
 /// The program's icon as PNG bytes, from the shell.
+#[cfg(windows)]
 fn extract(target: &str) -> Option<Vec<u8>> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::SIZE;

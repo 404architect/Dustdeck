@@ -384,7 +384,45 @@ fn power_left() -> Option<u64> {
     Some(at.saturating_duration_since(std::time::Instant::now()).as_secs())
 }
 
+/// macOS: the same through System Events. A timer is a thread that waits and then asks for the
+/// shutdown, unless a newer request or "cancel" bumped the counter in the meantime.
+#[cfg(not(windows))]
+fn power(req: &Value) -> Res<Value> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static GENERATION: AtomicU64 = AtomicU64::new(0);
+    match util::s(req, "cmd") {
+        "shutdown" => {
+            let delay = util::num(req.get("delay")).unwrap_or(-1.0) as i64;
+            if ![0, 30, 60, 300, 600, 1800, 3600].contains(&delay) {
+                return Err(crate::tr!("잘못된 시간", "Bad delay"));
+            }
+            let mine = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+            *SHUTDOWN_AT.lock().unwrap() = Some(std::time::Instant::now() + std::time::Duration::from_secs(delay as u64));
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(delay as u64));
+                if GENERATION.load(Ordering::SeqCst) == mine {
+                    *SHUTDOWN_AT.lock().unwrap() = None;
+                    crate::log!("shutting down");
+                    let _ = std::process::Command::new("osascript").args(["-e", "tell application \"System Events\" to shut down"]).output();
+                }
+            });
+            crate::log!("shutdown in {delay}s (from tablet)");
+        }
+        "cancel" => {
+            GENERATION.fetch_add(1, Ordering::SeqCst);
+            let had = SHUTDOWN_AT.lock().unwrap().take().is_some();
+            crate::log!("shutdown cancelled");
+            if !had {
+                return Err(crate::tr!("예약된 종료가 없어요", "No shutdown is scheduled"));
+            }
+        }
+        _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
+    }
+    Ok(json!({"ok": true, "shutdown_in": power_left()}))
+}
+
 /// {cmd: "shutdown", delay: 0|30|60|300|600|1800|3600} or {cmd: "cancel"}, through Windows' own shutdown.exe.
+#[cfg(windows)]
 fn power(req: &Value) -> Res<Value> {
     use std::os::windows::process::CommandExt;
     let run = |args: &[&str]| -> Res<()> {

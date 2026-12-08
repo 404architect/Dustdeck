@@ -8,26 +8,33 @@
 //!       dustdeck.exe --discover  (list Yeelight lamps)
 //!       dustdeck.exe --gpu       (GPU reader the status tab starts; see status.rs)
 
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
+#![cfg_attr(not(windows), allow(dead_code))] // the Windows-only helpers are unused on macOS
 
 mod actions;
 mod appicon;
 mod editor;
 mod http;
 mod i18n;
+#[cfg_attr(target_os = "macos", path = "mac/input.rs")]
 mod input;
 mod lights;
+#[cfg_attr(target_os = "macos", path = "mac/media.rs")]
 mod media;
 mod chat;
 mod nas;
 mod remote;
+#[cfg_attr(target_os = "macos", path = "mac/net.rs")]
 mod net;
+#[cfg_attr(target_os = "macos", path = "mac/notify.rs")]
 mod notify;
 mod obs;
 mod pair;
+#[cfg_attr(target_os = "macos", path = "mac/sound.rs")]
 mod sound;
 mod status;
 mod theme;
+#[cfg_attr(target_os = "macos", path = "mac/tray.rs")]
 mod tray;
 mod update;
 mod util;
@@ -42,6 +49,7 @@ fn main() {
     }
     if std::env::args().any(|a| a == "--discover") {
         // A GUI-subsystem exe has no console; borrow the one it was started from.
+        #[cfg(windows)]
         unsafe {
             let _ = windows::Win32::System::Console::AttachConsole(windows::Win32::System::Console::ATTACH_PARENT_PROCESS);
         }

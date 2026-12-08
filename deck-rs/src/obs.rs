@@ -43,8 +43,12 @@ fn not_running() -> String {
 /// (host, port, password) from deck.json, filled in from OBS's own settings file.
 fn settings(cfg: &Value) -> (String, u16, String) {
     let mine = cfg.get("obs").cloned().unwrap_or(Value::Null);
-    let theirs = std::env::var_os("APPDATA")
-        .map(|d| std::path::Path::new(&d).join(r"obs-studio\plugin_config\obs-websocket\config.json"))
+    #[cfg(target_os = "macos")]
+    let obs_dir = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join("Library").join("Application Support"));
+    #[cfg(not(target_os = "macos"))]
+    let obs_dir = std::env::var_os("APPDATA");
+    let theirs = obs_dir
+        .map(|d| std::path::Path::new(&d).join("obs-studio").join("plugin_config").join("obs-websocket").join("config.json"))
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
         .unwrap_or(Value::Null);

@@ -3,15 +3,68 @@
 use crate::input;
 use crate::lights::LIGHTS;
 use crate::media::MEDIA;
-use crate::util::{self, num, wide, OrMsg, Res};
+#[cfg(windows)]
+use crate::util::wide;
+use crate::util::{self, num, OrMsg, Res};
 use serde_json::{json, Value};
 use std::thread::sleep;
 use std::time::Duration;
+#[cfg(windows)]
 use windows::core::PCWSTR;
+#[cfg(windows)]
 use windows::Win32::UI::Shell::ShellExecuteW;
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+/// macOS: files, folders, URLs and .app bundles go to `open`; a bare name ("Safari") is an app name.
+#[cfg(not(windows))]
+pub fn shell_open(target: &str, _params: Option<&str>) -> Res<()> {
+    let mut cmd = std::process::Command::new("open");
+    if !target.contains("://") && !target.starts_with(['/', '~', '.']) && !target.starts_with("mailto:") && !std::path::Path::new(target).exists() {
+        cmd.arg("-a");
+    }
+    let out = cmd.arg(target).output().msg()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        let why = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(crate::tr!("열지 못했어요: {target} {why}", "Couldn't open: {target} {why}"))
+    }
+}
+
+/// macOS "run" buttons: a program with its arguments, or (no arguments, spaces in the text) a
+/// shell command line, run with `sh -c`. Starts it and does not wait.
+#[cfg(not(windows))]
+fn run_program(action: &Value) -> Res<()> {
+    use std::os::unix::process::CommandExt;
+    let path = util::expand_env(util::s(action, "path"));
+    let args: Vec<String> = action.get("args").and_then(Value::as_array).into_iter().flatten()
+        .map(|a| util::expand_env(a.as_str().unwrap_or(""))).collect();
+    let mut cmd = if path.ends_with(".app") {
+        let mut c = std::process::Command::new("open");
+        c.arg(&path);
+        if !args.is_empty() {
+            c.arg("--args").args(&args);
+        }
+        c
+    } else if args.is_empty() && path.contains(' ') && !std::path::Path::new(&path).exists() {
+        let mut c = std::process::Command::new("sh");
+        c.arg("-c").arg(&path);
+        c
+    } else {
+        let mut c = std::process::Command::new(&path);
+        c.args(&args);
+        c
+    };
+    if let Some(cwd) = action.get("cwd").and_then(Value::as_str) {
+        cmd.current_dir(cwd);
+    }
+    cmd.process_group(0);
+    cmd.spawn().map(|_| ()).msg()
+}
+
 /// Like os.startfile: files, folders, URLs, "shell:AppsFolder\..." app ids.
+#[cfg(windows)]
 pub fn shell_open(target: &str, params: Option<&str>) -> Res<()> {
     let t = wide(target);
     let p = params.map(wide);
@@ -144,6 +197,9 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         // the window in front: left / right half, maximize (toggle), restore, minimize
         "window" => input::window_cmd(action.get("cmd").and_then(Value::as_str).unwrap_or("maximize")),
         "open" => shell_open(&util::expand_env(util::s(action, "target")), None),
+        #[cfg(not(windows))]
+        "run" => run_program(action),
+        #[cfg(windows)]
         "run" => {
             use std::os::windows::process::CommandExt;
             let mut cmd = std::process::Command::new(util::expand_env(util::s(action, "path")));

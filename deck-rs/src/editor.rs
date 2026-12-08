@@ -13,6 +13,7 @@ use std::time::Instant;
 static APPS: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 
 /// Everything in the Start menu, including Store apps like Spotify, as {name, id}.
+#[cfg(windows)]
 pub fn start_apps() -> Res<Value> {
     if let Some((t, v)) = APPS.lock().unwrap().as_ref() {
         if t.elapsed().as_secs() < 300 {
@@ -38,6 +39,28 @@ pub fn start_apps() -> Res<Value> {
     let v = Value::Array(apps);
     *APPS.lock().unwrap() = Some((Instant::now(), v.clone()));
     Ok(v)
+}
+
+/// macOS: the .app bundles in the Applications folders, as {name, id} with the path as id
+/// (shell_open starts it with `open`).
+#[cfg(not(windows))]
+pub fn start_apps() -> Res<Value> {
+    let mut dirs = vec![std::path::PathBuf::from("/Applications"), "/System/Applications".into(), "/System/Applications/Utilities".into(), "/Applications/Utilities".into()];
+    if let Some(home) = std::env::var_os("HOME") {
+        dirs.push(std::path::Path::new(&home).join("Applications"));
+    }
+    let mut apps: Vec<Value> = vec![];
+    for d in dirs {
+        for e in fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "app") {
+                let name = p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                apps.push(json!({"name": name, "id": p.to_string_lossy()}));
+            }
+        }
+    }
+    apps.sort_by_key(|a| util::s(a, "name").to_lowercase());
+    Ok(Value::Array(apps))
 }
 
 // ---------------------------------------------------------------- bookmarks
@@ -312,8 +335,8 @@ fn snapshot(old: &[u8], force: bool) {
     if fresh && !force {
         return;
     }
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    let name = format!("deck-{:04}{:02}{:02}-{:02}{:02}{:02}.json", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    let (y, mo, d, h, mi, s) = util::local_time();
+    let name = format!("deck-{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}.json");
     if fs::write(dir.join(&name), old).is_err() {
         return;
     }

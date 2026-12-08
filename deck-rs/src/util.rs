@@ -33,6 +33,11 @@ pub fn base() -> &'static Path {
             if dir.join("web").join("index.html").is_file() {
                 return dir;
             }
+            // inside Dustdeck.app: Contents/MacOS/dustdeck, with web/ in Contents/Resources
+            #[cfg(target_os = "macos")]
+            if dir.join("Resources").join("web").join("index.html").is_file() {
+                return dir.join("Resources");
+            }
             match dir.parent() {
                 Some(p) => dir = p.to_path_buf(),
                 None => break,
@@ -46,9 +51,16 @@ pub fn base() -> &'static Path {
 pub fn packaged() -> bool {
     static PACKAGED: OnceLock<bool> = OnceLock::new();
     *PACKAGED.get_or_init(|| {
-        let mut len = 0u32;
-        // APPMODEL_ERROR_NO_PACKAGE (15700) when the exe was started outside a package
-        unsafe { windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName(&mut len, None).0 != 15700 }
+        #[cfg(windows)]
+        {
+            let mut len = 0u32;
+            // APPMODEL_ERROR_NO_PACKAGE (15700) when the exe was started outside a package
+            unsafe { windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName(&mut len, None).0 != 15700 }
+        }
+        #[cfg(not(windows))]
+        {
+            false
+        }
     })
 }
 
@@ -56,6 +68,7 @@ pub fn packaged() -> bool {
 /// inside the package, out of sight of the user, Explorer and the AI assistants that edit
 /// deck.json; Documents is written for real. Settings an earlier zip copy left in
 /// %APPDATA%\Dustdeck come along the first time.
+#[cfg(windows)]
 fn packaged_dir() -> Option<PathBuf> {
     use windows::Win32::System::Com::CoTaskMemFree;
     use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
@@ -78,6 +91,7 @@ fn packaged_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
+#[cfg(windows)]
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
     for e in fs::read_dir(from)? {
@@ -99,6 +113,7 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 pub fn data_dir() -> &'static Path {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     DATA.get_or_init(|| {
+        #[cfg(windows)]
         if packaged() {
             if let Some(dir) = packaged_dir() {
                 return dir;
@@ -107,7 +122,12 @@ pub fn data_dir() -> &'static Path {
         if base().join("deck.json").is_file() {
             return base().to_path_buf();
         }
-        match std::env::var_os("APPDATA") {
+        // macOS: ~/Library/Application Support/Dustdeck
+        #[cfg(target_os = "macos")]
+        let appdata = std::env::var_os("HOME").map(|h| Path::new(&h).join("Library").join("Application Support"));
+        #[cfg(not(target_os = "macos"))]
+        let appdata = std::env::var_os("APPDATA");
+        match appdata {
             Some(app) => {
                 let dir = Path::new(&app).join("Dustdeck");
                 match fs::create_dir_all(&dir) {
@@ -164,8 +184,24 @@ macro_rules! log {
 }
 
 fn clock() -> String {
-    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond)
+    let (_, _, _, h, m, s) = local_time();
+    format!("{h:02}:{m:02}:{s:02}")
+}
+
+/// The local date and time as (year, month, day, hour, minute, second).
+pub fn local_time() -> (u32, u32, u32, u32, u32, u32) {
+    #[cfg(windows)]
+    {
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        (t.wYear as u32, t.wMonth as u32, t.wDay as u32, t.wHour as u32, t.wMinute as u32, t.wSecond as u32)
+    }
+    #[cfg(not(windows))]
+    {
+        let now = now_secs() as libc::time_t;
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        unsafe { libc::localtime_r(&now, &mut tm) };
+        (tm.tm_year as u32 + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32, tm.tm_hour as u32, tm.tm_min as u32, tm.tm_sec as u32)
+    }
 }
 
 // ---------------------------------------------------------------- config
@@ -285,11 +321,13 @@ pub fn md5_hex(data: &[u8]) -> String {
 
 // ---------------------------------------------------------------- windows strings
 
+#[cfg(windows)]
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// %LOCALAPPDATA% style variables, like os.path.expandvars.
+#[cfg(windows)]
 pub fn expand_env(s: &str) -> String {
     use windows::core::PCWSTR;
     use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -302,16 +340,46 @@ pub fn expand_env(s: &str) -> String {
     String::from_utf16_lossy(&buf[..n.saturating_sub(1)])
 }
 
+/// %NAME% for every variable that is set, and a leading ~ for the home folder.
+#[cfg(not(windows))]
+pub fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find('%') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        match after.find('%').and_then(|j| std::env::var(&after[..j]).ok().map(|v| (j, v))) {
+            Some((j, v)) => {
+                out.push_str(&v);
+                rest = &after[j + 1..];
+            }
+            None => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    match (out.strip_prefix('~'), std::env::var("HOME")) {
+        (Some(tail), Ok(home)) if tail.is_empty() || tail.starts_with('/') => format!("{home}{tail}"),
+        _ => out,
+    }
+}
+
 /// WinRT DateTime (100 ns ticks since 1601) to Unix seconds.
+#[cfg(windows)]
 pub fn winrt_unix(ticks: i64) -> f64 {
     (ticks - 116_444_736_000_000_000) as f64 / 10_000_000.0
 }
 
 /// Every thread that touches COM / WinRT calls this once.
 pub fn com_init() {
-    use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        }
     }
 }
 
@@ -363,13 +431,16 @@ pub fn same_secret(a: &str, b: &str) -> bool {
 /// Hand memory that is no longer used back to Windows: compact the heap (freed blocks are
 /// otherwise kept for reuse) and trim the working set. Call after a tab's readers are dropped.
 pub fn trim_memory() {
-    use windows::Win32::System::Memory::{GetProcessHeap, HeapCompact, HEAP_FLAGS};
-    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
-    unsafe {
-        if let Ok(heap) = GetProcessHeap() {
-            HeapCompact(heap, HEAP_FLAGS(0));
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Memory::{GetProcessHeap, HeapCompact, HEAP_FLAGS};
+        use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+        unsafe {
+            if let Ok(heap) = GetProcessHeap() {
+                HeapCompact(heap, HEAP_FLAGS(0));
+            }
+            let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
         }
-        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
     }
 }
 

@@ -8,10 +8,14 @@
 //! unloads nvml.dll (about 25 MB with what it pulls in), so loading it in the server would keep
 //! that memory for good. The helper is killed when the tab is left, which returns all of it.
 
+#[cfg(windows)]
 use nvml_wrapper::Nvml;
 use serde_json::{json, Value};
+#[cfg(windows)]
 use std::io::{BufRead, BufReader, Write};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
+#[cfg(windows)]
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
@@ -28,10 +32,23 @@ struct Readers {
 
 /// The `--gpu` helper process and the last line it printed.
 struct GpuHelper {
+    #[cfg(windows)]
     child: Child,
     latest: Arc<Mutex<Value>>,
 }
 
+/// macOS: no GPU reading.
+#[cfg(not(windows))]
+impl GpuHelper {
+    fn spawn() -> Option<GpuHelper> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn gpu_helper() {}
+
+#[cfg(windows)]
 impl GpuHelper {
     fn spawn() -> Option<GpuHelper> {
         let exe = std::env::current_exe().ok()?;
@@ -58,6 +75,7 @@ impl GpuHelper {
     }
 }
 
+#[cfg(windows)]
 impl Drop for GpuHelper {
     fn drop(&mut self) {
         let _ = self.child.kill();
@@ -67,6 +85,7 @@ impl Drop for GpuHelper {
 
 /// `dustdeck.exe --gpu`: print the GPU reading as one JSON line every 2 s until the server
 /// closes our stdin (or kills us).
+#[cfg(windows)]
 pub fn gpu_helper() {
     let nvml = Nvml::init().ok();
     // Stop by ourselves if the server goes away without killing us.
@@ -96,6 +115,7 @@ static STATUS: LazyLock<Mutex<Sampler>> = LazyLock::new(|| {
     Mutex::new(Sampler { readers: None, data: Value::Null, wanted: Instant::now() })
 });
 
+#[cfg(windows)]
 fn gpu(nvml: Option<&Nvml>) -> Value {
     use nvml_wrapper::enum_wrappers::device::TemperatureSensor;
     let Some(d) = nvml.and_then(|n| n.device_by_index(0).ok()) else { return Value::Null };
