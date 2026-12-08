@@ -334,10 +334,23 @@ function sortable(el, kind, i, move) {
   el.addEventListener('drop', (e) => {
     if (!dragItem || dragItem.kind !== kind) return;
     e.preventDefault();
+    e.stopPropagation();  // not again as a drop on the empty space around (sortEnd)
     el.classList.remove('dragover');
     const from = dragItem.i;
     dragItem = null;
     if (from !== i) move(from, i);
+  });
+  return el;
+}
+// The empty space of a list (below its last item, the footer): a drop there moves to the end.
+function sortEnd(el, kind, count, move) {
+  el.addEventListener('dragover', (e) => { if (dragItem && dragItem.kind === kind) e.preventDefault(); });
+  el.addEventListener('drop', (e) => {
+    if (!dragItem || dragItem.kind !== kind) return;
+    e.preventDefault();
+    const from = dragItem.i;
+    dragItem = null;
+    if (from !== count - 1) move(from, count - 1);
   });
   return el;
 }
@@ -367,7 +380,7 @@ function renderIpad() {
   // (RAIL_TWO in app.js)
   const shown = ents.filter((e) => !e.pages.every((i) => state.deck.pages[i].hidden)).length;
   const two = rail && (state.deck.railCols === 2 || (state.deck.railCols !== 1 && shown >= 8));
-  const tabbar = h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
+  const tabbar = sortEnd(h('div', { class: 'm-tabbar' + (rail ? ' rail' : '') + (two ? ' two' : ''),
     style: two ? `grid-template-rows: repeat(${Math.ceil(ents.length / 2)}, min-content) 1fr min-content` : '' },
     ents.map((e, k) => {
       const first = state.deck.pages[e.pages[0]];
@@ -376,13 +389,18 @@ function renderIpad() {
         h('div', { class: 'm-ti' }, iconNode(pageIcon(first))), h('div', { class: 'm-tl' }, e.group || first.name)),
         'tab', k, (a, b) => reorderPages(moveIn(tabEntries(), a, b)));
     }),
+    // standing up the bar is a row and "add" is one more tile in it; on its side the bar ends in a
+    // footer: an outlined "add a page" and a small switch for one or two columns of tabs
+    // (deck "railCols"; absent = by count)
+    rail ? h('div', { class: 'm-foot' },
+      click('m-addpage', f === 'newpage', false, () => select('newpage'), h('span', { class: 'plus' }, '+'), h('span', {}, T('페이지 추가'))),
+      h('div', { class: 'm-cols', title: T('탭 줄 수') }, [1, 2].map((n) =>
+        h('button', { class: (two ? 2 : 1) === n ? 'on' : '', title: n === 1 ? T('한 줄') : T('두 줄'),
+          onclick: () => { state.deck.railCols = n; changed(); renderIpad(); } },
+          h('span', { class: 'glyph g' + n }, n === 1 ? h('i') : [h('i'), h('i')]))))) :
     click('m-tab add', false, f === 'newpage', () => select('newpage'),
-      h('div', { class: 'm-ti plus' }, '+'), h('div', { class: 'm-tl' }, T('페이지 추가'))),
-    // beside it on its side: one or two columns of tabs (deck "railCols"; absent = by count)
-    rail ? click('m-tab add cols', false, false, () => {
-      state.deck.railCols = two ? 1 : 2;
-      changed(); renderIpad();
-    }, h('div', { class: 'm-ti' }, iconNode('split')), h('div', { class: 'm-tl' }, two ? T('한 줄로') : T('두 줄로'))) : null);
+      h('div', { class: 'm-ti plus' }, '+'), h('div', { class: 'm-tl' }, T('페이지 추가')))),
+    'tab', ents.length, (a, b) => reorderPages(moveIn(tabEntries(), a, b)));
 
   const main = [];
   // pages grouped into one tab: their names along the top
@@ -399,7 +417,7 @@ function renderIpad() {
     const g = grid();
     if (hasMenu(p)) {
       const rows = menuRows(p);
-      menu = h('div', { class: 'm-menu size-' + (p.menuSize || 'normal') },
+      menu = sortEnd(h('div', { class: 'm-menu size-' + (p.menuSize || 'normal') },
         rows.map((row, k) => {
           const on = row.secs.includes(g);
           const first = row.secs[0];
@@ -408,7 +426,8 @@ function renderIpad() {
             h('span', { class: 'm-mil' }, row.group || first.name || T('이름 없음'))),
             'menu', k, (a, b) => setRows(p, moveIn(menuRows(p), a, b), g));
         }),
-        click('m-mi add', false, false, addMenu, h('span', { class: 'm-mic plus' }, '+'), h('span', { class: 'm-mil' }, T('메뉴 추가'))));
+        click('m-mi add', false, false, addMenu, h('span', { class: 'm-mic plus' }, '+'), h('span', { class: 'm-mil' }, T('메뉴 추가')))),
+        'menu', rows.length, (a, b) => setRows(p, moveIn(menuRows(p), a, b), g));
       const row = rows.find((r) => r.secs.includes(g));
       if (row.group) {
         main.push(h('div', { class: 'm-strip' },

@@ -654,6 +654,9 @@ html, body {
 /* landscape: the tab bar stands along one edge (layoutBar), with a hairline toward the pages */
 #bar.rail.left { box-shadow: inset -1px 0 0 #222429; }
 #bar.rail.right { box-shadow: inset 1px 0 0 #222429; }
+/* the gear's footer on the side: a line between it and the tabs, which scroll on their own */
+#bar.rail #tabs { box-shadow: inset 0 -1px 0 #26292f; }
+#bar.rail #editbtn { background: #17181b; }
 
 /* PC shutdown: a button in the status header, and the choice of when in a box over the page */
 .pill.pwhead { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.75);

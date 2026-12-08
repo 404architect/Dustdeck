@@ -418,7 +418,10 @@
   // tab stays one tap away at a usable size. Counted, not measured, so the editor's preview shows
   // the same as the tablet whatever its browser bars leave of the screen.
   // deck "railCols": 1 or 2 fixes it either way.
-  var RAIL_TWO = 8, RAIL_TWO_MAX = 96, RAILCOLS = 1;
+  var RAIL_TWO = 8, RAIL_TWO_MAX = 100, RAILCOLS = 1;
+  // Tiles on the side never shrink below these to fit everything in: the tabs scroll instead,
+  // with the gear staying put at the bottom.
+  var RAIL_MIN = 96, RAIL_TWO_MIN = 84;
 
   function railSide() {
     if (!deck || window.innerWidth <= window.innerHeight) return '';
@@ -432,11 +435,11 @@
     var n = pageEntries().length + 1;
     RAILCOLS = 1;
     if (railSide()) {
-      var one = Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n));
+      var one = Math.max(RAIL_MIN, Math.min(LANDSCAPE_TILE, Math.floor((window.innerHeight - TABGAP * (n + 1)) / n)));
       if (deck.railCols === 1 || (deck.railCols !== 2 && n - 1 < RAIL_TWO)) return one;
       RAILCOLS = 2;
       var rows = Math.ceil((n - 1) / 2) + 1;  // the gear gets a row of its own
-      return Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows));
+      return Math.max(RAIL_TWO_MIN, Math.min(RAIL_TWO_MAX, Math.floor((window.innerHeight - TABGAP * (rows + 1)) / rows)));
     }
     var s = Math.floor((window.innerWidth - TABGAP * (n + 1)) / n);
     return window.innerWidth > window.innerHeight ? Math.min(LANDSCAPE_TILE, s) : s;
@@ -511,6 +514,12 @@
       onTap(t, goEntry(e));
     }
     placeTile($('editbtn'), n - 1, n, s);
+    // on the side the gear has a footer of its own, always in sight, and the tabs above it are a
+    // separate area that scrolls when they don't fit (they are placed from the top of #tabs)
+    var ts = tabs.style;
+    ts.bottom = RAILSIDE ? (s + TABGAP * 2) + 'px' : '0';
+    ts.overflowY = RAILSIDE ? 'auto' : '';
+    ts.webkitOverflowScrolling = RAILSIDE ? 'touch' : '';
     sizeTileContent(s);
     // a long name ("Notifications" on a small tile) gets a smaller font before it is cut off;
     // measured on a loose copy of the text, since the label itself clips to whole pixels
@@ -537,7 +546,7 @@
   function sizeTileContent(s) {
     var st = $('tilesize');
     if (!st) { st = document.createElement('style'); st.id = 'tilesize'; document.head.appendChild(st); }
-    var ic = Math.round(s * 0.38), fs = Math.max(15, Math.round(s * 0.15)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
+    var ic = Math.round(s * 0.38), fs = Math.max(15, Math.round(s * 0.16)), top = Math.round((s - ic - fs * 1.3 - 8) / 2);
     // the count sits on the icon's top right corner, sized with the tile, so it stays inside it
     var bh = Math.max(18, Math.min(26, Math.round(s * 0.22)));
     st.textContent = '.ticon{width:' + ic + 'px;height:' + ic + 'px;margin-top:' + top + 'px}' +

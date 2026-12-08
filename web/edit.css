@@ -143,7 +143,10 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 
 /* tab bar: along the bottom upright, standing along one edge on its side (as on the tablet) */
 .m-tabbar { flex: none; display: flex; height: 12%; min-height: 60px; background: #151619; }
-.m-tabbar.rail { flex-direction: column; justify-content: center; height: auto; width: 8%; min-width: 64px; gap: 4px; padding: 4px; }
+.m-tabbar.rail { flex-direction: column; justify-content: flex-start; height: auto; width: 11%; min-width: 80px; gap: 4px; padding: 4px; overflow-y: auto; }
+/* like the tablet: tiles keep a usable size and the bar scrolls; the footer stays at the bottom */
+.m-tabbar.rail:not(.two) .m-tab { flex: none; height: auto; aspect-ratio: 1; }
+.m-tabbar.rail .m-foot { position: sticky; bottom: -4px; background: #151619; padding-bottom: 4px; }
 .m-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #7b7f86; }
 /* a hairline between the standing tab bar and the page, as on the tablet */
 #ipad.rail-left .m-tabbar { box-shadow: inset -1px 0 0 #26282d; }
@@ -159,9 +162,23 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .plus { font-size: 24px; line-height: 1; justify-content: center; align-items: center; color: var(--muted); }
 .m-tab.add { flex: .8; color: var(--muted); }
 .rail .m-tab.add { flex: 1 1 0; }
-.m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 19%; min-width: 132px; }
+.m-tabbar.rail.two { display: grid; grid-template-columns: 1fr 1fr; align-content: stretch; width: 21%; min-width: 150px; }
 .m-tabbar.rail.two .m-tab { aspect-ratio: 1; max-height: none; }
-.m-tabbar.rail.two .m-tab.add { grid-row: -2; aspect-ratio: auto; }
+.m-tabbar.rail.two .m-foot { grid-column: 1 / -1; grid-row: -2; }
+/* the side bar's footer: an outlined "add a page" and the one/two column switch */
+.m-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.m-addpage { display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 6px; border-radius: 8px;
+  border: 1px dashed var(--line2); color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.m-addpage .plus { font-size: 16px; line-height: 1; }
+.m-addpage:hover, .m-addpage.on { color: var(--text); border-color: var(--text2); border-style: solid; }
+.m-cols { display: flex; padding: 3px; border-radius: 9px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--line); }
+.m-cols button { flex: 1; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.m-cols button:hover .glyph i { background: var(--text2); }
+.m-cols button.on { background: rgba(255, 255, 255, .12); }
+.m-cols button.on .glyph i { background: var(--text); }
+.glyph { display: flex; gap: 2px; height: 12px; }
+.glyph i { display: block; width: 9px; border-radius: 2px; background: var(--muted); }
+.glyph.g2 i { width: 5px; }
 .m-tab.add:hover, .m-tab.add.sel { color: var(--text2); }
 
 .m-menu { flex: none; width: 25%; background: #151619; padding: 8px 0; overflow-y: auto; }
