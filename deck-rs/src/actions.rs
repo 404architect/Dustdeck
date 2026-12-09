@@ -264,6 +264,7 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         "sound" => crate::sound::run(action),
         "obs" => crate::obs::run(action, cfg),
         "discord" => crate::discord::run(action),
+        "pc" => crate::pc::run(action),
         "http" => http_action(action),
         other => Err(format!("unknown action type: {other}")),
     }

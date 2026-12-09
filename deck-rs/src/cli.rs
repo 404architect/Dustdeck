@@ -25,6 +25,7 @@
 #[cfg_attr(not(target_os = "macos"), path = "notify.rs")] #[cfg_attr(target_os = "macos", path = "mac/notify.rs")] mod notify;
 #[path = "obs.rs"] mod obs;
 #[path = "pair.rs"] mod pair;
+#[path = "pc.rs"] mod pc;
 #[cfg_attr(not(target_os = "macos"), path = "sound.rs")] #[cfg_attr(target_os = "macos", path = "mac/sound.rs")] mod sound;
 #[path = "status.rs"] mod status;
 #[path = "fps.rs"] mod fps;
@@ -100,6 +101,7 @@ const ACTIONS: &str = r#"{
   "sound":   {"type": "sound", "cmd": "panel | mute | micmute | cycle | device", "device": "part of the output device name (cmd device)"},
   "obs":     {"type": "obs", "cmd": "scene | record | record_pause | stream | virtualcam | replay | replay_save | mute | source", "scene": "for scene/source", "input": "for mute", "source": "for source"},
   "discord": {"type": "discord", "cmd": "mute | deafen", "note": "the Discord app's own mic / headset mute; the button turns red while on"},
+  "pc":      {"type": "pc", "cmd": "lock | sleep | monitors-off | theme | mouse-speed | mouse-accel", "mode": "theme: toggle | dark | light; mouse-accel: toggle | on | off", "value": 10, "alt": 6, "note": "mouse-speed: value 1-20; with alt, pressing it again at value sets alt"},
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},
   "wol":     {"type": "wol", "mac": "00:11:22:33:44:55"},

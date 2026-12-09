@@ -92,6 +92,10 @@ pub fn category(action: &Value) -> &'static str {
             if k == "win+l" { "alert" } else { "keys" }
         }
         "power" | "wol" | "nas" => "alert",
+        "pc" => match util::s(action, "cmd") {
+            "lock" | "sleep" => "alert",
+            _ => "window",
+        },
         "http" => "web",
         _ => "keys",
     }

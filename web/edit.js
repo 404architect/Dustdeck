@@ -19,6 +19,7 @@ const TYPES = [
   ['sound', T('소리 · 출력 장치')],
   ['obs', 'OBS'],
   ['discord', T('디스코드')],
+  ['pc', T('PC 설정')],
   ['window', T('윈도우 배치')],
   ['display', T('모니터 구성')],
   ['capture', T('스크린샷')],
@@ -73,6 +74,7 @@ function buttonCat(a) {
   if (a.type === 'open') return /^https?:/i.test(t) ? 'web' : /^shell:AppsFolder|\.(exe|lnk)$/i.test(t) ? 'app' : 'file';
   if (a.type === 'hotkey') return (a.keys || '').replace(/\s/g, '').toLowerCase() === 'win+l' ? 'alert' : 'keys';
   if (['power', 'wol', 'nas'].includes(a.type)) return 'alert';
+  if (a.type === 'pc') return ['lock', 'sleep'].includes(a.cmd) ? 'alert' : 'window';
   if (a.type === 'http') return 'web';
   return 'keys';
 }
@@ -260,6 +262,7 @@ const ACTION_CARDS = [
   ['capture', T('스크린샷'), 'screenshot', T('전체 화면, 모니터 하나, 선택된 윈도우, 고른 영역, 긴 페이지를 찍어요')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
+  ['pc', T('PC 설정'), 'gear', T('잠금, 절전, 모니터 끄기, 다크 모드, 마우스 속도')],
   ['discord', T('디스코드'), 'mic', T('마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
   ['http', T('웹 요청'), 'home', T('Home Assistant 같은 자동화에 신호 보내기')],
@@ -1726,7 +1729,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'discord', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'discord', 'pc', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1741,6 +1744,7 @@ function defaultAction(type) {
     case 'sound': return { type: 'sound', cmd: 'panel' };
     case 'obs': return { type: 'obs', cmd: 'scene', scene: '' };
     case 'discord': return { type: 'discord', cmd: 'mute' };
+    case 'pc': return { type: 'pc', cmd: 'lock' };
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'display': return { type: 'display', name: '' };
     case 'capture': return { type: 'capture', cmd: 'screen' };
@@ -1923,6 +1927,36 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'display') {
     box.replaceChildren(displayBox(a, b, refresh));
+    return;
+  }
+
+  if (type === 'pc') {
+    const opts = [['lock', T('PC 잠금')], ['sleep', T('절전')], ['monitors-off', T('모니터 끄기 (마우스나 키보드로 다시 켜져요)')],
+      ['theme', T('다크 모드 / 라이트 모드')], ['mouse-speed', T('마우스 포인터 속도')], ['mouse-accel', T('마우스 가속 (포인터 정확도 향상)')]];
+    const NAME = { lock: T('잠금'), sleep: T('절전'), 'monitors-off': T('모니터 끄기'), theme: T('다크 모드'), 'mouse-speed': T('마우스 속도'), 'mouse-accel': T('마우스 가속') };
+    const ICON = { lock: 'lock', sleep: 'moon', 'monitors-off': 'monitor', theme: 'sun', 'mouse-speed': 'touchpad', 'mouse-accel': 'touchpad' };
+    const more = h('div');
+    const select = (label, key, list) => [h('label', {}, label), h('select', { onchange: (e) => { a[key] = e.target.value; refresh(); } },
+      list.map(([v, t]) => h('option', { value: v, selected: (a[key] || list[0][0]) === v }, t)))];
+    const speed = (label, key, def) => [h('label', {}, label), h('input', { type: 'number', min: 1, max: 20, value: a[key] || def,
+      oninput: (e) => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 20) a[key] = v; else if (key === 'alt' && !e.target.value) delete a.alt; refresh(); } })];
+    const drawMore = () => more.replaceChildren(...(
+      a.cmd === 'theme' ? select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 다크 ↔ 라이트')], ['dark', T('다크 모드로')], ['light', T('라이트 모드로')]]) :
+      a.cmd === 'mouse-accel' ? select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 켜기 ↔ 끄기')], ['on', T('켜기')], ['off', T('끄기')]]) :
+      a.cmd === 'mouse-speed' ? [...speed(T('속도 (1~20, 윈도우 기본 10)'), 'value', 10), ...speed(T('다시 누르면 이 속도로 (비워 두면 안 바꿔요)'), 'alt', ''),
+        h('p', { class: 'note' }, T('게임용 속도와 평소 속도를 번갈아 쓸 때 좋아요. 마우스 자체의 DPI는 마우스 프로그램에서만 바뀌어요.'))] : []));
+    box.replaceChildren(h('label', {}, T('조작')), h('select', { onchange: (e) => {
+      const was = NAME[a.cmd];
+      a.cmd = e.target.value;
+      delete a.mode; delete a.value; delete a.alt;
+      if (a.cmd === 'mouse-speed') a.value = 10;
+      if (!b.label || b.label === T('새 버튼') || b.label === was) b.label = NAME[a.cmd];
+      if (!b.icon || Object.values(ICON).includes(b.icon)) b.icon = ICON[a.cmd];
+      refresh(); drawMore(); renderPanel();
+    } }, opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))), more);
+    if (!b.label || b.label === T('새 버튼') || b.label === T('PC 설정')) b.label = NAME[a.cmd];
+    if (!b.icon || b.icon === 'gear') b.icon = ICON[a.cmd];
+    drawMore();
     return;
   }
 
