@@ -2946,17 +2946,20 @@
     // title, and the title and the buttons take the middle of the page below it
     var box = $('pl-artbox'), r = (player && player.artRatio) || 0;
     addClass(player.root, 'stacked');  // the look, with or without a cover
+    // video: the close / fullscreen pair takes the top right, so the picture and the title start
+    // below it (a long title or a wide thumbnail would run under it)
+    var lead = player.browser ? 64 + 12 : 0;
     // the cover gets what the title and the controls leave over
-    var room = H - pad * 2 - 18 - $('pl-bottom').offsetHeight - $('pl-meta').offsetHeight;
+    var room = H - pad * 2 - lead - 18 - $('pl-bottom').offsetHeight - $('pl-meta').offsetHeight;
     var th = r ? Math.max(96, Math.min(300, room, Math.floor(vw / r))) : 0;
-    var bw = Math.round(th * r), top = r ? pad + th + 18 : pad;
+    var bw = Math.round(th * r), top = (r ? pad + th + 18 : pad) + lead;
     box.style.display = r ? '' : 'none';
     box.style.width = bw + 'px';
     box.style.height = th + 'px';
     box.style.left = Math.floor((W - bw) / 2) + 'px';
     // the page reaches up under the translucent page tabs, so the blurred cover fills it all
     player.root.style.top = -TOP + 'px';
-    box.style.top = (TOP + pad) + 'px';
+    box.style.top = (TOP + pad + lead) + 'px';
     $('pl-corner').style.top = (TOP + pad) + 'px';
     $('pl-corner').style.right = Math.floor((W - vw) / 2) + 'px';
     info.style.left = Math.floor((W - vw) / 2) + 'px';
