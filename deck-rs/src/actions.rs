@@ -265,6 +265,11 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         "obs" => crate::obs::run(action, cfg),
         "discord" => crate::discord::run(action),
         "pc" => crate::pc::run(action),
+        // shows the weather (the tablet draws it); a press asks again now
+        "weather" => {
+            crate::weather::refresh(crate::weather::city(cfg));
+            Ok(())
+        }
         "http" => http_action(action),
         other => Err(format!("unknown action type: {other}")),
     }
@@ -327,6 +332,9 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
                 _ => String::new(),
             };
             item["obs"] = json!({"cmd": cmd, "key": key});
+        }
+        if util::s(&a, "type") == "weather" {
+            item["weather"] = json!(true);
         }
         // Discord buttons light up while muted / deafened
         if util::s(&a, "type") == "discord" {

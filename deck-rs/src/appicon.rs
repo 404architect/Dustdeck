@@ -96,7 +96,7 @@ pub fn category(action: &Value) -> &'static str {
             "lock" | "sleep" => "alert",
             _ => "window",
         },
-        "http" => "web",
+        "http" | "weather" => "web",
         _ => "keys",
     }
 }

@@ -20,6 +20,7 @@ const TYPES = [
   ['obs', 'OBS'],
   ['discord', T('디스코드')],
   ['pc', T('PC 설정')],
+  ['weather', T('날씨')],
   ['window', T('윈도우 배치')],
   ['display', T('모니터 구성')],
   ['capture', T('스크린샷')],
@@ -75,7 +76,7 @@ function buttonCat(a) {
   if (a.type === 'hotkey') return (a.keys || '').replace(/\s/g, '').toLowerCase() === 'win+l' ? 'alert' : 'keys';
   if (['power', 'wol', 'nas'].includes(a.type)) return 'alert';
   if (a.type === 'pc') return ['lock', 'sleep'].includes(a.cmd) ? 'alert' : 'window';
-  if (a.type === 'http') return 'web';
+  if (a.type === 'http' || a.type === 'weather') return 'web';
   return 'keys';
 }
 const isProgram = (a) => !!a && ((a.type === 'run' && !/(rundll32|cmd|powershell|pwsh|wscript|cscript)(\.exe)?$/i.test(a.path || ''))
@@ -262,6 +263,7 @@ const ACTION_CARDS = [
   ['capture', T('스크린샷'), 'screenshot', T('전체 화면, 모니터 하나, 선택된 윈도우, 고른 영역, 긴 페이지를 찍어요')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
+  ['weather', T('날씨'), 'cloudsun', T('지금 기온과 하늘, 오늘 최고·최저 기온')],
   ['pc', T('PC 설정'), 'gear', T('잠금, 절전, 모니터 끄기, 다크 모드, 마우스 속도')],
   ['discord', T('디스코드'), 'mic', T('마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
@@ -1280,6 +1282,7 @@ function settingsPanel(part) {
     h('label', {}, T('시계 모양')), clockStyle,
     h('label', {}, T('크기')), clockSize,
     (clock.style || 'digital') === 'digital' ? [h('label', {}, T('글꼴')), clockFont] : null,
+    h('label', {}, T('날씨 (도시 이름)')), cityInput(),
     h('label', {}, T('대기 화면이 뜨는 때')), idleSel,
     h('p', { class: 'note' }, T('태블릿을 이만큼 안 만지거나 PC가 꺼지면 검은 화면에 시계가 떠요. 누르면 돌아와요.')),
     h('label', {}, T('조금씩 움직이기 (OLED 화면 보호)')), clockMove,
@@ -1729,7 +1732,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'discord', 'pc', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'discord', 'pc', 'weather', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1745,6 +1748,7 @@ function defaultAction(type) {
     case 'obs': return { type: 'obs', cmd: 'scene', scene: '' };
     case 'discord': return { type: 'discord', cmd: 'mute' };
     case 'pc': return { type: 'pc', cmd: 'lock' };
+    case 'weather': return { type: 'weather' };
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'display': return { type: 'display', name: '' };
     case 'capture': return { type: 'capture', cmd: 'screen' };
@@ -1755,6 +1759,16 @@ function defaultAction(type) {
     case 'wait': return { type: 'wait', ms: 500 };
     default: return {};
   }
+}
+
+// The city for the weather (deck.json "weather": {"city"}), shared by the clock settings and weather buttons.
+function cityInput() {
+  return h('input', { type: 'text', placeholder: T('예: 서울, 부산, Tokyo'), value: (state.deck.weather && state.deck.weather.city) || '',
+    onchange: (e) => {
+      const c = e.target.value.trim();
+      if (c) state.deck.weather = { city: c }; else delete state.deck.weather;
+      changed();
+    } });
 }
 
 function actionFields(box, type, b, refresh) {
@@ -1927,6 +1941,14 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'display') {
     box.replaceChildren(displayBox(a, b, refresh));
+    return;
+  }
+
+  if (type === 'weather') {
+    if (!b.label || b.label === T('새 버튼')) b.label = T('날씨');
+    if (!b.icon) b.icon = 'cloudsun';
+    box.replaceChildren(h('label', {}, T('도시')), cityInput(),
+      h('p', { class: 'note' }, T('태블릿에서 버튼 이름 자리에 기온이, 아래에 하늘과 오늘 최고·최저 기온이 보여요. 대기 화면 시계 아래에도 나와요. 날씨는 Open-Meteo(무료)에서 15분마다 받아 와요.')));
     return;
   }
 

@@ -33,6 +33,7 @@
 #[cfg_attr(not(target_os = "macos"), path = "tray.rs")] #[cfg_attr(target_os = "macos", path = "mac/tray.rs")] mod tray;
 #[path = "update.rs"] mod update;
 #[path = "util.rs"] mod util;
+#[path = "weather.rs"] mod weather;
 #[path = "winlist.rs"] mod winlist;
 
 use serde_json::{json, Map, Value};
@@ -76,6 +77,7 @@ CHANGE PAGES AND MENUS
   deck apply  --file deck.json           replace the whole deck (checked first; "-" reads stdin)
   lang ko|en                             interface language
   idle MINUTES                           untouched this long, the tablet shows a clock (0 = never; default 10)
+  weather CITY | off                     the weather there on the idle clock and weather buttons (Open-Meteo)
   autopage on|off                        the tablet opens the page or menu for the program in front on
                                          the PC (its --apps, or else the "app" of its hotkey buttons)
   theme NAME                             colors of the tablet and the editor: black (the original), nord,
@@ -102,6 +104,7 @@ const ACTIONS: &str = r#"{
   "obs":     {"type": "obs", "cmd": "scene | record | record_pause | stream | virtualcam | replay | replay_save | mute | source", "scene": "for scene/source", "input": "for mute", "source": "for source"},
   "discord": {"type": "discord", "cmd": "mute | deafen", "note": "the Discord app's own mic / headset mute; the button turns red while on"},
   "pc":      {"type": "pc", "cmd": "lock | sleep | monitors-off | theme | mouse-speed | mouse-accel", "mode": "theme: toggle | dark | light; mouse-accel: toggle | on | off", "value": 10, "alt": 6, "note": "mouse-speed: value 1-20; with alt, pressing it again at value sets alt"},
+  "weather": {"type": "weather", "note": "shows the temperature and sky for deck.json \"weather\": {\"city\": \"Seoul\"} (also on the idle clock); a press asks again"},
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},
   "wol":     {"type": "wol", "mac": "00:11:22:33:44:55"},
@@ -329,6 +332,15 @@ fn run(args: &[String]) -> Res<Value> {
         ["idle", m] => {
             let m: i64 = m.parse().map_err(|_| "idle takes a number of minutes (0 = never)")?;
             deck["idle"] = json!(m.max(0));
+            save(&deck)
+        }
+        ["weather", city @ ..] if !city.is_empty() => {
+            let city = city.join(" ");
+            match deck.as_object_mut() {
+                Some(o) if city == "off" => { o.remove("weather"); }
+                Some(o) => { o.insert("weather".into(), json!({"city": city})); }
+                None => return Err("deck.json is not an object".into()),
+            }
             save(&deck)
         }
         ["tabs", v @ ("left" | "right" | "bottom")] => {

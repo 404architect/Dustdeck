@@ -9,7 +9,7 @@
   var TOP = 0;  // height of the page-tab row above grouped pages (set in render)
   // The key comes from pairing (kept in this browser); an old ?k= address still works once.
   var key = param('k') || recall('deck.key') || '';
-  var deck = null, page = 0, lights = {}, obs = null, discord = null, nodes = [];
+  var deck = null, page = 0, lights = {}, obs = null, discord = null, weather = null, nodes = [];
   var media = null, mediaAt = 0, player = null;
   var panel = null, notifyCount = 0;
   var nowShown = false, nowArt = null, nowPlaying = null, nowVideo = null;
@@ -2776,7 +2776,7 @@
       if (b.holdrun) onHold(d, holdHint(b), pressButton(i, d, b, sec, false, true));
       else if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
       else onTap(d, pressButton(i, d, b, sec));
-      nodes.push({ el: d, sub: sub, b: b });
+      nodes.push({ el: d, sub: sub, label: label, b: b });
     }
   }
 
@@ -2827,6 +2827,7 @@
         flash(d, ok);
         if (data && data.obs !== undefined) obs = data.obs;
         if (data && data.discord !== undefined) discord = data.discord;
+        if (data && data.weather !== undefined) weather = data.weather;
         if (data && data.lights) { lights = data.lights; applyLights(); }
         if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
         else if (b.done) toast(b.done, true);
@@ -2855,6 +2856,33 @@
     if (live) addClass(n.el, 'live');
   }
 
+  // Weather (Open-Meteo, on the PC): the sky by WMO code, as an icon and a word.
+  function sky(w) {
+    var c = w.code, k;
+    if (c === 0) k = w.day ? ['sun', T('맑음')] : ['moon', T('맑음')];
+    else if (c <= 2) k = w.day ? ['cloudsun', T('구름 조금')] : ['cloud', T('구름 조금')];
+    else if (c === 3) k = ['cloud', T('흐림')];
+    else if (c === 45 || c === 48) k = ['fog', T('안개')];
+    else if (c >= 95) k = ['storm', T('뇌우')];
+    else if ((c >= 71 && c <= 77) || c === 85 || c === 86) k = ['snow', T('눈')];
+    else k = ['rain', T('비')];
+    return { icon: k[0], word: k[1] };
+  }
+
+  // A weather button: the temperature big, the sky and today's high / low under it.
+  function applyWeather(n) {
+    var w = weather, ic = n.el.querySelector('.kicon');
+    if (!w || !w.ok || w.temp === null || w.temp === undefined) {
+      n.label.textContent = n.b.label || '';
+      n.sub.textContent = w && w.ok === false ? T('날씨를 못 받았어요') : (w ? '' : T('설정에서 도시를 정해 주세요'));
+      return;
+    }
+    var s = sky(w);
+    n.label.textContent = w.temp + '°';
+    n.sub.textContent = s.word + (w.hi !== null && w.lo !== null ? ' · ' + w.hi + '° / ' + w.lo + '°' : '');
+    if (ic && ic.getAttribute('data-sky') !== s.icon) { ic.setAttribute('data-sky', s.icon); ic.innerHTML = iconHtml(s.icon); }
+  }
+
   // Discord buttons go red while muted / deafened (as in Discord), dim while it isn't running.
   function applyDiscord(n) {
     var which = n.b.discord, on;
@@ -2872,6 +2900,7 @@
       var n = nodes[i];
       if (n.b.obs) { applyObs(n); continue; }
       if (n.b.discord) { applyDiscord(n); continue; }
+      if (n.b.weather) { applyWeather(n); continue; }
       if (!n.b.light) continue;
       var s = lights[n.b.light];
       removeClass(n.el, 'lit');
@@ -3331,6 +3360,7 @@
         lights = data.lights || {};
         obs = data.obs || null;
         discord = data.discord || null;
+        weather = data.weather || null;
         if (data.media) setMedia(data.media);
         if (data.notify) {
           if (data.notify.count !== notifyCount) { notifyCount = data.notify.count; setBadge(); }
@@ -3492,7 +3522,8 @@
 
   function tick() {
     var now = new Date();
-    setText('n-date', dateLine(now));
+    var wx = weather && weather.ok && weather.temp !== null && weather.temp !== undefined ? '   ' + sky(weather).word + ' ' + weather.temp + '°' : '';
+    setText('n-date', dateLine(now) + wx);
     var n = deck && deck.night, idle = Date.now() - lastActivity, night = false, show;
     if (n && n.start && n.end) {
       var m = now.getHours() * 60 + now.getMinutes(), s = minutes(n.start), e = minutes(n.end);

@@ -66,7 +66,14 @@ window.DECK_ICONS = {
   game: 'M6 8h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.5 1.7L15 13H9l-1.5 1.7A3 3 0 0 1 2 13v-1a4 4 0 0 1 4-4zM7 10.5v3M5.5 12h3M16 11h.01M18 13h.01',
   timer: 'M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 9v4l2.5 2M10 2h4M12 2v4M18.5 5.5l1.5 1.5',
   touchpad: 'M3 4h18v16H3zM3 15h18M12 15v5',
-  x: 'M6 6l12 12M18 6L6 18'
+  x: 'M6 6l12 12M18 6L6 18',
+  // weather (the idle clock and weather buttons)
+  cloud: 'M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z',
+  cloudsun: 'M9 3.5v1.5M3.5 9H5M5 5l1 1M13 5l-1 1M6.3 11.3A3.5 3.5 0 1 1 12 7.6M9 20h8a3.5 3.5 0 0 0 .5-7 5 5 0 0 0-9.4 1A3 3 0 0 0 9 20z',
+  rain: 'M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM8 18l-1 3M12 18l-1 3M16 18l-1 3',
+  snow: 'M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM8 19h.01M12 18h.01M16 19h.01M10 21.5h.01M14 21.5h.01',
+  fog: 'M4 9h16M6 13h12M4 17h16M8 21h8',
+  storm: 'M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM12 13l-2 4h4l-2 4'
 };
 
 window.deckIconSvg = function (name) {

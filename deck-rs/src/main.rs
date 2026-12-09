@@ -46,6 +46,7 @@ mod triggers;
 mod tray;
 mod update;
 mod util;
+mod weather;
 mod winlist;
 
 use std::thread;
