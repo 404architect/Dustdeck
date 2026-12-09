@@ -39,6 +39,7 @@ mod notify;
 mod obs;
 mod pair;
 mod pc;
+mod photos;
 #[cfg_attr(target_os = "macos", path = "mac/sound.rs")]
 mod sound;
 mod status;

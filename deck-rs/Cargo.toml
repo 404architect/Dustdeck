@@ -44,6 +44,7 @@ features = [
   "Win32_Graphics_Dwm",
   "Win32_Globalization",
   "Win32_Graphics_Gdi",
+  "Win32_Graphics_Imaging",
   "Win32_Networking_NetworkListManager",
   "Win32_Networking_WinHttp",
   "Win32_Media_Audio",

@@ -413,6 +413,10 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
            "idle": cfg.get("idle").and_then(Value::as_i64).map_or(Value::Null, |m| json!(m.max(0))),
            // the idle clock's look: {"font": "thin" | "bold" | "round" | "serif" | "mono", "size": "s" | "m" | "l" | "xl"}
            "clock": cfg.get("clock").cloned().unwrap_or(Value::Null),
+           // the photo frame behind the idle clock: only whether it is on and how often it turns
+           // (the folder stays on the PC); absent when no folder is set
+           "photos": cfg.get("photos").filter(|p| !crate::util::s(p, "folder").trim().is_empty())
+               .map_or(Value::Null, |p| json!({"seconds": p["seconds"].as_u64().filter(|s| *s >= 5).unwrap_or(30)})),
            "version": version, "pages": out})
 }
 

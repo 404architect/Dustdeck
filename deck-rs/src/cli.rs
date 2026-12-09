@@ -28,6 +28,7 @@
 #[path = "obs.rs"] mod obs;
 #[path = "pair.rs"] mod pair;
 #[path = "pc.rs"] mod pc;
+#[path = "photos.rs"] mod photos;
 #[cfg_attr(not(target_os = "macos"), path = "sound.rs")] #[cfg_attr(target_os = "macos", path = "mac/sound.rs")] mod sound;
 #[path = "status.rs"] mod status;
 #[path = "fps.rs"] mod fps;
@@ -80,6 +81,7 @@ CHANGE PAGES AND MENUS
   lang ko|en                             interface language
   idle MINUTES                           untouched this long, the tablet shows a clock (0 = never; default 10)
   weather CITY | off                     the weather there on the idle clock and weather buttons (Open-Meteo)
+  photos FOLDER [SECONDS] | off          the photo frame: that folder's pictures behind the daytime idle clock
   autopage on|off                        the tablet opens the page or menu for the program in front on
                                          the PC (its --apps, or else the "app" of its hotkey buttons)
   theme NAME                             colors of the tablet and the editor: black (the original), nord,
@@ -341,6 +343,17 @@ fn run(args: &[String]) -> Res<Value> {
             match deck.as_object_mut() {
                 Some(o) if city == "off" => { o.remove("weather"); }
                 Some(o) => { o.insert("weather".into(), json!({"city": city})); }
+                None => return Err("deck.json is not an object".into()),
+            }
+            save(&deck)
+        }
+        // the photo frame: photos FOLDER [SECONDS] | off
+        ["photos", rest @ ..] if !rest.is_empty() => {
+            let secs = rest.last().and_then(|s| s.parse::<u64>().ok()).filter(|_| rest.len() > 1);
+            let folder = if secs.is_some() { rest[..rest.len() - 1].join(" ") } else { rest.join(" ") };
+            match deck.as_object_mut() {
+                Some(o) if folder == "off" => { o.remove("photos"); }
+                Some(o) => { o.insert("photos".into(), json!({"folder": folder, "seconds": secs.unwrap_or(30).max(5)})); }
                 None => return Err("deck.json is not an object".into()),
             }
             save(&deck)

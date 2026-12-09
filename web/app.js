@@ -3603,6 +3603,83 @@
     return typeof v === 'number' ? v : 10;
   }
 
+  // ---- photo frame (deck.photos, set in the editor's clock tab): pictures from a folder on the
+  // PC behind the idle clock in the daytime, a new one every deck.photos.seconds. The PC makes
+  // each one fit this screen. The last PH_KEEP stay loaded here, so the frame keeps turning
+  // through those while the PC is off.
+  var PH_KEEP = 12;
+  var ph = { names: [], pos: 0, listAt: 0, listing: false, loading: false, ready: [], k: 0, at: 0, front: 0, on: false };
+
+  function photoList() {
+    ph.listing = true;
+    ph.listAt = Date.now();
+    request('GET', '/api/photos', null, function (status, d) {
+      ph.listing = false;
+      if (status !== 200 || !d || !d.ok || !d.list) return;
+      var names = d.list.slice(), i, j, t;
+      for (i = names.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = names[i]; names[i] = names[j]; names[j] = t; }
+      ph.names = names;
+      ph.pos = 0;
+    });
+  }
+
+  function photoLoad() {
+    if (ph.loading || !ph.names.length) return;
+    var name = ph.names[ph.pos % ph.names.length], i;
+    ph.pos++;
+    for (i = 0; i < ph.ready.length; i++) if (ph.ready[i].name === name) return;
+    var dpr = window.devicePixelRatio || 1, img = new Image();
+    var w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+    ph.loading = true;
+    img.onload = function () {
+      ph.loading = false;
+      ph.ready.push({ name: name, img: img });
+      if (ph.ready.length > PH_KEEP) ph.ready.shift();
+    };
+    img.onerror = function () { ph.loading = false; };
+    img.src = withKey('/api/photo?name=' + encodeURIComponent(name) + '&w=' + w + '&h=' + h);
+  }
+
+  function photoShow(on) {
+    if (on !== ph.on) {
+      ph.on = on;
+      $('n-photos').style.display = on ? 'block' : 'none';
+      $('night').className = $('night').className.replace(/ ?photo/g, '') + (on ? ' photo' : '');
+      if (on) ph.at = 0;
+    }
+  }
+
+  // called by tick; idle: the idle screen is up in the daytime
+  function photoTick(idle) {
+    var p = deck && deck.photos;
+    if (!p) {
+      if (ph.names.length || ph.ready.length) { ph.names = []; ph.ready = []; }
+      photoShow(false);
+      return;
+    }
+    if (!ph.listing && (!ph.listAt || Date.now() - ph.listAt > 600000)) photoList();
+    // a couple ready before the idle screen comes up, then one more for each picture shown
+    if (ph.ready.length < (idle ? PH_KEEP : 2)) photoLoad();
+    photoShow(idle && ph.ready.length > 0);
+    if (!ph.on || Date.now() - ph.at < (p.seconds || 30) * 1000) return;
+    ph.at = Date.now();
+    var item = ph.ready[ph.k % ph.ready.length];
+    ph.k++;
+    var layers = [$('n-ph0'), $('n-ph1')], back = layers[1 - ph.front], front = layers[ph.front];
+    if (front.firstChild && front.firstChild === item.img) return;  // only one picture
+    while (back.firstChild) back.removeChild(back.firstChild);
+    // fit the screen as it is now (the tablet may have turned since the picture came)
+    var im = item.img, dpr = window.devicePixelRatio || 1;
+    var f = Math.min(window.innerWidth / (im.naturalWidth / dpr), window.innerHeight / (im.naturalHeight / dpr), 1);
+    im.style.width = Math.round(im.naturalWidth / dpr * f) + 'px';
+    im.style.height = Math.round(im.naturalHeight / dpr * f) + 'px';
+    back.appendChild(im);
+    back.style.opacity = '1';
+    front.style.opacity = '0';
+    ph.front = 1 - ph.front;
+    photoLoad();
+  }
+
   function tick() {
     var now = new Date();
     var wx = weather && weather.ok && weather.temp !== null && weather.temp !== undefined ? '   ' + sky(weather).word + ' ' + weather.temp + '°' : '';
@@ -3623,8 +3700,9 @@
       if (show) drawAlarm(); else hideAlarmPanel();
       driftAt = 0;
     }
+    photoTick(show && !night);
     if (!show) return;
-    $('night').className = night ? '' : 'day';
+    $('night').className = (night ? '' : 'day') + (ph.on ? ' photo' : '');
     drawAlarm();
     if (window.deckClock) {
       var ch = window.deckClock.draw($('n-clock'), deck.clock, now, 1, night);

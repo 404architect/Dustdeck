@@ -1286,6 +1286,7 @@ function settingsPanel(part) {
     h('label', {}, T('크기')), clockSize,
     (clock.style || 'digital') === 'digital' ? [h('label', {}, T('글꼴')), clockFont] : null,
     h('label', {}, T('날씨 (도시 이름)')), cityInput(),
+    h('label', {}, T('사진 액자 (PC의 사진 폴더)')), photoFields(),
     h('label', {}, T('대기 화면이 뜨는 때')), idleSel,
     h('p', { class: 'note' }, T('태블릿을 이만큼 안 만지거나 PC가 꺼지면 검은 화면에 시계가 떠요. 누르면 돌아와요.')),
     h('label', {}, T('조금씩 움직이기 (OLED 화면 보호)')), clockMove,
@@ -1774,6 +1775,36 @@ function cityInput() {
       if (c) state.deck.weather = { city: c }; else delete state.deck.weather;
       changed();
     } });
+}
+
+// The photo frame behind the idle clock (deck.json "photos": {"folder", "seconds"}): a folder on
+// this PC and how often the picture changes. A note under it says how many pictures were found.
+function photoFields() {
+  const p = state.deck.photos || {};
+  const note = h('p', { class: 'note' });
+  const check = () => {
+    if (!state.deck.photos) { note.textContent = T('폴더를 적으면 낮 시간 대기 화면에 그 폴더 사진이 시계 뒤로 넘어가요. 밤 시간에는 시계만 떠요.'); return; }
+    note.textContent = T('사진을 찾는 중…');
+    api('/api/edit/photos').then((r) => {
+      note.textContent = r.ok ? (r.list.length ? T('사진 {n}장을 찾았어요. 최근 300장까지 섞어서 보여 줘요.').replace('{n}', r.list.length) : T('이 폴더에 사진이 없어요 (하위 폴더는 보지 않아요).')) : r.error;
+    }).catch(() => { note.textContent = ''; });
+  };
+  const folder = h('input', { type: 'text', placeholder: T('예: C:\\Users\\이름\\Pictures\\액자'), value: p.folder || '',
+    onchange: (e) => {
+      const f = e.target.value.trim().replace(/^"|"$/g, '');
+      if (f) state.deck.photos = { folder: f, seconds: (state.deck.photos && state.deck.photos.seconds) || 30 };
+      else delete state.deck.photos;
+      changed();
+      setTimeout(check, 1200);
+    } });
+  const secs = h('select', { onchange: (e) => {
+    if (!state.deck.photos) return;
+    state.deck.photos.seconds = Number(e.target.value);
+    changed();
+  } }, [10, 30, 60, 300].map((n) => h('option', { value: n, selected: (p.seconds || 30) === n ? '' : null },
+    n < 60 ? T('{n}초마다').replace('{n}', n) : T('{n}분마다').replace('{n}', n / 60))));
+  check();
+  return [folder, h('div', { class: 'row' }, secs), note];
 }
 
 function actionFields(box, type, b, refresh) {

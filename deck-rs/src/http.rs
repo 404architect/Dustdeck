@@ -166,6 +166,8 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
                 Err(e) => ok(json!({"ok": false, "error": e})),
             },
             "/api/edit/backups" => ok(editor::backups_json()),
+            // the photo frame's pictures as the saved deck finds them (the clock settings' note)
+            "/api/edit/photos" => ok(util::load_config().map(|(c, _)| crate::photos::list(&c)).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
             "/api/edit/apps" => match editor::start_apps() {
                 Ok(apps) => ok(json!({"ok": true, "apps": apps})),
                 Err(e) => ok(json!({"ok": false, "error": e})),
@@ -244,6 +246,15 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         }
         "/api/chat" => ok(crate::chat::poll(&cfg, query_param(query, "after").and_then(|a| a.parse().ok()).unwrap_or(0))),
         "/api/sound" => ok(sound::state()),
+        "/api/photos" => ok(crate::photos::list(&cfg)),
+        // one picture of the photo frame, made to fit the tablet's screen
+        "/api/photo" => {
+            let n = |k: &str| query_param(query, k).and_then(|v| v.parse::<u32>().ok()).unwrap_or(1024);
+            match crate::photos::picture(&cfg, &query_param(query, "name").unwrap_or_default(), n("w"), n("h")) {
+                Ok(body) => Reply { code: 200, body, ctype: "image/jpeg", cache: "max-age=86400" },
+                Err(e) => err(404, &e),
+            }
+        }
         "/api/status" => {
             let mut v = status::snapshot();
             if let Some(o) = v.as_object_mut() {
