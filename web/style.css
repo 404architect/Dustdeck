@@ -288,6 +288,8 @@ html, body {
 .scard:nth-child(2n) { margin-right: 0; }
 .scard.wide { width: 100%; margin-right: 0; }
 .sfgo { display: inline-block; margin-top: 8px; height: 36px; line-height: 36px; padding: 0 16px; font-size: 15px; }
+/* a card's button in its title row, at the right (the network card's speed test) */
+.stitle .scorner { float: right; margin: -6px -6px 0 8px; height: 32px; line-height: 32px; padding: 0 14px; font-size: 14px; color: #fff; }
 .sping.warm { color: #ff9f0a; }
 .sping.hot { color: #ff453a; }
 .stitle { font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.5); }

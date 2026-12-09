@@ -505,6 +505,11 @@ fn power(req: &Value) -> Res<Value> {
             crate::log!("shutdown cancelled");
             r.map_err(|_| crate::tr!("예약된 종료가 없어요", "No shutdown is scheduled"))?;
         }
+        // sleep, beside shutdown in the status tab's header
+        "sleep" => {
+            crate::log!("sleep (from tablet)");
+            crate::pc::run(&json!({"cmd": "sleep"}))?;
+        }
         _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
     }
     Ok(json!({"ok": true, "shutdown_in": power_left()}))

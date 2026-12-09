@@ -940,6 +940,25 @@
         if (powerLeft !== null) powerCmd({ cmd: 'cancel' }, btn, T('종료를 취소했어요'));
         else openPowerPicker();
       });
+      // sleep beside it: a second tap within 3 s puts the PC to sleep
+      var nap = btn.cloneNode(false), napArmed = null;
+      nap.id = 'pw-sleep';
+      nap.textContent = T('절전');
+      nap.style.marginRight = '10px';
+      btn.parentNode.appendChild(nap);  // floats to the left of PC 종료
+      onTap(nap, function () {
+        if (!napArmed) {
+          addClass(nap, 'on');
+          nap.textContent = T('한 번 더 누르면 절전');
+          napArmed = setTimeout(function () { napArmed = null; removeClass(nap, 'on'); nap.textContent = T('절전'); }, 3000);
+          return;
+        }
+        clearTimeout(napArmed);
+        napArmed = null;
+        removeClass(nap, 'on');
+        nap.textContent = T('절전');
+        powerCmd({ cmd: 'sleep' }, nap, T('PC를 절전 모드로 바꿔요'));
+      });
     } else if (type === 'capture') {
       el.firstChild.firstChild.textContent = T('스크린샷');
       btn.textContent = T('폴더 열기');
@@ -2164,7 +2183,7 @@
     // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
     list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
     if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
-    var html = fpsCard(d.fps) + card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }), meter(d.cpu));
+    var html = fpsCard(d.fps) + card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }) + ' · ' + T('{t} 켜짐', { t: fmtUptime(d.uptime) }), meter(d.cpu));
     html += card(T('메모리'), num(Math.round(d.mem_percent) + '%'), fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
     var g = d.gpu;
     if (g) {
@@ -2173,9 +2192,7 @@
         esc(g.name.replace('NVIDIA GeForce ', '')) + (g.power !== null ? ' · ' + Math.round(g.power) + 'W' : ''), meter(g.load));
       html += card(T('그래픽 메모리'), num(Math.round(vram) + '%'), (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', meter(vram));
     }
-    html += card(T('네트워크'), '<span class="sunit">↓ </span>' + num(fmtBytes(d.down) + '/s'), '↑ ' + fmtBytes(d.up) + '/s', '');
-    html += netCard(d.ping, d.speed);
-    html += card(T('켜진 시간'), '<span class="snet">' + num(fmtUptime(d.uptime)) + '</span>', T('마지막 부팅 이후'), '');
+    html += netCard(d);
     html += downloadsCard(d.downloads);
     var disks = '';
     for (var i = 0; i < d.disks.length; i++) {
@@ -2225,16 +2242,19 @@
     return '<div class="scard wide"><div class="stitle">' + T('다운로드 중') + '<span class="sage">' + T('브라우저 · 스팀') + '</span></div>' + rows + '</div>';
   }
 
-  // The internet: the time to reach Cloudflare (a ping, every 2 s) and, on request, a download speed test.
-  function netCard(ping, speed) {
-    var big = ping === null || ping === undefined ? num('—') : num(Math.round(ping) + 'ms');
-    var c = ping === null || ping === undefined ? '' : ping >= 100 ? 'hot' : ping >= 50 ? 'warm' : '';
-    var sub = ping === null || ping === undefined ? T('인터넷에 연결되지 않았어요') : T('핑 (Cloudflare까지)');
-    speed = speed || {};
-    if (speed.mbps) sub += ' · ' + T('다운로드 {n} Mbps', { n: Math.round(speed.mbps) });
-    else if (speed.age !== undefined && !speed.busy) sub += ' · ' + T('속도를 재지 못했어요');
-    var pill = '<span class="pill sfgo" id="st-speedgo">' + esc(speed.busy ? T('재는 중…') : T('속도 재기')) + '</span>';
-    return card(T('인터넷'), '<span class="sping ' + c + '">' + big + '</span>', esc(sub), pill);
+  // The network in one card: what comes in now (big), what goes out, the time to reach Cloudflare
+  // (a ping, every 2 s) and, on request, a download speed test.
+  function netCard(d) {
+    var ping = d.ping, speed = d.speed || {};
+    var sub = '↑ ' + esc(fmtBytes(d.up) + '/s') + ' · ';
+    if (ping === null || ping === undefined) sub += esc(T('인터넷 연결 안 됨'));
+    else sub += esc(T('핑')) + ' <span class="sping ' + (ping >= 100 ? 'hot' : ping >= 50 ? 'warm' : '') + '">' + Math.round(ping) + 'ms</span>';
+    if (speed.mbps) sub += ' · ' + esc(T('속도 {n} Mbps', { n: Math.round(speed.mbps) }));
+    else if (speed.age !== undefined && !speed.busy) sub += ' · ' + esc(T('속도를 재지 못했어요'));
+    // the speed test button sits in the title row, so this card is as tall as the others
+    var pill = '<span class="pill sfgo scorner" id="st-speedgo">' + esc(speed.busy ? T('재는 중…') : T('속도 재기')) + '</span>';
+    return card(T('네트워크'), '<span class="sunit">↓ </span>' + num(fmtBytes(d.down) + '/s'), sub, '<div class="smeter" style="visibility:hidden"></div>')
+      .replace('</div><div class="sbig">', pill + '</div><div class="sbig">');
   }
 
   // Frames per second of the program in front, a card like the others; none where it can't be read (a Mac).
@@ -2261,6 +2281,10 @@
       cards[i].style.marginRight = half ? (pos % 2 ? '0' : '3%') : (pos % 3 === 2 ? '0' : '3%');
     }
     if (!three && n % 2) { cards[n - 1].style.width = '100%'; cards[n - 1].style.marginRight = '0'; }
+    // one height for all of them, the tallest one's
+    var tall = 0;
+    for (i = 0; i < n; i++) { cards[i].style.height = ''; tall = Math.max(tall, cards[i].offsetHeight); }
+    for (i = 0; i < n; i++) cards[i].style.height = tall + 'px';
   }
 
   // ---- PC shutdown, from the header of the status tab: pick when, then tap it once more.

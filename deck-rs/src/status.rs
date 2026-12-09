@@ -173,7 +173,7 @@ fn disks() -> (Value, u64) {
             return (v.clone(), at.elapsed().as_secs());
         }
     }
-    let list: Vec<Value> = Disks::new_with_refreshed_list()
+    let mut list: Vec<Value> = Disks::new_with_refreshed_list()
         .iter()
         .filter(|d| !d.is_removable())
         .map(|d| {
@@ -184,6 +184,8 @@ fn disks() -> (Value, u64) {
                    "percent": if total > 0 { (used as f64 / total as f64 * 1000.0).round() / 10.0 } else { 0.0 }})
         })
         .collect();
+    // by drive letter (C, D, G...), not in the order Windows lists them
+    list.sort_by_key(|d| d["name"].as_str().unwrap_or("").to_uppercase());
     let v = json!(list);
     *cache = Some((Instant::now(), v.clone()));
     (v, 0)
