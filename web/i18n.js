@@ -795,6 +795,13 @@ var EN = {
   '속도를 재지 못했어요': "couldn't measure the speed",
   '재는 중…': 'Measuring…',
   '속도 재기': 'Speed test',
+  // Steam games
+  '스팀 게임': 'Steam game',
+  '설치된 스팀 게임을 골라 바로 실행': 'Start an installed Steam game',
+  '게임': 'Game',
+  '게임을 고르세요': 'Choose a game',
+  '설치된 스팀 게임이 없어요': 'No Steam games are installed',
+  '누르면 스팀이 그 게임을 실행해요. 버튼 그림은 스팀의 게임 아이콘이에요.': "Pressed, Steam starts the game. The picture is the game's Steam icon.",
   // weather
   '날씨': 'Weather',
   '지금 기온과 하늘, 오늘 최고·최저 기온': "Temperature, sky, today's high and low",

@@ -21,6 +21,7 @@ const TYPES = [
   ['discord', T('디스코드')],
   ['pc', T('PC 설정')],
   ['weather', T('날씨')],
+  ['steam', T('스팀 게임')],
   ['window', T('윈도우 배치')],
   ['display', T('모니터 구성')],
   ['capture', T('스크린샷')],
@@ -72,7 +73,7 @@ function buttonCat(a) {
   if (['media', 'sound', 'obs', 'discord'].includes(a.type)) return 'media';
   if (a.type === 'light') return 'file';
   if (a.type === 'run') return JSON.stringify(a).includes('LockWorkStation') ? 'alert' : 'app';
-  if (a.type === 'open') return /^https?:/i.test(t) ? 'web' : /^shell:AppsFolder|\.(exe|lnk)$/i.test(t) ? 'app' : 'file';
+  if (a.type === 'open') return /^steam:/i.test(t) ? 'app' : /^https?:/i.test(t) ? 'web' : /^shell:AppsFolder|\.(exe|lnk)$/i.test(t) ? 'app' : 'file';
   if (a.type === 'hotkey') return (a.keys || '').replace(/\s/g, '').toLowerCase() === 'win+l' ? 'alert' : 'keys';
   if (['power', 'wol', 'nas'].includes(a.type)) return 'alert';
   if (a.type === 'pc') return ['lock', 'sleep'].includes(a.cmd) ? 'alert' : 'window';
@@ -80,7 +81,7 @@ function buttonCat(a) {
   return 'keys';
 }
 const isProgram = (a) => !!a && ((a.type === 'run' && !/(rundll32|cmd|powershell|pwsh|wscript|cscript)(\.exe)?$/i.test(a.path || ''))
-  || (a.type === 'open' && /^shell:AppsFolder|\.(exe|lnk)$/i.test(a.target || '')));
+  || (a.type === 'open' && /^shell:AppsFolder|^steam:\/\/rungameid\/|\.(exe|lnk)$/i.test(a.target || '')));
 // a button's icon; "exe" is the program's own icon, which the server takes from Windows
 function buttonIcon(b) {
   if (b.icon === 'exe') return h('img', { class: 'exe', src: '/api/edit/exeicon?a=' + encodeURIComponent(JSON.stringify(b.action || {})) });
@@ -263,6 +264,7 @@ const ACTION_CARDS = [
   ['capture', T('스크린샷'), 'screenshot', T('전체 화면, 모니터 하나, 선택된 윈도우, 고른 영역, 긴 페이지를 찍어요')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
+  ['steam', T('스팀 게임'), 'game', T('설치된 스팀 게임을 골라 바로 실행')],
   ['weather', T('날씨'), 'cloudsun', T('지금 기온과 하늘, 오늘 최고·최저 기온')],
   ['pc', T('PC 설정'), 'gear', T('잠금, 절전, 모니터 끄기, 다크 모드, 마우스 속도')],
   ['discord', T('디스코드'), 'mic', T('마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요')],
@@ -1729,6 +1731,7 @@ function buttonPanel() {
 
 function editorType(a) {
   if (!a || !a.type) return 'hotkey';
+  if (a.type === 'open' && /^steam:\/\/rungameid\//i.test(a.target || '')) return 'steam';
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
@@ -1749,6 +1752,7 @@ function defaultAction(type) {
     case 'discord': return { type: 'discord', cmd: 'mute' };
     case 'pc': return { type: 'pc', cmd: 'lock' };
     case 'weather': return { type: 'weather' };
+    case 'steam': return { type: 'open', target: '' };
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'display': return { type: 'display', name: '' };
     case 'capture': return { type: 'capture', cmd: 'screen' };
@@ -1941,6 +1945,29 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'display') {
     box.replaceChildren(displayBox(a, b, refresh));
+    return;
+  }
+
+  if (type === 'steam') {
+    let games = [];
+    const sel = h('select', { onchange: (e) => {
+      const g = games.find((x) => x.appid === e.target.value);
+      if (!g) return;
+      const was = a.name;
+      a.target = 'steam://rungameid/' + g.appid;
+      if (!b.label || b.label === T('새 버튼') || b.label === T('스팀 게임') || b.label === was) b.label = g.name;
+      a.name = g.name;
+      b.icon = 'exe';
+      refresh(); renderPanel();
+    } }, h('option', { value: '' }, T('불러오는 중…')));
+    api('/api/edit/steam').then((r) => {
+      games = (r && r.games) || [];
+      const cur = (/rungameid\/(\d+)/.exec(a.target || '') || [])[1];
+      sel.replaceChildren(h('option', { value: '' }, games.length ? T('게임을 고르세요') : T('설치된 스팀 게임이 없어요')),
+        ...games.map((g) => h('option', { value: g.appid, selected: g.appid === cur }, g.name)));
+    });
+    box.replaceChildren(h('label', {}, T('게임')), sel,
+      h('p', { class: 'note' }, T('누르면 스팀이 그 게임을 실행해요. 버튼 그림은 스팀의 게임 아이콘이에요.')));
     return;
   }
 

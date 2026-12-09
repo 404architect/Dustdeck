@@ -171,6 +171,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
                 Err(e) => ok(json!({"ok": false, "error": e})),
             },
             "/api/edit/bookmarks" => ok(json!({"ok": true, "bookmarks": editor::bookmarks_json()})),
+            "/api/edit/steam" => ok(json!({"ok": true, "games": crate::downloads::steam_games()})),
             "/api/edit/browsers" => ok(json!({"ok": true, "browsers": editor::profiles_json()})),
             "/api/edit/sound" => ok(sound::state()),
             // programs with a window open now (exe names), to pick from for "app" and page "apps"

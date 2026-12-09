@@ -34,6 +34,10 @@ pub fn target(action: &Value) -> Option<String> {
             if t.get(..16).is_some_and(|p| p.eq_ignore_ascii_case("shell:AppsFolder")) {
                 return Some(t.to_string());
             }
+            // a Steam game: the icon Steam keeps for its desktop shortcut
+            if let Some(id) = t.strip_prefix("steam://rungameid/") {
+                return crate::downloads::steam_icon(id.trim_end_matches('/'));
+            }
             let p = util::expand_env(t);
             let low = p.to_lowercase();
             (low.ends_with(".exe") || low.ends_with(".lnk")).then_some(p).filter(|p| Path::new(p).exists())
@@ -83,7 +87,8 @@ pub fn category(action: &Value) -> &'static str {
         }
         "open" => {
             let t = util::s(action, "target");
-            if t.starts_with("http://") || t.starts_with("https://") { "web" }
+            if t.starts_with("steam://") { "app" }
+            else if t.starts_with("http://") || t.starts_with("https://") { "web" }
             else if target(action).is_some() || t.to_lowercase().starts_with("shell:appsfolder") { "app" }
             else { "file" }
         }

@@ -63,7 +63,8 @@ fn steam_libraries() -> Vec<PathBuf> {
             return vec![];
         }
         let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
-        PathBuf::from(String::from_utf16_lossy(&buf[..len]))
+        // Steam writes it with forward slashes; the shell (icons) wants backslashes
+        PathBuf::from(String::from_utf16_lossy(&buf[..len]).replace('/', "\\"))
     };
     #[cfg(not(windows))]
     let root = match std::env::var_os("HOME") {
@@ -127,6 +128,81 @@ fn steam() -> Vec<Value> {
     out
 }
 
+/// Installed Steam games, by name: [{"appid", "name"}] (Steam's own redistributables left out).
+pub fn steam_games() -> Vec<Value> {
+    let mut out: Vec<(String, String)> = vec![];
+    for lib in steam_libraries() {
+        let Ok(entries) = std::fs::read_dir(lib.join("steamapps")) else { continue };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(e.path()) else { continue };
+            let kv: HashMap<String, String> = vdf_pairs(&text).into_iter().collect();
+            let (Some(id), Some(n)) = (kv.get("appid"), kv.get("name")) else { continue };
+            let installed = kv.get("StateFlags").and_then(|f| f.parse::<u64>().ok()).is_some_and(|f| f & 4 != 0);
+            if installed && id != "228980" && !out.iter().any(|(i, _)| i == id) {
+                out.push((id.clone(), n.clone()));
+            }
+        }
+    }
+    out.sort_by_key(|(_, n)| n.to_lowercase());
+    out.into_iter().map(|(appid, name)| json!({"appid": appid, "name": name})).collect()
+}
+
+/// The picture for a game's button: the icon Steam keeps for desktop shortcuts (an .ico up to
+/// 256 px, named like the small icon in Steam's library cache) when there is one, otherwise the
+/// game's own program: the biggest .exe in its folder that isn't an installer or crash reporter.
+pub fn steam_icon(appid: &str) -> Option<String> {
+    if appid.is_empty() || !appid.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let libs = steam_libraries();
+    let root = libs.first()?;
+    let ico = std::fs::read_dir(root.join("appcache").join("librarycache").join(appid)).ok().and_then(|cache| {
+        cache.flatten().find_map(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            let hash = n.strip_suffix(".jpg").filter(|h| h.len() == 40 && h.chars().all(|c| c.is_ascii_hexdigit()))?;
+            let ico = root.join("steam").join("games").join(format!("{hash}.ico"));
+            ico.exists().then(|| ico.to_string_lossy().into_owned())
+        })
+    });
+    ico.or_else(|| {
+        let apps = libs.iter().map(|l| l.join("steamapps"));
+        let (apps, kv) = apps.into_iter().find_map(|a| {
+            let text = std::fs::read_to_string(a.join(format!("appmanifest_{appid}.acf"))).ok()?;
+            Some((a, vdf_pairs(&text).into_iter().collect::<HashMap<_, _>>()))
+        })?;
+        let dir = apps.join("common").join(kv.get("installdir")?);
+        let mut best: Option<(u64, PathBuf)> = None;
+        fn look(d: &Path, best: &mut Option<(u64, PathBuf)>) {
+            for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+                let n = e.file_name().to_string_lossy().to_lowercase();
+                let skip = ["unins", "crash", "redist", "setup", "vc_", "dxsetup", "report", "helper", "update"];
+                if !n.ends_with(".exe") || skip.iter().any(|k| n.contains(k)) {
+                    continue;
+                }
+                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                if best.as_ref().is_none_or(|(b, _)| size > *b) {
+                    *best = Some((size, e.path()));
+                }
+            }
+        }
+        look(&dir, &mut best);
+        if best.is_none() {
+            // games that keep the program one folder down (bind, Binaries\Win64...)
+            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten().filter(|e| e.path().is_dir()) {
+                look(&e.path(), &mut best);
+                for e2 in std::fs::read_dir(e.path()).into_iter().flatten().flatten().filter(|e| e.path().is_dir()) {
+                    look(&e2.path(), &mut best);
+                }
+            }
+        }
+        best.map(|(_, p)| p.to_string_lossy().into_owned())
+    })
+}
+
 /// {"files": [...], "steam": [...]}
 pub fn snapshot() -> Value {
     json!({"files": browser(), "steam": steam()})
@@ -147,5 +223,13 @@ mod tests {
     fn shows_this_pc() {
         eprintln!("libraries {:?}", steam_libraries());
         eprintln!("{}", snapshot());
+        let games = steam_games();
+        eprintln!("games {games:?}");
+        for g in &games {
+            eprintln!("{} icon {:?}", g["name"], steam_icon(g["appid"].as_str().unwrap()));
+        }
+        let first = games.first().expect("Steam games on this PC");
+        let png = crate::appicon::extract(&steam_icon(first["appid"].as_str().unwrap()).unwrap()).unwrap();
+        assert!(png.len() > 500);
     }
 }
