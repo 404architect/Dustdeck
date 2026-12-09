@@ -17,8 +17,8 @@ pub const MEDIA_CMDS: [&str; 9] = ["playpause", "next", "prev", "seek", "back10"
 struct Inner {
     /// the app we showed last ("Spotify" / "Music"), kept while it is paused
     last: String,
-    art_key: (String, String, String),
-    art_tries: u32,
+    /// the cover address fetched (or being fetched) last; the cover is fetched again only when it changes
+    art_url: String,
 }
 
 pub struct Media {
@@ -48,47 +48,82 @@ struct Track {
     art_url: String,
 }
 
-fn running(app: &str) -> bool {
-    std::process::Command::new("pgrep").args(["-x", app]).output().map(|o| o.status.success()).unwrap_or(false)
-}
-
 fn number(s: &str) -> f64 {
     s.trim().replace(',', ".").parse().unwrap_or(0.0)
 }
 
-/// The current track of a running app, or None when it is stopped.
-fn read(app: &'static str) -> Res<Option<Track>> {
-    // fields are separated by tabs; Spotify counts the duration in milliseconds, Music in seconds
-    let script = if app == "Spotify" {
-        "tell application \"Spotify\"\n\
-         set st to player state as text\n\
-         if st is \"stopped\" then return st\n\
-         set tr to current track\n\
-         return st & tab & (name of tr) & tab & (artist of tr) & tab & (album of tr) & tab & ((duration of tr) / 1000) & tab & player position & tab & (artwork url of tr)\n\
-         end tell"
+/// The part of the script that reads one app; "is running" never launches it. Fields are
+/// separated by tabs; Spotify counts the duration in milliseconds, Music in seconds.
+fn read_part(app: &str) -> String {
+    let (dur, art) = if app == "Spotify" {
+        ("((duration of tr) / 1000)", "(artwork url of tr)")
     } else {
-        "tell application \"Music\"\n\
-         set st to player state as text\n\
-         if st is \"stopped\" then return st\n\
-         set tr to current track\n\
-         return st & tab & (name of tr) & tab & (artist of tr) & tab & (album of tr) & tab & (duration of tr) & tab & player position & tab & \"\"\n\
-         end tell"
+        ("(duration of tr)", "\"\"")
     };
-    let out = osa(script)?;
-    let f: Vec<&str> = out.split('\t').collect();
-    if f.len() < 6 {
-        return Ok(None);
+    format!(
+        "if application \"{app}\" is running then\n\
+         try\n\
+         tell application \"{app}\"\n\
+         set st to player state as text\n\
+         if st is not \"stopped\" then\n\
+         set tr to current track\n\
+         set out to out & \"{app}\" & tab & st & tab & (name of tr) & tab & (artist of tr) & tab & (album of tr) & tab & {dur} & tab & player position & tab & {art} & linefeed\n\
+         end if\n\
+         end tell\n\
+         on error e\n\
+         set out to out & \"!\" & e & linefeed\n\
+         end try\n\
+         end if\n"
+    )
+}
+
+/// Every running player's current track, in one osascript run (a new process per app and a
+/// pgrep each made the screen lag seconds behind). Err only for a permission problem.
+fn read_all() -> Res<Vec<Track>> {
+    static SCRIPT: LazyLock<String> =
+        LazyLock::new(|| format!("set out to \"\"\n{}{}return out", read_part("Spotify"), read_part("Music")));
+    let out = osa(&SCRIPT)?;
+    let mut tracks = vec![];
+    for line in out.lines() {
+        if let Some(e) = line.strip_prefix('!') {
+            // a permission problem is worth showing; an app that is open but has no track is not
+            if e.contains("Automation") || e.contains("자동화") || e.contains("-1743") || e.contains("answer") || e.contains("응답") {
+                return Err(e.to_string());
+            }
+            continue;
+        }
+        if let Some(t) = parse(line) {
+            tracks.push(t);
+        }
     }
-    Ok(Some(Track {
+    Ok(tracks)
+}
+
+fn parse(line: &str) -> Option<Track> {
+    let f: Vec<&str> = line.split('\t').collect();
+    if f.len() < 7 {
+        return None;
+    }
+    let app = APPS.into_iter().find(|a| *a == f[0])?;
+    Some(Track {
         app,
-        playing: f[0] == "playing",
-        title: f[1].to_string(),
-        artist: f[2].to_string(),
-        album: f[3].to_string(),
-        duration: number(f[4]),
-        position: number(f[5]),
-        art_url: f.get(6).unwrap_or(&"").trim().to_string(),
-    }))
+        playing: f[1] == "playing",
+        title: f[2].to_string(),
+        artist: f[3].to_string(),
+        album: f[4].to_string(),
+        duration: number(f[5]),
+        position: number(f[6]),
+        art_url: f.get(7).unwrap_or(&"").trim().to_string(),
+    })
+}
+
+/// One app's current track, read fresh (for the ±10 s buttons).
+fn read(app: &'static str) -> Res<Option<Track>> {
+    Ok(read_all()?.into_iter().find(|t| t.app == app))
+}
+
+fn running(app: &str) -> bool {
+    osa(&format!("return application \"{app}\" is running")).map(|s| s.trim() == "true").unwrap_or(false)
 }
 
 impl Media {
@@ -98,7 +133,7 @@ impl Media {
             if let Err(e) = self.refresh() {
                 *self.state.lock().unwrap() = json!({"ok": false, "error": e});
             }
-            thread::sleep(Duration::from_secs(1));
+            thread::sleep(Duration::from_millis(500));
         });
     }
 
@@ -108,18 +143,7 @@ impl Media {
 
     /// Whatever plays now, else the app shown last, else the first one running.
     fn pick(&self) -> Res<Option<Track>> {
-        let mut tracks = vec![];
-        for app in APPS {
-            if running(app) {
-                match read(app) {
-                    Ok(Some(t)) => tracks.push(t),
-                    Ok(None) => {}
-                    // a permission problem is worth showing; an app that is open but has no track is not
-                    Err(e) if e.contains("Automation") || e.contains("자동화") || e.contains("answer") || e.contains("응답") => return Err(e),
-                    Err(_) => {}
-                }
-            }
-        }
+        let mut tracks = read_all()?;
         let last = self.inner.lock().unwrap().last.clone();
         let i = tracks.iter().position(|t| t.playing).or_else(|| tracks.iter().position(|t| t.app == last));
         Ok(match i {
@@ -133,32 +157,31 @@ impl Media {
             *self.state.lock().unwrap() = json!({"ok": true, "active": false});
             return Ok(());
         };
-        // Spotify swaps the cover a moment after the title, so look again for a few ticks.
+        // Fetch a cover only when its address changes (Spotify swaps it a moment after the title),
+        // and off this thread, so the title and position reach the tablet without waiting for it.
         let fetch = {
             let mut inner = self.inner.lock().unwrap();
             inner.last = t.app.to_string();
-            let key = (t.title.clone(), t.artist.clone(), t.album.clone());
-            if key != inner.art_key {
-                inner.art_key = key;
-                inner.art_tries = 0;
-            }
-            inner.art_tries += 1;
-            inner.art_tries <= 3
+            (inner.art_url != t.art_url).then(|| {
+                inner.art_url = t.art_url.clone();
+                t.art_url.clone()
+            })
         };
-        if fetch {
-            match cover(&t.art_url) {
-                Some((data, ctype)) => {
-                    let id = util::md5_hex(&data)[..12].to_string();
-                    let mut art = self.art.lock().unwrap();
-                    if art.0 != id {
-                        *art = (id, data, ctype);
+        if let Some(url) = fetch {
+            if url.is_empty() {
+                *self.art.lock().unwrap() = (String::new(), vec![], "image/png".into());
+            } else {
+                thread::spawn(move || {
+                    let got = cover(&url);
+                    // a newer track may have come meanwhile
+                    if MEDIA.inner.lock().unwrap().art_url != url {
+                        return;
                     }
-                }
-                None => {
-                    if self.inner.lock().unwrap().art_tries == 1 {
-                        *self.art.lock().unwrap() = (String::new(), vec![], "image/png".into());
-                    }
-                }
+                    *MEDIA.art.lock().unwrap() = match got {
+                        Some((data, ctype)) => (util::md5_hex(&data)[..12].to_string(), data, ctype),
+                        None => (String::new(), vec![], "image/png".into()),
+                    };
+                });
             }
         }
         let art_id = self.art.lock().unwrap().0.clone();
@@ -206,7 +229,7 @@ impl Media {
             "shuffle" | "repeat" | "stop" => return Err(crate::tr!("macOS에서는 쓸 수 없는 기능이에요", "Not available on macOS")),
             other => return Err(format!("unknown media cmd: {other}")),
         }
-        thread::sleep(Duration::from_millis(300));
+        thread::sleep(Duration::from_millis(150));
         self.refresh()
     }
 }
