@@ -252,6 +252,38 @@ fn set_app(key: &str, volume: Option<f64>, mute: Option<bool>) -> Res<()> {
     Ok(())
 }
 
+/// The mixer key of the program behind a media session's app id ("Chrome", "MSEdge",
+/// "SpotifyAB.SpotifyMusic_…!Spotify", "PotPlayerMini64.exe"), if it has a mixer entry now.
+pub fn app_key_for(app_id: &str) -> Option<String> {
+    let id = app_id.to_lowercase();
+    sessions().ok()?.into_keys().filter(|k| k != "system" && k.len() >= 3).find(|k| id.contains(k.as_str()))
+}
+
+/// (level 0..100, muted) of the program behind a media session's app id, as the mixer has it.
+pub fn app_level(app_id: &str) -> Option<(i64, bool)> {
+    let id = app_id.to_lowercase();
+    let groups = sessions().ok()?;
+    let (_, list) = groups.iter().find(|(k, _)| *k != "system" && k.len() >= 3 && id.contains(k.as_str()))?;
+    let v = list[0].cast::<ISimpleAudioVolume>().ok()?;
+    unsafe { Some(((v.GetMasterVolume().ok()? * 100.0).round() as i64, v.GetMute().map(|b| b.as_bool()).unwrap_or(false))) }
+}
+
+/// One app's mixer level up or down by `delta` (0..100 scale); raising it also unmutes.
+pub fn nudge_app(key: &str, delta: f64) -> Res<()> {
+    let groups = sessions()?;
+    let list = groups.get(key).ok_or_else(|| crate::tr!("그 앱의 소리를 찾지 못했어요", "Couldn't find that app's sound"))?;
+    let v = list[0].cast::<ISimpleAudioVolume>().msg()?;
+    let (cur, muted) = unsafe { (v.GetMasterVolume().msg()? as f64 * 100.0, v.GetMute().map(|b| b.as_bool()).unwrap_or(false)) };
+    set_app(key, Some((cur + delta).round().clamp(0.0, 100.0)), (delta > 0.0 && muted).then_some(false))
+}
+
+pub fn toggle_app_mute(key: &str) -> Res<()> {
+    let groups = sessions()?;
+    let list = groups.get(key).ok_or_else(|| crate::tr!("그 앱의 소리를 찾지 못했어요", "Couldn't find that app's sound"))?;
+    let muted = unsafe { list[0].cast::<ISimpleAudioVolume>().msg()?.GetMute().msg()?.as_bool() };
+    set_app(key, None, Some(!muted))
+}
+
 fn set_device(id: &str) -> Res<()> {
     util::com_init();
     let en = enumerator()?;

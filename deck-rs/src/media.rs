@@ -6,7 +6,7 @@ use crate::util::{self, round2, OrMsg, Res};
 use serde_json::{json, Value};
 use std::sync::{LazyLock, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -33,6 +33,8 @@ struct Inner {
     last_id: String,
     art_key: (String, String, String),
     art_tries: u32,
+    /// when Spotify's buttons were last read, and whether shuffle / repeat were switched off there
+    locks: (Option<Instant>, bool, bool),
 }
 
 pub struct Media {
@@ -43,7 +45,7 @@ pub struct Media {
 }
 
 pub static MEDIA: LazyLock<Media> = LazyLock::new(|| Media {
-    inner: Mutex::new(Inner { mgr: None, last_id: String::new(), art_key: Default::default(), art_tries: 0 }),
+    inner: Mutex::new(Inner { mgr: None, last_id: String::new(), art_key: Default::default(), art_tries: 0, locks: (None, false, false) }),
     state: Mutex::new(json!({"ok": false, "error": "…"})),
     art: Mutex::new((String::new(), vec![], "image/png".into())),
 });
@@ -207,9 +209,19 @@ impl Media {
             .map(|(_, v)| v.to_string())
             .unwrap_or_else(|| raw_id.split('!').next().unwrap_or("").replace(".exe", ""));
         let browser = BROWSERS.iter().any(|k| app_id.contains(k));
-        let fullscreen = browser && media_window(&app, &title).map(input::is_fullscreen).unwrap_or(false);
+        let win = if browser { media_window(&app, &title).ok() } else { None };
+        let fullscreen = win.is_some_and(input::is_fullscreen);
+        // previous / next video: when the page offers them to Windows (playlists), or YouTube's own keys
+        let youtube = win.is_some_and(|w| input::window_title(w).contains(" - YouTube"));
+        let can_next = ctl.IsNextEnabled().unwrap_or(false) || youtube;
+        let can_prev = ctl.IsPreviousEnabled().unwrap_or(false) || youtube;
         let art_id = self.art.lock().unwrap().0.clone();
+        // the app's own mixer level, which the player's volume buttons change
+        let level = crate::sound::app_level(&raw_id);
+        let (shuffle_off, repeat_off) = if app_id.contains("spotify") { self.spotify_locks() } else { (false, false) };
         *self.state.lock().unwrap() = json!({
+            "shuffle_off": shuffle_off, "repeat_off": repeat_off, "can_next": can_next, "can_prev": can_prev,
+            "volume": level.map(|l| l.0), "muted": level.map(|l| l.1),
             "ok": true, "active": true, "app": app, "title": title, "artist": artist, "album": album,
             "browser": browser, "fullscreen": fullscreen, "playing": is_playing,
             "position": round2(position), "duration": round2(duration), "art": art_id,
@@ -217,6 +229,19 @@ impl Media {
             "rate": rate.map(round2),
         });
         Ok(())
+    }
+
+    /// Whether Spotify has shuffle / repeat switched off, read from its window at most every 2 s.
+    fn spotify_locks(&self) -> (bool, bool) {
+        let (at, sh, rp) = self.inner.lock().unwrap().locks;
+        if at.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+            return (sh, rp);
+        }
+        let (sh, rp) = uia::find()
+            .map(|b| (!uia::enabled(&b.shuffle), !uia::enabled(&b.repeat)))
+            .unwrap_or((false, false));
+        self.inner.lock().unwrap().locks = (Some(Instant::now()), sh, rp);
+        (sh, rp)
     }
 
     pub fn command(&self, cmd: &str, value: Option<&Value>) -> Res<()> {
@@ -228,18 +253,49 @@ impl Media {
         // But pressing keys there means taking the focus for a moment, and a full-screen game in
         // front (StarCraft II) takes it straight back and gets the arrow keys: then seek through
         // the media session instead and leave the windows alone.
+        // Previous / next video: YouTube offers them to Windows only inside a playlist; otherwise
+        // its own keys (browser_step).
+        if (cmd == "next" || cmd == "prev") && self.snapshot()["browser"].as_bool() == Some(true) {
+            let offered = self
+                .session()?
+                .and_then(|s| {
+                    let c = s.GetPlaybackInfo().ok()?.Controls().ok()?;
+                    if cmd == "next" { c.IsNextEnabled() } else { c.IsPreviousEnabled() }.ok()
+                })
+                .unwrap_or(false);
+            if !offered {
+                return browser_step(cmd == "next");
+            }
+        }
         if (cmd == "back10" || cmd == "fwd10") && self.snapshot()["browser"].as_bool() == Some(true) && !game_in_front() {
             return browser_skip(cmd == "fwd10");
         }
         let s = self.session()?.ok_or_else(|| crate::tr!("재생 중인 음악 앱이 없어요", "No media app is playing"))?;
+        let spotify = sid(&s).to_lowercase().contains("spotify");
         let ok = match cmd {
             "playpause" => s.TryTogglePlayPauseAsync().msg()?.join().msg()?,
             "next" => s.TrySkipNextAsync().msg()?.join().msg()?,
             "prev" => s.TrySkipPreviousAsync().msg()?.join().msg()?,
             "stop" => s.TryStopAsync().msg()?.join().msg()?,
+            // Spotify says yes to the media session's requests and then ignores them: press its
+            // own buttons instead, with no window brought up.
+            "shuffle" | "repeat" if spotify => {
+                let b = uia::find().ok_or_else(|| crate::tr!("스포티파이 창을 열어 두세요", "Keep Spotify's window open"))?;
+                let el = if cmd == "shuffle" { &b.shuffle } else { &b.repeat };
+                if !uia::enabled(el) {
+                    return Err(if cmd == "shuffle" {
+                        crate::tr!("셔플이 꺼져 있어요", "Shuffle is off here")
+                    } else {
+                        crate::tr!("반복이 꺼져 있어요", "Repeat is off here")
+                    });
+                }
+                uia::press(el)?;
+                thread::sleep(Duration::from_millis(400));
+                true
+            }
             "shuffle" | "repeat" => {
                 let before = mode_of(&s, cmd);
-                let ok = if cmd == "shuffle" {
+                if cmd == "shuffle" {
                     s.TryChangeShuffleActiveAsync(before != "on").msg()?.join().msg()?
                 } else {
                     let next = match before.as_str() {
@@ -248,22 +304,6 @@ impl Media {
                         _ => Repeat::None,
                     };
                     s.TryChangeAutoRepeatModeAsync(next).msg()?.join().msg()?
-                };
-                // Spotify says yes to these requests and then ignores them: press its own keys instead.
-                let spotify = s.SourceAppUserModelId().map(|id| id.to_string().to_lowercase().contains("spotify")).unwrap_or(false);
-                if spotify {
-                    thread::sleep(Duration::from_millis(900));
-                    if mode_of(&s, cmd) == before {
-                        spotify_key(cmd)?;
-                        thread::sleep(Duration::from_millis(900));
-                        // Spotify greys these out for music videos, podcasts and some single tracks
-                        if mode_of(&s, cmd) == before {
-                            return Err(crate::tr!("스포티파이가 바꾸지 않았어요. 지금 재생 중인 것(뮤직비디오·팟캐스트 등)은 스포티파이에서도 셔플·반복이 꺼져 있어요", "Spotify didn't change it. Spotify itself turns off shuffle and repeat for what's playing (music videos, podcasts…)"));
-                        }
-                    }
-                    true
-                } else {
-                    ok
                 }
             }
             "seek" | "back10" | "fwd10" => {
@@ -286,6 +326,29 @@ impl Media {
         thread::sleep(Duration::from_millis(300));
         self.refresh()
     }
+}
+
+/// The player's volume buttons ("volup" / "voldown" / "mute"): the playing app's level in the
+/// Windows mixer (what the sound sheet's strip for it sets), not the whole PC, and with no window
+/// brought up. Falls back to the PC's volume keys when the app has no mixer entry.
+pub fn app_volume(cmd: &str) -> Res<()> {
+    util::com_init();
+    let key = MEDIA.session().ok().flatten().and_then(|s| crate::sound::app_key_for(&sid(&s)));
+    let r = match (key, cmd) {
+        (Some(k), "mute") => crate::sound::toggle_app_mute(&k),
+        (Some(k), _) => crate::sound::nudge_app(&k, if cmd == "volup" { 5.0 } else { -5.0 }),
+        (None, _) => input::send_hotkey(
+            match cmd {
+                "volup" => "volumeup",
+                "voldown" => "volumedown",
+                _ => "volumemute",
+            },
+            1,
+        ),
+    };
+    // so the reply carries the new level
+    let _ = MEDIA.refresh();
+    r
 }
 
 // ---------------------------------------------------------------- browser tab
@@ -324,22 +387,99 @@ fn mode_of(s: &Session, cmd: &str) -> String {
     .into()
 }
 
-/// Spotify's own shortcuts (Ctrl+S shuffle, Ctrl+R repeat) sent to its window, then focus goes
-/// back to the window that was in front.
-fn spotify_key(cmd: &str) -> Res<()> {
-    let hwnd = input::list_windows(Some("spotify.exe"))
-        .into_iter()
-        .map(|(w, _)| w)
-        .next()
-        .ok_or_else(|| crate::tr!("스포티파이 윈도우가 닫혀 있어요. 윈도우를 열어 두면 셔플·반복을 바꿀 수 있어요", "Spotify's window is closed. Keep it open to change shuffle and repeat"))?;
-    let previous = input::foreground();
-    input::focus_window(hwnd)?;
-    let r = input::send_letter_key(if cmd == "shuffle" { "ctrl+s" } else { "ctrl+r" });
-    if previous != 0 && previous != hwnd {
-        thread::sleep(Duration::from_millis(100));
-        let _ = input::focus_window(previous);
+fn spotify_window() -> Option<Hwnd> {
+    input::list_windows(Some("spotify.exe")).into_iter().map(|(w, _)| w).next()
+}
+
+/// Windows UI Automation, which reads and presses another app's controls without bringing its
+/// window up. Spotify's shuffle and repeat buttons (minimized is fine), which also say when
+/// Spotify has them switched off (music videos, podcasts, the autoplay after a playlist ends),
+/// as its media session doesn't; and a browser's address bar.
+mod uia {
+    use super::*;
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::UI::Accessibility::*;
+
+    pub struct Buttons {
+        pub shuffle: IUIAutomationElement,
+        pub repeat: IUIAutomationElement,
     }
-    r
+
+    pub fn enabled(el: &IUIAutomationElement) -> bool {
+        unsafe { el.CurrentIsEnabled() }.map(|b| b.as_bool()).unwrap_or(false)
+    }
+
+    /// A click: a check box is toggled, a button invoked (repeat then goes off -> all -> one).
+    pub fn press(el: &IUIAutomationElement) -> Res<()> {
+        unsafe {
+            if let Ok(t) = el.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+                return t.Toggle().msg();
+            }
+            el.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).msg()?.Invoke().msg()
+        }
+    }
+
+    /// The address of a browser window's front tab: its first text box is the address bar.
+    pub fn address(hwnd: Hwnd) -> Option<String> {
+        unsafe {
+            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            let root = ua.ElementFromHandle(HWND(hwnd as *mut _)).ok()?;
+            let cond = ua.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_EditControlTypeId.0)).ok()?;
+            let edit = root.FindFirst(TreeScope_Descendants, &cond).ok()?;
+            let v = edit.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()?;
+            v.CurrentValue().ok().map(|s| s.to_string())
+        }
+    }
+
+    /// Presses the first button in the window with one of these names. A browser starts
+    /// describing its pages only once something asks, so a first try can come back empty.
+    pub fn press_named(hwnd: Hwnd, names: &[&str]) -> bool {
+        unsafe {
+            let Ok(ua) = CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER) else { return false };
+            let Ok(root) = ua.ElementFromHandle(HWND(hwnd as *mut _)) else { return false };
+            let Ok(cond) = ua.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_ButtonControlTypeId.0)) else { return false };
+            let Ok(all) = root.FindAll(TreeScope_Descendants, &cond) else { return false };
+            for i in 0..all.Length().unwrap_or(0) {
+                let Ok(e) = all.GetElement(i) else { continue };
+                if e.CurrentName().is_ok_and(|n| names.contains(&n.to_string().as_str())) {
+                    return press(&e).is_ok();
+                }
+            }
+        }
+        false
+    }
+
+    /// The player bar, found by its shape rather than its (translated) names: shuffle, then
+    /// previous / play / next (buttons), then repeat (a check box), side by side under one parent
+    /// (the progress bar follows them there).
+    pub fn find() -> Option<Buttons> {
+        let hwnd = spotify_window()?;
+        unsafe {
+            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+            let root = ua.ElementFromHandle(HWND(hwnd as *mut _)).ok()?;
+            let boxes_cond = ua.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_CheckBoxControlTypeId.0)).ok()?;
+            let boxes = root.FindAll(TreeScope_Descendants, &boxes_cond).ok()?;
+            let walker = ua.ControlViewWalker().ok()?;
+            let any = ua.CreateTrueCondition().ok()?;
+            for i in 0..boxes.Length().ok()? {
+                let Ok(b) = boxes.GetElement(i) else { continue };
+                let Ok(parent) = walker.GetParentElement(&b) else { continue };
+                let Ok(kids) = parent.FindAll(TreeScope_Children, &any) else { continue };
+                let kids: Vec<IUIAutomationElement> = (0..kids.Length().unwrap_or(0)).filter_map(|j| kids.GetElement(j).ok()).collect();
+                let kind = |e: &IUIAutomationElement| e.CurrentControlType().ok();
+                for k in 4..kids.len() {
+                    if kind(&kids[k]) == Some(UIA_CheckBoxControlTypeId)
+                        && kids[k - 3..k].iter().all(|e| kind(e) == Some(UIA_ButtonControlTypeId))
+                    {
+                        return Some(Buttons { shuffle: kids[k - 4].clone(), repeat: kids[k].clone() });
+                    }
+                }
+            }
+        }
+        None
+    }
 }
 
 /// Keyboard shortcuts for the playing browser tab. Speed keys are YouTube's; F (fullscreen) works on
@@ -411,6 +551,46 @@ fn browser_skip(forward: bool) -> Res<()> {
         let _ = input::focus_window(previous);
     }
     Ok(())
+}
+
+/// YouTube's next / previous video in the window playing it. Shorts: its own up / down buttons
+/// are pressed, with no focus taken (Up as a key does nothing there); Down / Up keys if they
+/// can't be found. A normal video, through its keys and then focus goes back: Shift+N; back is
+/// Shift+P in a playlist, else the browser's Back (the video watched before). Shorts and normal
+/// videos look alike in the window title, and Down / Up on a normal video turn it down / up
+/// instead, so the address bar tells them apart.
+fn browser_step(forward: bool) -> Res<()> {
+    let st = MEDIA.snapshot();
+    let hwnd = media_window(util::s(&st, "app"), util::s(&st, "title"))?;
+    if !input::window_title(hwnd).contains(" - YouTube") {
+        return Err(crate::tr!("이 사이트는 다음·이전 영상으로 못 넘겨요", "This site can't skip between videos"));
+    }
+    let address = uia::address(hwnd).unwrap_or_default();
+    if address.contains("/shorts/") {
+        let names: &[&str] = if forward { &["다음 동영상", "Next video"] } else { &["이전 동영상", "Previous video"] };
+        for attempt in 0..2 {
+            if uia::press_named(hwnd, names) {
+                return Ok(());
+            }
+            if attempt == 0 {
+                thread::sleep(Duration::from_millis(800));
+            }
+        }
+    }
+    let previous = input::foreground();
+    input::focus_window(hwnd)?;
+    let r = match (address.contains("/shorts/"), forward) {
+        (true, true) => input::send_hotkey("down", 1),
+        (true, false) => input::send_hotkey("up", 1),
+        (false, true) => input::send_letter_key("shift+n"),
+        (false, false) if address.contains("list=") => input::send_letter_key("shift+p"),
+        (false, false) => input::send_hotkey("alt+left", 1),
+    };
+    if previous != 0 && previous != hwnd {
+        thread::sleep(Duration::from_millis(100));
+        let _ = input::focus_window(previous);
+    }
+    r
 }
 
 /// What the tablet gets: the session, plus whether the playing video's window is kept on top

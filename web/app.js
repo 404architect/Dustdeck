@@ -2865,14 +2865,15 @@
             '<div class="group right">' +
               '<div class="ctl small" id="pl-mute">' + ICONS.mute + '</div>' +
               '<div class="ctl small" id="pl-down">' + ICONS.down + '</div>' +
+              '<span class="vollbl" id="pl-vol"></span>' +
               '<div class="ctl small" id="pl-up">' + ICONS.up + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="controls">' +
             '<div class="ctl edge left" id="pl-back">' + ICONS.back10 + '</div>' +
-            '<div class="ctl music-only" id="pl-prev">' + ICONS.prev + '</div>' +
+            '<div class="ctl skip" id="pl-prev">' + ICONS.prev + '</div>' +
             '<div class="ctl main" id="pl-play">' + ICONS.play + '</div>' +
-            '<div class="ctl music-only" id="pl-next">' + ICONS.next + '</div>' +
+            '<div class="ctl skip" id="pl-next">' + ICONS.next + '</div>' +
             '<div class="ctl edge right" id="pl-fwd">' + ICONS.fwd10 + '</div>' +
           '</div>' +
         '</div>' +
@@ -2972,8 +2973,8 @@
   function spreadControls() {
     if (!player) return;
     var cw = $('pl-info').offsetWidth, prev = $('pl-prev'), play = $('pl-play'), next = $('pl-next');
-    if (player.browser) { prev.style.margin = next.style.margin = play.style.margin = ''; return; }
-    var edges = !hasClass(player.root, 'narrow');
+    // video keeps -10 / +10 at the edges even when narrow
+    var edges = player.browser || !hasClass(player.root, 'narrow');
     // four gaps either way: edge|prev|play|next|edge, or the two outer margins and the two inner gaps
     var used = 92 * 2 + 108 + (edges ? 96 * 2 : 0);
     var gap = Math.max(8, Math.min(72, Math.floor((cw - used) / 4)));
@@ -3027,7 +3028,7 @@
 
   // Shuffle / repeat buttons appear only when the app reports it accepts them.
   function showModes(m) {
-    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat);
+    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off;
     if (player.modes === key) return;
     player.modes = key;
     var sh = $('pl-shuffle'), rp = $('pl-repeat');
@@ -3036,6 +3037,9 @@
     if (m.shuffle) addClass(sh, 'on'); else removeClass(sh, 'on');
     if (m.repeat && m.repeat !== 'none') addClass(rp, 'on'); else removeClass(rp, 'on');
     rp.innerHTML = m.repeat === 'track' ? ICONS.repeat1 : ICONS.repeat;
+    // switched off in the app itself (Spotify: autoplay, music videos...): dimmed, still tappable to say why
+    if (m.shuffle_off) addClass(sh, 'locked'); else removeClass(sh, 'locked');
+    if (m.repeat_off) addClass(rp, 'locked'); else removeClass(rp, 'locked');
     var split = m.browser || sh.style.display !== 'none' || rp.style.display !== 'none';
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
@@ -3063,6 +3067,7 @@
   function bindCmd(id, cmd) {
     var el = $(id);
     onTap(el, function () {
+      if (hasClass(el, 'locked')) return;  // switched off in the app itself; dimmed says so
       request('POST', '/api/media', { cmd: typeof cmd === 'function' ? cmd() : cmd }, function (st, data) {
         var ok = st === 200 && data && data.ok;
         if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
@@ -3181,6 +3186,16 @@
       player.fullscreen = !!m.fullscreen;
       $('pl-fs').innerHTML = m.fullscreen ? ICONS.unfull : ICONS.full;
     }
+    // the playing app's own mixer level, between - and + (none when the PC can't tell)
+    var vol = $('pl-vol'), hasVol = typeof m.volume === 'number';
+    vol.style.display = hasVol ? '' : 'none';
+    setText('pl-vol', hasVol ? String(m.volume) : '');
+    if (m.muted) { addClass(vol, 'muted'); addClass($('pl-mute'), 'on'); }
+    else { removeClass(vol, 'muted'); removeClass($('pl-mute'), 'on'); }
+    // video: previous / next video only where the site has them (YouTube, Shorts, playlists);
+    // otherwise the place stays empty so play keeps the middle
+    $('pl-prev').style.visibility = !m.browser || m.can_prev ? '' : 'hidden';
+    $('pl-next').style.visibility = !m.browser || m.can_next ? '' : 'hidden';
     showModes(m);
     showOntop(m);
     if (player.playing !== m.playing) {

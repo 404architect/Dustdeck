@@ -502,8 +502,13 @@ fn media_post(req: &Value) -> Reply {
         };
     }
     let r = match cmd {
+        #[cfg(windows)]
+        "volup" | "voldown" | "mute" => media::app_volume(cmd),
+        #[cfg(not(windows))]
         "volup" => input::send_hotkey("volumeup", 1),
+        #[cfg(not(windows))]
         "voldown" => input::send_hotkey("volumedown", 1),
+        #[cfg(not(windows))]
         "mute" => input::send_hotkey("volumemute", 1),
         c if media::browser_key_combo(c).is_some() => media::browser_key(c),
         c if MEDIA_CMDS.contains(&c) => MEDIA.command(c, req.get("value")),

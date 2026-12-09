@@ -362,7 +362,7 @@ html, body {
 #player.stacked .controls .ctl, #player.stacked .tools .ctl.small, #player.stacked .ctl.edge { background: transparent; }
 #player.stacked .ctl.main { background: transparent; }
 #player.stacked .ctl.main svg { width: 72px; height: 72px; margin: -36px 0 0 -36px; fill: #fff; }
-#player.stacked .controls .ctl.music-only svg { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
+#player.stacked .controls .ctl.skip svg { width: 52px; height: 52px; margin: -26px 0 0 -26px; }
 #player.stacked .ctl.edge svg { width: 46px; height: 46px; margin: -23px 0 0 -23px; opacity: 0.75; }
 #player.stacked .tools .ctl.small svg { opacity: 0.7; }
 /* switched on (shuffle, repeat, pin): the glyph lights up with a small dot under it, no disc */
@@ -391,6 +391,14 @@ html, body {
   display: inline-block; vertical-align: top; min-width: 52px; text-align: center; line-height: 56px;
   font-size: 19px; font-weight: 600; color: #fff;
 }
+/* shuffle / repeat the app has switched off for what's playing */
+#player .tools .ctl.small.locked svg, #player.stacked .tools .ctl.small.locked svg { opacity: 0.25; }
+/* the playing app's volume between - and +; dimmed while that app is muted */
+#player .vollbl {
+  display: inline-block; vertical-align: top; min-width: 44px; text-align: center; line-height: 72px;
+  font-size: 19px; font-weight: 600; color: #fff;
+}
+#player .vollbl.muted { opacity: 0.4; }
 /* pin (keep the video window on top): an outlined round button in the capsule's style, filled white when on */
 #player.stacked .tools #pl-ontop {
   width: 56px; height: 56px; margin-top: 8px; border-radius: 28px; border: 1px solid rgba(255, 255, 255, 0.22);

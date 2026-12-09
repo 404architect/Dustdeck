@@ -416,8 +416,11 @@ mute, which every app that records from it hears.
 
 - Windows 10 or 11. Hotkeys can't reach a window running as administrator while Dustdeck runs as a
   normal user.
-- Spotify ignores Windows' shuffle and repeat commands, so Dustdeck presses Spotify's own keys; keep
-  Spotify's window open (minimized is fine).
+- Spotify ignores Windows' shuffle and repeat commands, so Dustdeck presses Spotify's own buttons
+  through Windows accessibility; keep Spotify's window open (minimized is fine, it doesn't come up).
+  When Spotify has them switched off (autoplay after a playlist, music videos, podcasts), they show
+  dimmed on the tablet.
+- The player's volume buttons set the playing app's own volume (as in the sound mixer), not the PC's.
 - Notifications need **Settings → Privacy → Notifications** access for apps.
 - Color themes follow published palettes: Nord, Gruvbox, Everforest, Catppuccin (Mocha and Latte),
   Tokyo Night and Solarized. Thanks to their authors. "Black" and "Paper" are Dustdeck's own.
