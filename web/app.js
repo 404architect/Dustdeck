@@ -2133,7 +2133,9 @@
       html += card(T('그래픽 메모리'), num(Math.round(vram) + '%'), (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', meter(vram));
     }
     html += card(T('네트워크'), '<span class="sunit">↓ </span>' + num(fmtBytes(d.down) + '/s'), '↑ ' + fmtBytes(d.up) + '/s', '');
+    html += netCard(d.ping, d.speed);
     html += card(T('켜진 시간'), '<span class="snet">' + num(fmtUptime(d.uptime)) + '</span>', T('마지막 부팅 이후'), '');
+    html += downloadsCard(d.downloads);
     var disks = '';
     for (var i = 0; i < d.disks.length; i++) {
       var k = d.disks[i];
@@ -2147,6 +2149,13 @@
     }
     list.innerHTML = html;
     fitCards(list);
+    var sp = $('st-speedgo');
+    if (sp) onTap(sp, function () {
+      request('POST', '/api/speedtest', {}, function (st, data) {
+        if (!(st === 200 && data && data.ok)) { flash(sp, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+      });
+      sp.textContent = T('재는 중…');
+    });
     var go = $('st-fpsgo');
     if (go) onTap(go, function () {
       request('POST', '/api/fps', {}, function (st, data) {
@@ -2154,6 +2163,37 @@
         else { flash(go, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
       });
     });
+  }
+
+  // Downloads in progress (browser files, Steam games): a wide card, only while there are some.
+  function downloadsCard(dl) {
+    var rows = '', i, f;
+    if (!dl) return '';
+    for (i = 0; i < (dl.steam || []).length; i++) {
+      f = dl.steam[i];
+      var pct = f.total ? f.done / f.total * 100 : 0;
+      rows += '<div class="sdisk"><span class="sdname">' + esc(f.name) + '</span><span class="sdval">' +
+        (f.running ? '' : T('일시정지됨') + ' · ') + Math.floor(pct) + '% · ' + fmtBytes(f.done) + ' / ' + fmtBytes(f.total) + '</span>' + meter(pct) + '</div>';
+    }
+    for (i = 0; i < (dl.files || []).length; i++) {
+      f = dl.files[i];
+      rows += '<div class="sdisk"><span class="sdname">' + esc(f.name) + '</span><span class="sdval">' + fmtBytes(f.size) +
+        (f.speed ? ' · ' + fmtBytes(f.speed) + '/s' : '') + '</span></div>';
+    }
+    if (!rows) return '';
+    return '<div class="scard wide"><div class="stitle">' + T('다운로드 중') + '<span class="sage">' + T('브라우저 · 스팀') + '</span></div>' + rows + '</div>';
+  }
+
+  // The internet: the time to reach Cloudflare (a ping, every 2 s) and, on request, a download speed test.
+  function netCard(ping, speed) {
+    var big = ping === null || ping === undefined ? num('—') : num(Math.round(ping) + 'ms');
+    var c = ping === null || ping === undefined ? '' : ping >= 100 ? 'hot' : ping >= 50 ? 'warm' : '';
+    var sub = ping === null || ping === undefined ? T('인터넷에 연결되지 않았어요') : T('핑 (Cloudflare까지)');
+    speed = speed || {};
+    if (speed.mbps) sub += ' · ' + T('다운로드 {n} Mbps', { n: Math.round(speed.mbps) });
+    else if (speed.age !== undefined && !speed.busy) sub += ' · ' + T('속도를 재지 못했어요');
+    var pill = '<span class="pill sfgo" id="st-speedgo">' + esc(speed.busy ? T('재는 중…') : T('속도 재기')) + '</span>';
+    return card(T('인터넷'), '<span class="sping ' + c + '">' + big + '</span>', esc(sub), pill);
   }
 
   // Frames per second of the program in front, a card like the others; none where it can't be read (a Mac).

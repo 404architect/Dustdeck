@@ -156,6 +156,7 @@ fn sample(r: &mut Readers) -> Value {
         "gpu": r.gpu.as_ref().map(|g| g.latest.lock().unwrap().clone()).unwrap_or(Value::Null), "down": down as f64 / dt, "up": up as f64 / dt,
         "disks": disks, "disks_age": disks_age,
         "uptime": System::uptime(),
+        "downloads": crate::downloads::snapshot(),
         "fps": match r.fps.as_mut() { Ok(f) => f.reading(), Err(e) => e.clone() },
     })
 }
@@ -188,6 +189,61 @@ fn disks() -> (Value, u64) {
     (v, 0)
 }
 
+// ---------------------------------------------------------------- internet
+
+/// How long a connection to Cloudflare (1.1.1.1, port 443) takes to open, in ms: about one
+/// round trip, without the raw sockets an ICMP ping would need. None when there is no internet.
+fn ping() -> Option<f64> {
+    let addr = std::net::SocketAddr::from(([1, 1, 1, 1], 443));
+    let t = Instant::now();
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(1)).ok()?;
+    Some((t.elapsed().as_secs_f64() * 10_000.0).round() / 10.0)
+}
+
+/// The last download speed test: when, Mbit/s (None: it failed); and whether one is running.
+static SPEED: Mutex<Option<(Instant, Option<f64>)>> = Mutex::new(None);
+static SPEED_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Downloads 25 MB from Cloudflare's speed test and times it, in the background.
+pub fn speed_test() {
+    use std::sync::atomic::Ordering;
+    if SPEED_BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    thread::spawn(|| {
+        const BYTES: usize = 25_000_000;
+        let t = Instant::now();
+        let url = format!("https://speed.cloudflare.com/__down?bytes={BYTES}");
+        #[cfg(windows)]
+        let r = crate::net::download(&url, 60);
+        #[cfg(not(windows))]
+        let r = crate::net::request("GET", &url, &[], None, 60);
+        let mbps = match r {
+            Ok(r) if r.status == 200 && r.body.len() >= BYTES / 2 => {
+                Some((r.body.len() as f64 * 8.0 / 1_000_000.0 / t.elapsed().as_secs_f64() * 10.0).round() / 10.0)
+            }
+            Ok(r) => {
+                crate::log!("speed test: answer {} with {} bytes", r.status, r.body.len());
+                None
+            }
+            Err(e) => {
+                crate::log!("speed test failed: {e}");
+                None
+            }
+        };
+        *SPEED.lock().unwrap() = Some((Instant::now(), mbps));
+        SPEED_BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
+fn speed() -> Value {
+    let busy = SPEED_BUSY.load(std::sync::atomic::Ordering::SeqCst);
+    match *SPEED.lock().unwrap() {
+        Some((at, mbps)) => json!({"busy": busy, "mbps": mbps, "age": at.elapsed().as_secs()}),
+        None => json!({"busy": busy}),
+    }
+}
+
 /// Called by the tablet's status tab every 2 s.
 pub fn snapshot() -> Value {
     let mut s = STATUS.lock().unwrap();
@@ -207,6 +263,8 @@ pub fn snapshot() -> Value {
         s.readers = Some(r);
         thread::spawn(|| loop {
             thread::sleep(Duration::from_secs(2));
+            // outside the lock: it waits on the network
+            let ms = ping();
             let mut s = STATUS.lock().unwrap();
             if s.wanted.elapsed() >= IDLE {
                 // Nobody is looking: drop the readers (the GPU helper process is killed).
@@ -217,10 +275,37 @@ pub fn snapshot() -> Value {
                 return;
             }
             if let Some(r) = s.readers.as_mut() {
-                let d = sample(r);
+                let mut d = sample(r);
+                d["ping"] = json!(ms);
                 s.data = d;
             }
         });
     }
-    s.data.clone()
+    let mut d = s.data.clone();
+    if d.is_object() {
+        d["speed"] = speed();
+    }
+    d
+}
+
+#[cfg(test)]
+mod net_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "uses the internet (downloads 25 MB)"]
+    fn ping_and_speed() {
+        let p = ping();
+        eprintln!("ping {p:?}");
+        assert!(p.is_some());
+        speed_test();
+        for _ in 0..60 {
+            thread::sleep(Duration::from_secs(1));
+            if !SPEED_BUSY.load(std::sync::atomic::Ordering::SeqCst) {
+                break;
+            }
+        }
+        eprintln!("speed {}", speed());
+        assert!(speed()["mbps"].as_f64().is_some());
+    }
 }

@@ -784,6 +784,17 @@ var EN = {
   '소스': 'Source',
   'OBS 목록 다시 읽기': 'Reload from OBS',
   'OBS의 도구 > WebSocket 서버 설정에서 서버를 켜 두세요. 같은 PC의 OBS라면 비밀번호는 자동으로 읽어요.': 'Turn on Tools > WebSocket Server Settings > Enable in OBS. For OBS on this PC the password is read automatically.',
+  // downloads card
+  '다운로드 중': 'Downloading',
+  '브라우저 · 스팀': 'Browser · Steam',
+  // internet card
+  '인터넷': 'Internet',
+  '인터넷에 연결되지 않았어요': 'No internet',
+  '핑 (Cloudflare까지)': 'Ping (to Cloudflare)',
+  '다운로드 {n} Mbps': 'download {n} Mbps',
+  '속도를 재지 못했어요': "couldn't measure the speed",
+  '재는 중…': 'Measuring…',
+  '속도 재기': 'Speed test',
   // weather
   '날씨': 'Weather',
   '지금 기온과 하늘, 오늘 최고·최저 기온': "Temperature, sky, today's high and low",

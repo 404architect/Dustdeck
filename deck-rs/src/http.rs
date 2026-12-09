@@ -343,6 +343,10 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/display" => display_cmd(util::s(req, "cmd")),
         "/api/capture" => result(capture_cmd(req).inspect_err(|e| crate::log!("capture failed: {e}"))),
         "/api/fps" => result(crate::fps::grant().map(|_| json!({"ok": true}))),
+        "/api/speedtest" => {
+            status::speed_test();
+            ok(json!({"ok": true}))
+        }
         "/api/monitors" => result(monitors_cmd(req).inspect_err(|e| crate::log!("monitors failed: {e}"))),
         "/api/sound" => result(sound::command(req).inspect_err(|e| crate::log!("sound failed: {e}"))),
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),

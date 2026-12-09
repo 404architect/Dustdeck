@@ -11,6 +11,7 @@
 #[path = "appicon.rs"] mod appicon;
 #[path = "chat.rs"] mod chat;
 #[path = "discord.rs"] mod discord;
+#[path = "downloads.rs"] mod downloads;
 #[cfg_attr(not(target_os = "macos"), path = "capture.rs")] #[cfg_attr(target_os = "macos", path = "mac/capture.rs")] mod capture;
 #[cfg_attr(not(target_os = "macos"), path = "display.rs")] #[cfg_attr(target_os = "macos", path = "mac/display.rs")] mod display;
 #[path = "editor.rs"] mod editor;
