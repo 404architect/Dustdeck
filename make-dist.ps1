@@ -41,7 +41,7 @@ Write-Host "package: $zip"
 Get-ChildItem -Recurse $out | Select-Object @{n = 'file'; e = { $_.FullName.Substring($out.Length + 1) } }, Length | Format-Table -AutoSize
 
 # --- Microsoft Store package (MSIX): the same files, plus the manifest and the logos ---
-$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kitsin\*d\makeappx.exe" -ErrorAction SilentlyContinue |
+$makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
     Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
 if (-not $makeappx) {
     Write-Warning 'Windows SDK (makeappx.exe) not found - skipped the MSIX package.'
