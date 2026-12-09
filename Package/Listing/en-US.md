@@ -50,10 +50,14 @@ Dustdeck works only on your home network. The tablet pairs with a one-time numbe
 
 After installing, open Dustdeck from the Start menu. The button editor opens and shows the address to type into the tablet's browser.
 
-## What's new in this version (2.0.14)
+## What's new in this version (2.0.21)
 
-- First release in the Microsoft Store.
-- Settings are kept in Documents\Dustdeck, where you and AI assistants can find them.
+- Media player: the volume buttons turn the playing app up and down (not the whole PC) and show its level. Spotify's shuffle and repeat work without its window popping up. YouTube gets previous / next video, Shorts included.
+- New Screenshots and Monitors pages: screen, window or part shots; monitor brightness, HDR and saved monitor setups.
+- Window layouts and monitor setups saved and switched in one tap, and game triggers that switch them when a game starts.
+- With the PC off, the tablet becomes a desk clock with an alarm.
+- Android tablets, window tiles, a new side bar on wide screens and a simpler button editor.
+- Fixes: Windows' notification service writing to disk all the time, a slow now-playing screen on old iPads, tablets in private browsing asking for the number again and again.
 
 ## Product features
 
