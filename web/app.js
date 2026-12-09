@@ -441,6 +441,7 @@
     else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks' || p.type === 'windows' || p.type === 'monitors' || p.type === 'capture') buildPanel(p.type, 0);
     else if (p.type === 'timer') buildTimer();
     else if (p.type === 'remote') buildRemote();
+    else if (p.type === 'memo') buildMemo();
     else if (p.type === 'chat') buildChat();
     else if (p.sections && p.sections.length) buildMenu(p);
     else buildGrid(p, 0, null);
@@ -450,7 +451,7 @@
     updateMedia();
   }
 
-  var PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
+  var PAGE_ICONS = { memo: 'note', notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
 
   function pageIcon(p) { return p.icon || PAGE_ICONS[p.type] || 'grid'; }
 
@@ -1776,6 +1777,48 @@
     ['copy', 'ctrl+c'], ['paste', 'ctrl+v'], ['undo', 'ctrl+z'], ['all', 'ctrl+a'],
     ['Alt+Tab', 'alt+tab'], ['Win', 'win'], ['lang', 'hangul'], ['Space', 'space']];
   var rm = null;
+
+  // The memo page: text written on the tablet (kept on the tablet, so it stays with the PC off)
+  // goes to the PC's clipboard or is typed into the window in front; what the PC copied comes back.
+  function buildMemo() {
+    var el = div('panel memo');
+    $('grid').appendChild(el);
+    panel = { type: 'memo', el: el };
+    var W = el.offsetWidth, H = el.offsetHeight, g = 20, rowH = 64;
+    var row = div('mrow');
+    var text = document.createElement('textarea');
+    text.className = 'mtext scroll';
+    text.setAttribute('placeholder', T('여기에 쓰고 아래 버튼으로 PC에 보내요'));
+    try { text.value = localStorage.getItem('deck.memo') || ''; } catch (e) { /* private mode */ }
+    text.addEventListener('input', function () { try { localStorage.setItem('deck.memo', text.value); } catch (e) { /* full */ } }, false);
+    place(row, g, g, W - 2 * g, rowH);
+    place(text, g, 2 * g + rowH, W - 2 * g, H - 3 * g - rowH);
+    el.appendChild(row);
+    el.appendChild(text);
+    var send = function (cmd, done) {
+      return function () {
+        request('POST', '/api/clip', { cmd: cmd, text: text.value }, function (st, data) {
+          if (st === 200 && data && data.ok) done(data);
+          else toast((data && data.error) || T('PC에 연결할 수 없어요'));
+        });
+      };
+    };
+    var pill = function (label, fn) { var p = div('pill', label); onTap(p, fn); row.appendChild(p); return p; };
+    pill(T('PC로 복사'), send('copy', function () { toast(T('PC 클립보드에 넣었어요. Ctrl+V로 붙여 넣어요'), true); }));
+    pill(T('PC에 바로 입력'), send('type', function () { toast(T('PC에서 지금 쓰는 칸에 입력했어요'), true); }));
+    pill(T('PC에서 가져오기'), send('get', function (d) {
+      if (!d.text) { toast(T('PC 클립보드에 글자가 없어요')); return; }
+      text.value = d.text;
+      try { localStorage.setItem('deck.memo', text.value); } catch (e) { /* full */ }
+    }));
+    pill(T('지우기'), function () {
+      if (!text.value) return;
+      if (!confirmEl || confirmEl !== row) { clearConfirm(); confirmEl = row; toast(T('한 번 더 누르면 지워요')); confirmTimer = setTimeout(clearConfirm, 3000); return; }
+      clearConfirm();
+      text.value = '';
+      try { localStorage.removeItem('deck.memo'); } catch (e) { /* private mode */ }
+    });
+  }
 
   function buildRemote() {
     var el = div('panel remote');

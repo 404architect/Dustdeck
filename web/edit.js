@@ -247,7 +247,7 @@ const KIND_NOTES = {
   capture: T('전체 화면, 모니터, 선택된 윈도우, PC에서 십자선으로 고른 영역, 긴 페이지를 찍고, 방금 찍은 곳을 다시 찍거나 몇 초마다 반복해서 찍어요. 저장 폴더도 여기서 바꿔요. 고칠 버튼이 없어요.'),
   monitors: T('모니터마다 밝기와 HDR을 바꾸고, 저장한 모니터 구성으로 바꿔요. 밝기는 모니터 메뉴에서 DDC/CI가 켜져 있어야 해요. 고칠 버튼이 없어요.'),
 };
-const PAGE_ICONS = { notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
+const PAGE_ICONS = { memo: 'note', notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
 const pageIcon = (p) => p.icon || PAGE_ICONS[p.type] || 'grid';
 
 // The big cards shown when a slot is empty: what the new button should do.
@@ -292,6 +292,7 @@ const PAGE_CARDS = [
   ['monitors', T('모니터'), 'monitor', T('밝기 · HDR · 모니터 구성')],
   ['capture', T('스크린샷'), 'screenshot', T('전체 · 윈도우 · 영역 · 스크롤 · 반복 캡처')],
   ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
+  ['memo', T('메모'), 'note', T('태블릿에서 쓴 글을 PC로 보내고, PC에서 복사한 글을 가져와요')],
   ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
   ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
 ];

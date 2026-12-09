@@ -22,6 +22,7 @@ mod lights;
 #[cfg_attr(target_os = "macos", path = "mac/media.rs")]
 mod media;
 mod chat;
+mod clip;
 #[cfg_attr(target_os = "macos", path = "mac/display.rs")]
 mod display;
 mod discord;

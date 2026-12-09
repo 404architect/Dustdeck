@@ -767,6 +767,13 @@ html, body {
 
 /* timer and stopwatch: two cards, side by side when the page is wide, else one above the other */
 .panel.timer { left: 0; padding: 0; }
+/* the memo page: its buttons on top (the on-screen keyboard covers the bottom), the text below */
+.panel.memo { left: 0; padding: 0; }
+.mrow { position: absolute; white-space: nowrap; overflow: hidden; }
+.mrow .pill { height: 64px; line-height: 64px; padding: 0 22px; margin: 0 12px 0 0; font-size: 19px; }
+.mtext { position: absolute; box-sizing: border-box; margin: 0; border: 0; border-radius: 20px; padding: 18px 20px;
+  background: rgba(255, 255, 255, 0.045); color: #eceef1; font: 22px/1.45 -apple-system, "Segoe UI", sans-serif;
+  resize: none; outline: none; -webkit-appearance: none; }
 .tmcard { position: absolute; left: 20px; right: 20px; border-radius: 20px; background: rgba(255, 255, 255, 0.045); overflow: hidden; }
 .tmcard.tmt { top: 20px; height: -webkit-calc(50% - 30px); height: calc(50% - 30px); }
 .tmcard.tms { bottom: 20px; height: -webkit-calc(50% - 30px); height: calc(50% - 30px); }

@@ -795,6 +795,18 @@ var EN = {
   '속도를 재지 못했어요': "couldn't measure the speed",
   '재는 중…': 'Measuring…',
   '속도 재기': 'Speed test',
+  // memo page
+  '메모': 'Memo',
+  '여기에 쓰고 아래 버튼으로 PC에 보내요': 'Write here and send it to the PC with the buttons',
+  'PC로 복사': 'Copy to PC',
+  'PC에 바로 입력': 'Type on PC',
+  'PC에서 가져오기': 'Get from PC',
+  'PC 클립보드에 넣었어요. Ctrl+V로 붙여 넣어요': "On the PC's clipboard: paste with Ctrl+V",
+  'PC에서 지금 쓰는 칸에 입력했어요': 'Typed into the PC',
+  'PC 클립보드에 글자가 없어요': "There's no text on the PC's clipboard",
+  '한 번 더 누르면 지워요': 'Tap again to clear',
+  '메모 · PC 클립보드': 'Memo · PC clipboard',
+  '태블릿에서 쓴 글을 PC로 보내고, PC에서 복사한 글을 가져와요': 'Send text written on the tablet to the PC, and get what the PC copied',
   // Steam games
   '스팀 게임': 'Steam game',
   '설치된 스팀 게임을 골라 바로 실행': 'Start an installed Steam game',

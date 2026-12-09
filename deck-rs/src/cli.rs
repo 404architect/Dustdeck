@@ -10,6 +10,7 @@
 #[path = "actions.rs"] mod actions;
 #[path = "appicon.rs"] mod appicon;
 #[path = "chat.rs"] mod chat;
+#[path = "clip.rs"] mod clip;
 #[path = "discord.rs"] mod discord;
 #[path = "downloads.rs"] mod downloads;
 #[cfg_attr(not(target_os = "macos"), path = "capture.rs")] #[cfg_attr(target_os = "macos", path = "mac/capture.rs")] mod capture;
@@ -414,7 +415,7 @@ fn run(args: &[String]) -> Res<Value> {
         ["page", "add"] => {
             let name = a.need("name")?;
             let ty = a.get("type").unwrap_or("buttons");
-            if !["buttons", "player", "sound", "notify", "status", "bookmarks", "windows", "timer", "remote", "chat"].contains(&ty) {
+            if !["buttons", "player", "sound", "notify", "status", "bookmarks", "windows", "timer", "remote", "chat", "memo"].contains(&ty) {
                 return Err(format!("unknown page type '{ty}'"));
             }
             let mut p = json!({"name": name});
