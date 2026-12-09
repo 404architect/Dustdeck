@@ -3222,7 +3222,7 @@
 
   // Shuffle / repeat buttons appear only when the app reports it accepts them.
   function showModes(m) {
-    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off + '|' + String(m.liked);
+    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off + '|' + String(m.liked) + '|' + !!m.like_off;
     if (player.modes === key) return;
     player.modes = key;
     var sh = $('pl-shuffle'), rp = $('pl-repeat');
@@ -3236,9 +3236,11 @@
     if (m.repeat_off) addClass(rp, 'locked'); else removeClass(rp, 'locked');
     // Spotify's heart: filled once the song is in Liked Songs
     var lk = $('pl-like');
-    lk.style.display = m.liked === null || m.liked === undefined ? 'none' : '';
+    lk.style.display = (m.liked === null || m.liked === undefined) && !m.like_off ? 'none' : '';
     lk.innerHTML = m.liked ? ICONS.heartfull : ICONS.heart;
     if (m.liked) addClass(lk, 'on'); else removeClass(lk, 'on');
+    // Spotify minimized: the heart can't be read then; tapping it says so
+    if (m.like_off) addClass(lk, 'locked'); else removeClass(lk, 'locked');
     var split = m.browser || sh.style.display !== 'none' || rp.style.display !== 'none';
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
@@ -3266,7 +3268,10 @@
   function bindCmd(id, cmd) {
     var el = $(id);
     onTap(el, function () {
-      if (hasClass(el, 'locked')) return;  // switched off in the app itself; dimmed says so
+      if (hasClass(el, 'locked')) {  // switched off in the app itself; dimmed says so
+        if (id === 'pl-like') toast(T('스포티파이 창이 최소화돼 있으면 하트를 쓸 수 없어요. 창을 열어 두면 돼요.'));
+        return;
+      }
       request('POST', '/api/media', { cmd: typeof cmd === 'function' ? cmd() : cmd }, function (st, data) {
         var ok = st === 200 && data && data.ok;
         if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }

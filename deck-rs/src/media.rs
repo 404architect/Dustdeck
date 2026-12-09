@@ -219,9 +219,13 @@ impl Media {
         let art_id = self.art.lock().unwrap().0.clone();
         // the app's own mixer level, which the player's volume buttons change
         let level = crate::sound::app_level(&raw_id);
-        let (shuffle_off, repeat_off, liked) = if app_id.contains("spotify") { self.spotify_locks(&title) } else { (false, false, None) };
+        let spotify = app_id.contains("spotify");
+        let (shuffle_off, repeat_off, liked) = if spotify { self.spotify_locks(&title) } else { (false, false, None) };
+        // Minimized, Spotify stops telling Windows about its window (it still names the song
+        // before): the heart can't be read or pressed then, so the tablet shows it dimmed
+        let like_off = spotify && liked.is_none() && spotify_window().is_some_and(input::is_minimized);
         *self.state.lock().unwrap() = json!({
-            "liked": liked,
+            "liked": liked, "like_off": like_off,
             "shuffle_off": shuffle_off, "repeat_off": repeat_off, "can_next": can_next, "can_prev": can_prev,
             "volume": level.map(|l| l.0), "muted": level.map(|l| l.1),
             "ok": true, "active": true, "app": app, "title": title, "artist": artist, "album": album,
