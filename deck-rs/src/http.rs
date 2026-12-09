@@ -222,7 +222,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
             "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
             "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null },
-            "weather": crate::weather::snapshot(&cfg),
+            "weather": crate::weather::snapshot(&cfg), "pc": crate::pc::snapshot(),
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
             "update": crate::update::available(&cfg),
             "windone": crate::winlist::done(),
@@ -424,7 +424,7 @@ fn press(req: &Value) -> Reply {
             crate::log!("press: {label}");
             ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg),
                        "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null },
-                       "weather": crate::weather::snapshot(&cfg), "note": crate::pc::take_note()}))
+                       "weather": crate::weather::snapshot(&cfg), "note": crate::pc::take_note(), "pc": crate::pc::snapshot()}))
         }
         Err(e) => {
             crate::log!("press failed: {label} {e}");

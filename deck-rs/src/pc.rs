@@ -75,6 +75,17 @@ pub fn run(action: &Value) -> Res<()> {
     }
 }
 
+/// What the tablet shows on these buttons: {"accel": on, "dark": apps dark, "speed": 1..20}.
+#[cfg(windows)]
+pub fn snapshot() -> Value {
+    serde_json::json!({"accel": imp::mouse_accel().ok(), "dark": imp::is_dark(), "speed": imp::mouse_speed().ok()})
+}
+
+#[cfg(not(windows))]
+pub fn snapshot() -> Value {
+    Value::Null
+}
+
 #[cfg(windows)]
 fn mode_all(action: &Value) -> bool {
     util::s(action, "scope") != "apps"

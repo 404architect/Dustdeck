@@ -9,7 +9,7 @@
   var TOP = 0;  // height of the page-tab row above grouped pages (set in render)
   // The key comes from pairing (kept in this browser); an old ?k= address still works once.
   var key = param('k') || recall('deck.key') || '';
-  var deck = null, page = 0, lights = {}, obs = null, discord = null, weather = null, nodes = [];
+  var deck = null, page = 0, lights = {}, obs = null, discord = null, weather = null, pcState = null, nodes = [];
   var media = null, mediaAt = 0, player = null;
   var panel = null, notifyCount = 0;
   var nowShown = false, nowArt = null, nowPlaying = null, nowVideo = null;
@@ -2911,6 +2911,7 @@
         if (data && data.obs !== undefined) obs = data.obs;
         if (data && data.discord !== undefined) discord = data.discord;
         if (data && data.weather !== undefined) weather = data.weather;
+        if (data && data.pc !== undefined) pcState = data.pc;
         if (data && data.lights) { lights = data.lights; applyLights(); }
         if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
         else if (b.done) toast(b.done, true);
@@ -2979,12 +2980,30 @@
     else n.sub.textContent = on ? T('마이크 꺼짐') : T('마이크 켜짐');
   }
 
+  // PC setting buttons say their state: dark mode and pointer acceleration light up while on,
+  // the pointer speed shows the speed now
+  function applyPc(n) {
+    var s = pcState, c = n.b.pc;
+    removeClass(n.el, 'lit');
+    if (!s) { n.sub.textContent = n.b.sub || ''; return; }
+    if (c === 'theme') {
+      if (s.dark) addClass(n.el, 'lit');
+      n.sub.textContent = s.dark ? T('지금 다크') : T('지금 라이트');
+    } else if (c === 'mouse-accel' && s.accel !== null && s.accel !== undefined) {
+      if (s.accel) addClass(n.el, 'lit');
+      n.sub.textContent = s.accel ? T('가속 켜짐') : T('가속 꺼짐');
+    } else if (c === 'mouse-speed' && s.speed) {
+      n.sub.textContent = T('지금 속도 ') + s.speed;
+    }
+  }
+
   function applyLights() {
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
       if (n.b.obs) { applyObs(n); continue; }
       if (n.b.discord) { applyDiscord(n); continue; }
       if (n.b.weather) { applyWeather(n); continue; }
+      if (n.b.pc) { applyPc(n); continue; }
       if (!n.b.light) continue;
       var s = lights[n.b.light];
       removeClass(n.el, 'lit');
@@ -3445,6 +3464,7 @@
         obs = data.obs || null;
         discord = data.discord || null;
         weather = data.weather || null;
+        pcState = data.pc || null;
         if (data.media) setMedia(data.media);
         if (data.notify) {
           if (data.notify.count !== notifyCount) { notifyCount = data.notify.count; setBadge(); }

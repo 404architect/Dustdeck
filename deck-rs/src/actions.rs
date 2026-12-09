@@ -336,6 +336,10 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
         if util::s(&a, "type") == "weather" {
             item["weather"] = json!(true);
         }
+        // dark mode and pointer acceleration light up while on; the pointer speed shows its number
+        if util::s(&a, "type") == "pc" && ["theme", "mouse-accel", "mouse-speed"].contains(&util::s(&a, "cmd")) {
+            item["pc"] = json!(util::s(&a, "cmd"));
+        }
         // Discord buttons light up while muted / deafened
         if util::s(&a, "type") == "discord" {
             item["discord"] = json!(if util::s(&a, "cmd") == "deafen" { "deafen" } else { "mute" });
