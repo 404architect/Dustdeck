@@ -2914,6 +2914,7 @@
         if (data && data.lights) { lights = data.lights; applyLights(); }
         if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
         else if (b.done) toast(b.done, true);
+        else if (data.note) toast(data.note, true);
       });
     };
   }

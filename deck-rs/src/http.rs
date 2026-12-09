@@ -424,7 +424,7 @@ fn press(req: &Value) -> Reply {
             crate::log!("press: {label}");
             ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg),
                        "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null },
-                       "weather": crate::weather::snapshot(&cfg)}))
+                       "weather": crate::weather::snapshot(&cfg), "note": crate::pc::take_note()}))
         }
         Err(e) => {
             crate::log!("press failed: {label} {e}");

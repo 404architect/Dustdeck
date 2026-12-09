@@ -2022,7 +2022,9 @@ function actionFields(box, type, b, refresh) {
     const speed = (label, key, def) => [h('label', {}, label), h('input', { type: 'number', min: 1, max: 20, value: a[key] || def,
       oninput: (e) => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 20) a[key] = v; else if (key === 'alt' && !e.target.value) delete a.alt; refresh(); } })];
     const drawMore = () => more.replaceChildren(...(
-      a.cmd === 'theme' ? select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 다크 ↔ 라이트')], ['dark', T('다크 모드로')], ['light', T('라이트 모드로')]]) :
+      a.cmd === 'theme' ? [...select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 다크 ↔ 라이트')], ['dark', T('다크 모드로')], ['light', T('라이트 모드로')]]),
+        ...select(T('바꾸는 범위'), 'scope', [['all', T('앱과 작업 표시줄 모두')], ['apps', T('앱만 (작업 표시줄은 그대로)')]]),
+        h('p', { class: 'note' }, T('라이트로 돌아올 때 작업 표시줄은 다크로 바꾸기 전 색으로 돌아가요.'))] :
       a.cmd === 'mouse-accel' ? select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 켜기 ↔ 끄기')], ['on', T('켜기')], ['off', T('끄기')]]) :
       a.cmd === 'mouse-speed' ? [...speed(T('속도 (1~20, 윈도우 기본 10)'), 'value', 10), ...speed(T('다시 누르면 이 속도로 (비워 두면 안 바꿔요)'), 'alt', ''),
         h('p', { class: 'note' }, T('게임용 속도와 평소 속도를 번갈아 쓸 때 좋아요. 마우스 자체의 DPI는 마우스 프로그램에서만 바뀌어요.'))] : []));

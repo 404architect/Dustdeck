@@ -82,14 +82,29 @@ fn place(city: &str) -> Result<(String, f64, f64), String> {
     }
     let lang = crate::i18n::code();
     let found = get(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language={lang}&format=json", encode(city)))?;
-    let r = found.get("results").and_then(|r| r.get(0)).ok_or_else(|| crate::tr!("'{city}'을(를) 찾지 못했어요", "Couldn't find '{city}'"))?;
-    let p = (
-        util::s(r, "name").to_string(),
-        r["latitude"].as_f64().ok_or("no latitude")?,
-        r["longitude"].as_f64().ok_or("no longitude")?,
-    );
+    let p = match found.get("results").and_then(|r| r.get(0)) {
+        Some(r) => (
+            util::s(r, "name").to_string(),
+            r["latitude"].as_f64().ok_or("no latitude")?,
+            r["longitude"].as_f64().ok_or("no longitude")?,
+        ),
+        // Open-Meteo knows many cities only by their English name (not "서울"): ask OpenStreetMap
+        None => osm(city, lang).ok_or_else(|| crate::tr!("'{city}'을(를) 찾지 못했어요", "Couldn't find '{city}'"))?,
+    };
     PLACES.lock().unwrap().push((city.to_string(), p.clone()));
     Ok(p)
+}
+
+/// A place by any name, from OpenStreetMap's Nominatim (one ask per city while Dustdeck runs:
+/// the answer is kept in PLACES). The name stays as the user wrote it.
+fn osm(city: &str, lang: &str) -> Option<(String, f64, f64)> {
+    let url = format!("https://nominatim.openstreetmap.org/search?q={}&format=json&limit=1&accept-language={lang}", encode(city));
+    let ua = [("User-Agent".to_string(), "Dustdeck".to_string())];
+    let r = crate::net::request("GET", &url, &ua, None, 10).ok().filter(|r| r.status == 200)?;
+    let v: Value = serde_json::from_slice(&r.body).ok()?;
+    let first = v.get(0)?;
+    let num = |k: &str| first[k].as_str().and_then(|t| t.parse::<f64>().ok());
+    Some((city.to_string(), num("lat")?, num("lon")?))
 }
 
 fn fetch(city: &str) -> Result<Value, String> {
@@ -116,7 +131,7 @@ mod tests {
     #[test]
     #[ignore = "asks Open-Meteo over the internet"]
     fn seoul_has_weather() {
-        let v = fetch("Seoul").unwrap();
+        let v = fetch("서울").unwrap();
         eprintln!("{v}");
         assert!(v["temp"].is_i64() && v["code"].is_i64());
     }

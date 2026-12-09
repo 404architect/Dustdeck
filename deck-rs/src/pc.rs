@@ -2,13 +2,31 @@
 //! speed and its acceleration ("Enhance pointer precision").
 //!
 //! {"type": "pc", "cmd": "lock" | "sleep" | "monitors-off"}
-//! {"type": "pc", "cmd": "theme", "mode": "toggle" (default) | "dark" | "light"}
+//! {"type": "pc", "cmd": "theme", "mode": "toggle" (default) | "dark" | "light", "scope": "all" (default) | "apps"}:
+//!   "all" also turns the taskbar and Start ("Windows mode") dark, and back to what they were
+//!   before (kept in theme-windows.txt); "apps" only the app mode
 //! {"type": "pc", "cmd": "mouse-speed", "value": 1..20, "alt": 1..20}: sets the speed; with
 //!   "alt", pressing it again while the speed is "value" sets "alt" (a game speed and a desktop one)
 //! {"type": "pc", "cmd": "mouse-accel", "mode": "toggle" (default) | "on" | "off"}
 
 use crate::util::{self, Res};
 use serde_json::Value;
+use std::cell::RefCell;
+
+thread_local! {
+    /// What the last press here changed, in words for the tablet (see take_note).
+    static NOTE: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn note(text: String) {
+    NOTE.with(|n| *n.borrow_mut() = Some(text));
+}
+
+/// The words of what the last press on this thread changed ("Pointer speed 12"), once.
+pub fn take_note() -> Option<String> {
+    NOTE.with(|n| n.borrow_mut().take())
+}
 
 #[cfg(not(windows))]
 pub fn run(_action: &Value) -> Res<()> {
@@ -28,7 +46,9 @@ pub fn run(action: &Value) -> Res<()> {
                 "light" => false,
                 _ => !imp::is_dark(),
             };
-            imp::set_dark(dark)
+            imp::set_dark(dark, mode_all(action))?;
+            note(if dark { crate::tr!("다크 모드로 바꿨어요", "Switched to dark mode") } else { crate::tr!("라이트 모드로 바꿨어요", "Switched to light mode") });
+            Ok(())
         }
         "mouse-speed" => {
             let get = |k: &str| action.get(k).and_then(Value::as_u64).map(|v| v.clamp(1, 20) as u32);
@@ -37,7 +57,9 @@ pub fn run(action: &Value) -> Res<()> {
                 Some(alt) if imp::mouse_speed()? == value => alt,
                 _ => value,
             };
-            imp::set_mouse_speed(to)
+            imp::set_mouse_speed(to)?;
+            note(crate::tr!("마우스 속도 {to} (1~20)", "Pointer speed {to} (1-20)"));
+            Ok(())
         }
         "mouse-accel" => {
             let on = match mode {
@@ -45,10 +67,17 @@ pub fn run(action: &Value) -> Res<()> {
                 "off" => false,
                 _ => !imp::mouse_accel()?,
             };
-            imp::set_mouse_accel(on)
+            imp::set_mouse_accel(on)?;
+            note(if on { crate::tr!("마우스 가속 켰어요", "Pointer acceleration on") } else { crate::tr!("마우스 가속 껐어요", "Pointer acceleration off") });
+            Ok(())
         }
         c => Err(crate::tr!("모르는 PC 명령: {c}", "Unknown PC command: {c}")),
     }
+}
+
+#[cfg(windows)]
+fn mode_all(action: &Value) -> bool {
+    util::s(action, "scope") != "apps"
 }
 
 #[cfg(windows)]
@@ -85,21 +114,41 @@ mod imp {
 
     /// Apps in dark mode ("Choose your app mode").
     pub fn is_dark() -> bool {
-        let mut v = 1u32;
-        let mut n = 4u32;
-        let r = unsafe {
-            RegGetValueW(HKEY_CURRENT_USER, PERSONALIZE, w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some((&mut v as *mut u32).cast()), Some(&mut n))
-        };
-        r.is_ok() && v == 0
+        read(w!("AppsUseLightTheme")) == Some(0)
     }
 
-    /// Apps dark or light ("Choose your app mode"), then everyone told, as Settings does. The
-    /// taskbar and Start ("Windows mode") are left as they are: many keep those dark with light apps.
-    pub fn set_dark(dark: bool) -> Res<()> {
-        let light: u32 = if dark { 0 } else { 1 };
-        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PERSONALIZE, w!("AppsUseLightTheme"), REG_DWORD.0, Some((&light as *const u32).cast()), 4) };
+    fn read(name: windows::core::PCWSTR) -> Option<u32> {
+        let (mut v, mut n) = (0u32, 4u32);
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, PERSONALIZE, name, RRF_RT_REG_DWORD, None, Some((&mut v as *mut u32).cast()), Some(&mut n)) }
+            .is_ok()
+            .then_some(v)
+    }
+
+    fn write(name: windows::core::PCWSTR, v: u32) -> Res<()> {
+        let r = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, PERSONALIZE, name, REG_DWORD.0, Some((&v as *const u32).cast()), 4) };
         if r.is_err() {
             return Err(crate::tr!("다크 모드를 바꾸지 못했어요", "Couldn't switch dark mode"));
+        }
+        Ok(())
+    }
+
+    /// Apps dark or light ("Choose your app mode"); with `all`, the Windows mode (taskbar, Start)
+    /// too. Going dark keeps the Windows mode as it was in theme-windows.txt, and going light
+    /// puts back exactly that; with nothing kept (it was dark already, or turned dark elsewhere)
+    /// the Windows mode stays as it is. Then everyone is told, as Settings does.
+    pub fn set_dark(dark: bool, all: bool) -> Res<()> {
+        let kept = util::data_dir().join("theme-windows.txt");
+        write(w!("AppsUseLightTheme"), if dark { 0 } else { 1 })?;
+        if all {
+            if dark {
+                if let Some(was) = read(w!("SystemUsesLightTheme")).filter(|v| *v != 0) {
+                    let _ = std::fs::write(&kept, was.to_string());
+                    write(w!("SystemUsesLightTheme"), 0)?;
+                }
+            } else if let Some(was) = std::fs::read_to_string(&kept).ok().and_then(|t| t.trim().parse::<u32>().ok()) {
+                write(w!("SystemUsesLightTheme"), was)?;
+                let _ = std::fs::remove_file(&kept);
+            }
         }
         unsafe {
             SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").as_ptr() as isize), SMTO_ABORTIFHUNG, 1000, None);
