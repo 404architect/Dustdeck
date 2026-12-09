@@ -46,8 +46,6 @@
       '<path d="M9.2 11.8l5.6 5.6M14.8 11.8l-5.6 5.6" class="line heavy"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" class="line"/></svg>',
     unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" class="line"/></svg>',
-    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z" class="line heavy"/></svg>',
-    heartfull: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></svg>',
     note: '<svg viewBox="0 0 24 24"><path d="M9 4v11.3A3.5 3.5 0 1 0 11 18.5V8h7V4z"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8C14.3 15 15.5 16 17.5 16H21' +
       'M3 16h3.5c2 0 3.2-1 4.3-2.6M13.2 9.6C14.3 8 15.5 7 17.5 7H21M18.5 4.5L21 7l-2.5 2.5M18.5 13.5L21 16l-2.5 2.5" class="line heavy"/></svg>',
@@ -3044,7 +3042,6 @@
             '<div class="group left music-only">' +
               '<div class="ctl small" id="pl-shuffle">' + ICONS.shuffle + '</div>' +
               '<div class="ctl small" id="pl-repeat">' + ICONS.repeat + '</div>' +
-              '<div class="ctl small" id="pl-like">' + ICONS.heart + '</div>' +
             '</div>' +
             '<div class="group left video-only">' +
               '<div class="speedcap"><div class="ctl speed" id="pl-slower">−</div>' +
@@ -3116,7 +3113,6 @@
     });
     bindCmd('pl-shuffle', 'shuffle');
     bindCmd('pl-repeat', 'repeat');
-    bindCmd('pl-like', 'like');
     bindCmd('pl-mute', 'mute');
     bindRepeat('pl-down', 'voldown');
     bindRepeat('pl-up', 'volup');
@@ -3222,7 +3218,7 @@
 
   // Shuffle / repeat buttons appear only when the app reports it accepts them.
   function showModes(m) {
-    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off + '|' + String(m.liked) + '|' + !!m.like_off;
+    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off;
     if (player.modes === key) return;
     player.modes = key;
     var sh = $('pl-shuffle'), rp = $('pl-repeat');
@@ -3234,13 +3230,6 @@
     // switched off in the app itself (Spotify: autoplay, music videos...): dimmed, still tappable to say why
     if (m.shuffle_off) addClass(sh, 'locked'); else removeClass(sh, 'locked');
     if (m.repeat_off) addClass(rp, 'locked'); else removeClass(rp, 'locked');
-    // Spotify's heart: filled once the song is in Liked Songs
-    var lk = $('pl-like');
-    lk.style.display = (m.liked === null || m.liked === undefined) && !m.like_off ? 'none' : '';
-    lk.innerHTML = m.liked ? ICONS.heartfull : ICONS.heart;
-    if (m.liked) addClass(lk, 'on'); else removeClass(lk, 'on');
-    // Spotify minimized: the heart can't be read then; tapping it says so
-    if (m.like_off) addClass(lk, 'locked'); else removeClass(lk, 'locked');
     var split = m.browser || sh.style.display !== 'none' || rp.style.display !== 'none';
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
@@ -3268,10 +3257,7 @@
   function bindCmd(id, cmd) {
     var el = $(id);
     onTap(el, function () {
-      if (hasClass(el, 'locked')) {  // switched off in the app itself; dimmed says so
-        if (id === 'pl-like') toast(T('스포티파이 창이 최소화돼 있으면 하트를 쓸 수 없어요. 창을 열어 두면 돼요.'));
-        return;
-      }
+      if (hasClass(el, 'locked')) return;  // switched off in the app itself; dimmed says so
       request('POST', '/api/media', { cmd: typeof cmd === 'function' ? cmd() : cmd }, function (st, data) {
         var ok = st === 200 && data && data.ok;
         if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }

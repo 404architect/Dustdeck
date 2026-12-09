@@ -821,7 +821,6 @@ var EN = {
   '날씨 (도시 이름)': 'Weather (city name)',
   '예: 서울, 부산, Tokyo': 'e.g. London, New York, Tokyo',
   '바꾸는 범위': 'What changes',
-  '스포티파이 창이 최소화돼 있으면 하트를 쓸 수 없어요. 창을 열어 두면 돼요.': 'The heart can not be used while Spotify is minimized. Keep its window open.',
   '지금 다크': 'Dark now',
   '지금 라이트': 'Light now',
   '가속 켜짐': 'Acceleration on',

@@ -26,7 +26,7 @@ const BROWSER_EXE: [(&str, &str); 5] = [
     ("Brave", "brave.exe"), ("Chrome", "chrome.exe"), ("Edge", "msedge.exe"), ("Whale", "whale.exe"),
     ("Firefox", "firefox.exe"),
 ];
-pub const MEDIA_CMDS: [&str; 10] = ["playpause", "next", "prev", "seek", "back10", "fwd10", "shuffle", "repeat", "stop", "like"];
+pub const MEDIA_CMDS: [&str; 9] = ["playpause", "next", "prev", "seek", "back10", "fwd10", "shuffle", "repeat", "stop"];
 
 struct Inner {
     mgr: Option<Manager>,
@@ -34,8 +34,7 @@ struct Inner {
     art_key: (String, String, String),
     art_tries: u32,
     /// when Spotify's buttons were last read, and whether shuffle / repeat were switched off there
-    /// Spotify, read from its window: when, shuffle off, repeat off, the song liked
-    locks: (Option<Instant>, bool, bool, Option<bool>),
+    locks: (Option<Instant>, bool, bool),
 }
 
 pub struct Media {
@@ -46,7 +45,7 @@ pub struct Media {
 }
 
 pub static MEDIA: LazyLock<Media> = LazyLock::new(|| Media {
-    inner: Mutex::new(Inner { mgr: None, last_id: String::new(), art_key: Default::default(), art_tries: 0, locks: (None, false, false, None) }),
+    inner: Mutex::new(Inner { mgr: None, last_id: String::new(), art_key: Default::default(), art_tries: 0, locks: (None, false, false) }),
     state: Mutex::new(json!({"ok": false, "error": "…"})),
     art: Mutex::new((String::new(), vec![], "image/png".into())),
 });
@@ -219,13 +218,8 @@ impl Media {
         let art_id = self.art.lock().unwrap().0.clone();
         // the app's own mixer level, which the player's volume buttons change
         let level = crate::sound::app_level(&raw_id);
-        let spotify = app_id.contains("spotify");
-        let (shuffle_off, repeat_off, liked) = if spotify { self.spotify_locks(&title) } else { (false, false, None) };
-        // Minimized, Spotify stops telling Windows about its window (it still names the song
-        // before): the heart can't be read or pressed then, so the tablet shows it dimmed
-        let like_off = spotify && liked.is_none() && spotify_window().is_some_and(input::is_minimized);
+        let (shuffle_off, repeat_off) = if app_id.contains("spotify") { self.spotify_locks() } else { (false, false) };
         *self.state.lock().unwrap() = json!({
-            "liked": liked, "like_off": like_off,
             "shuffle_off": shuffle_off, "repeat_off": repeat_off, "can_next": can_next, "can_prev": can_prev,
             "volume": level.map(|l| l.0), "muted": level.map(|l| l.1),
             "ok": true, "active": true, "app": app, "title": title, "artist": artist, "album": album,
@@ -237,19 +231,17 @@ impl Media {
         Ok(())
     }
 
-    /// Whether Spotify has shuffle / repeat switched off, and whether the song is in Liked
-    /// Songs, read from its window at most every 2 s.
-    fn spotify_locks(&self, title: &str) -> (bool, bool, Option<bool>) {
-        let (at, sh, rp, lk) = self.inner.lock().unwrap().locks;
+    /// Whether Spotify has shuffle / repeat switched off, read from its window at most every 2 s.
+    fn spotify_locks(&self) -> (bool, bool) {
+        let (at, sh, rp) = self.inner.lock().unwrap().locks;
         if at.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
-            return (sh, rp, lk);
+            return (sh, rp);
         }
         let (sh, rp) = uia::find()
             .map(|b| (!uia::enabled(&b.shuffle), !uia::enabled(&b.repeat)))
             .unwrap_or((false, false));
-        let lk = uia::like_button(title).map(|(_, liked)| liked);
-        self.inner.lock().unwrap().locks = (Some(Instant::now()), sh, rp, lk);
-        (sh, rp, lk)
+        self.inner.lock().unwrap().locks = (Some(Instant::now()), sh, rp);
+        (sh, rp)
     }
 
     pub fn command(&self, cmd: &str, value: Option<&Value>) -> Res<()> {
@@ -287,22 +279,6 @@ impl Media {
             "stop" => s.TryStopAsync().msg()?.join().msg()?,
             // Spotify says yes to the media session's requests and then ignores them: press its
             // own buttons instead, with no window brought up.
-            // Spotify's heart: adds the song to Liked Songs. Once liked, Spotify's button opens a
-            // playlist menu instead, so taking it out stays in Spotify.
-            "like" => {
-                if !spotify {
-                    return Err(crate::tr!("좋아요는 스포티파이에서만 돼요", "Liking works in Spotify only"));
-                }
-                let title = self.snapshot()["title"].as_str().unwrap_or("").to_string();
-                let (el, liked) = uia::like_button(&title).ok_or_else(|| crate::tr!("스포티파이의 좋아요 버튼을 찾지 못했어요", "Couldn't find Spotify's like button"))?;
-                if liked {
-                    return Err(crate::tr!("이미 좋아요 표시한 곡이에요", "Already in Liked Songs"));
-                }
-                uia::press(&el)?;
-                thread::sleep(Duration::from_millis(400));
-                self.inner.lock().unwrap().locks.0 = None;
-                true
-            }
             "shuffle" | "repeat" if spotify => {
                 let b = uia::find().ok_or_else(|| crate::tr!("스포티파이 창을 열어 두세요", "Keep Spotify's window open"))?;
                 let el = if cmd == "shuffle" { &b.shuffle } else { &b.repeat };
@@ -473,43 +449,6 @@ mod uia {
             }
         }
         false
-    }
-
-    /// Spotify's heart beside the playing song, and whether the song is liked already. Found
-    /// as the last button of the group holding a link named after the song; its name says
-    /// which it is ("Add to Liked Songs" until liked, in Spotify's language).
-    pub fn like_button(title: &str) -> Option<(IUIAutomationElement, bool)> {
-        const ADD: [&str; 2] = ["좋아요 표시한 곡에 추가", "Add to Liked Songs"];
-        if title.is_empty() {
-            return None;
-        }
-        let hwnd = spotify_window()?;
-        unsafe {
-            let ua: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
-            let root = ua.ElementFromHandle(HWND(hwnd as *mut _)).ok()?;
-            let cond = ua
-                .CreateAndCondition(
-                    &ua.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_HyperlinkControlTypeId.0)).ok()?,
-                    &ua.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(windows::core::BSTR::from(title))).ok()?,
-                )
-                .ok()?;
-            let links = root.FindAll(TreeScope_Descendants, &cond).ok()?;
-            let walker = ua.ControlViewWalker().ok()?;
-            let any = ua.CreateTrueCondition().ok()?;
-            for i in 0..links.Length().ok()? {
-                let Ok(parent) = links.GetElement(i).and_then(|l| walker.GetParentElement(&l)) else { continue };
-                let Ok(kids) = parent.FindAll(TreeScope_Children, &any) else { continue };
-                let kids: Vec<IUIAutomationElement> = (0..kids.Length().unwrap_or(0)).filter_map(|j| kids.GetElement(j).ok()).collect();
-                let button = |e: &IUIAutomationElement| e.CurrentControlType().ok() == Some(UIA_ButtonControlTypeId);
-                // the now-playing group starts with a button (open the song) and ends with the heart
-                if kids.len() >= 3 && button(&kids[0]) && button(&kids[kids.len() - 1]) {
-                    let heart = kids[kids.len() - 1].clone();
-                    let name = heart.CurrentName().map(|n| n.to_string()).unwrap_or_default();
-                    return Some((heart, !ADD.contains(&name.as_str())));
-                }
-            }
-        }
-        None
     }
 
     /// The player bar, found by its shape rather than its (translated) names: shuffle, then
@@ -717,20 +656,4 @@ pub fn browser_key(cmd: &str) -> Res<()> {
         let _ = input::focus_window(previous);
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod spotify_tests {
-    use super::*;
-
-    /// Reads (doesn't press) the heart of the song Spotify is playing on this PC.
-    #[test]
-    #[ignore = "needs Spotify playing"]
-    fn spotify_heart_is_found() {
-        crate::util::com_init();
-        MEDIA.refresh().unwrap();
-        let m = MEDIA.snapshot();
-        eprintln!("title {} liked {}", m["title"], m["liked"]);
-        assert!(m["liked"].is_boolean(), "{m}");
-    }
 }
