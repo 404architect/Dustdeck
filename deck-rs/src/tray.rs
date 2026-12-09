@@ -252,6 +252,68 @@ fn set_autostart(on: bool) -> windows::core::Result<()> {
     Ok(())
 }
 
+/// First run only: a Dustdeck icon on the desktop, so the program is easy to start again after
+/// it was quit. Made once; if the user deletes it, it stays deleted. The Store package points
+/// the icon at its Start menu entry (its exe can't be started straight from WindowsApps).
+pub fn desktop_shortcut() -> windows::core::Result<()> {
+    use windows::core::Interface;
+    use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{FOLDERID_Desktop, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT};
+    // the Desktop folder, wherever it is (OneDrive moves it)
+    let desktop = unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Desktop, KF_FLAG_DEFAULT, None)?;
+        let s = p.to_string().unwrap_or_default();
+        CoTaskMemFree(Some(p.0 as _));
+        s
+    };
+    if desktop.is_empty() {
+        return Ok(());
+    }
+    let link_path = std::path::Path::new(&desktop).join("Dustdeck.lnk");
+    if link_path.exists() {
+        return Ok(());
+    }
+    let exe = std::env::current_exe().unwrap_or_default();
+    let exe_w = wide(&exe.to_string_lossy());
+    let path = wide(&link_path.to_string_lossy());
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        if util::packaged() {
+            let Some(aumid) = app_user_model_id() else { return Ok(()) };
+            let explorer = wide(r"C:\Windows\explorer.exe");
+            let args = wide(&format!(r"shell:AppsFolder\{aumid}"));
+            link.SetPath(PCWSTR(explorer.as_ptr()))?;
+            link.SetArguments(PCWSTR(args.as_ptr()))?;
+        } else {
+            let dir = wide(&util::base().to_string_lossy());
+            link.SetPath(PCWSTR(exe_w.as_ptr()))?;
+            link.SetWorkingDirectory(PCWSTR(dir.as_ptr()))?;
+        }
+        link.SetIconLocation(PCWSTR(exe_w.as_ptr()), 0)?;
+        link.SetDescription(w!("Dustdeck"))?;
+        link.cast::<IPersistFile>()?.Save(PCWSTR(path.as_ptr()), true)?;
+    }
+    Ok(())
+}
+
+/// The Store package's app id ("<family name>!Dustdeck"), as the Start menu knows it.
+fn app_user_model_id() -> Option<String> {
+    use windows::Win32::Storage::Packaging::Appx::GetCurrentApplicationUserModelId;
+    let mut len = 0u32;
+    unsafe {
+        let _ = GetCurrentApplicationUserModelId(&mut len, None);
+        if len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u16; len as usize];
+        if GetCurrentApplicationUserModelId(&mut len, Some(windows::core::PWSTR(buf.as_mut_ptr()))).is_err() {
+            return None;
+        }
+        let s = String::from_utf16_lossy(&buf[..(len as usize).saturating_sub(1)]);
+        (!s.is_empty()).then_some(s)
+    }
+}
+
 /// The name of a connected network Windows treats as Public. Windows' firewall keeps other
 /// devices on a Public network away from the PC, so the tablet can't reach the server there.
 pub fn public_network() -> Option<String> {

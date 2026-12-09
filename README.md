@@ -198,7 +198,7 @@ Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the progra
   Screen timeout.
 - **Turn the brightness down a little.** It's on all day: easier on the eyes, the battery and the screen.
 
-Later, Dustdeck runs quietly with an icon in the tray (bottom right of the taskbar). Lost it? Just run
+Later, Dustdeck runs quietly with an icon in the tray (bottom right of the taskbar). The first run also puts a Dustdeck icon on the desktop for starting it again (delete it and it stays gone). Lost it? Just run
 `dustdeck.exe` again and the editor opens.
 
 You now have a working starter panel: media controls, sound, notifications, bookmarks, PC status and

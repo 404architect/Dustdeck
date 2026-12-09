@@ -140,6 +140,10 @@ fn main() {
     // First run: the tray icon is easy to miss, so open the editor, which shows how to connect the tablet.
     if first_run {
         util::com_init();
+        #[cfg(windows)]
+        if let Err(e) = tray::desktop_shortcut() {
+            log!("desktop shortcut failed: {e}");
+        }
         let _ = actions::open_editor(port);
     }
 
