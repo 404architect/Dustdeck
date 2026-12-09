@@ -18,6 +18,7 @@ const TYPES = [
   ['media', T('미디어 조작')],
   ['sound', T('소리 · 출력 장치')],
   ['obs', 'OBS'],
+  ['discord', T('디스코드')],
   ['window', T('윈도우 배치')],
   ['display', T('모니터 구성')],
   ['capture', T('스크린샷')],
@@ -66,7 +67,7 @@ function buttonCat(a) {
   a = a || {};
   const t = a.target || '';
   if (a.type === 'window' || a.type === 'display') return 'window';
-  if (['media', 'sound', 'obs'].includes(a.type)) return 'media';
+  if (['media', 'sound', 'obs', 'discord'].includes(a.type)) return 'media';
   if (a.type === 'light') return 'file';
   if (a.type === 'run') return JSON.stringify(a).includes('LockWorkStation') ? 'alert' : 'app';
   if (a.type === 'open') return /^https?:/i.test(t) ? 'web' : /^shell:AppsFolder|\.(exe|lnk)$/i.test(t) ? 'app' : 'file';
@@ -259,6 +260,7 @@ const ACTION_CARDS = [
   ['capture', T('스크린샷'), 'screenshot', T('전체 화면, 모니터 하나, 선택된 윈도우, 고른 영역, 긴 페이지를 찍어요')],
   ['page', T('다른 페이지로'), 'right', T('태블릿 화면을 넘겨요')],
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
+  ['discord', T('디스코드'), 'mic', T('마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
   ['http', T('웹 요청'), 'home', T('Home Assistant 같은 자동화에 신호 보내기')],
   ['multi', T('여러 동작 묶기'), 'task', T('단축키, 글자 입력, 기다리기를 차례로 해요')],
@@ -1724,7 +1726,7 @@ function editorType(a) {
   if (a.type === 'open' && /^shell:AppsFolder\\/i.test(a.target || '')) return 'app';
   if (a.type === 'open' && /^https?:/i.test(a.target || '')) return 'bookmark';
   if (a.type === 'run') return 'app';
-  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
+  if (['hotkey', 'open', 'text', 'media', 'sound', 'obs', 'discord', 'window', 'light', 'page', 'http', 'multi', 'wait', 'display', 'capture'].includes(a.type)) return a.type;
   return 'json';
 }
 
@@ -1738,6 +1740,7 @@ function defaultAction(type) {
     case 'media': return { type: 'media', cmd: 'playpause' };
     case 'sound': return { type: 'sound', cmd: 'panel' };
     case 'obs': return { type: 'obs', cmd: 'scene', scene: '' };
+    case 'discord': return { type: 'discord', cmd: 'mute' };
     case 'window': return { type: 'window', cmd: 'maximize' };
     case 'display': return { type: 'display', name: '' };
     case 'capture': return { type: 'capture', cmd: 'screen' };
@@ -1920,6 +1923,22 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'display') {
     box.replaceChildren(displayBox(a, b, refresh));
+    return;
+  }
+
+  if (type === 'discord') {
+    const opts = [['mute', T('마이크 음소거 켜고 끄기')], ['deafen', T('헤드셋 음소거 켜고 끄기')]];
+    const NAME = { mute: T('디코 마이크'), deafen: T('디코 헤드셋') };
+    if (!b.label || b.label === T('새 버튼') || b.label === T('디스코드')) b.label = NAME[a.cmd];
+    box.replaceChildren(h('label', {}, T('조작')), h('select', { onchange: (e) => {
+      const was = NAME[a.cmd];
+      a.cmd = e.target.value;
+      if (!b.label || b.label === was) b.label = NAME[a.cmd];
+      b.icon = a.cmd === 'deafen' ? 'headphones' : 'mic';
+      refresh(); renderPanel();
+    } }, opts.map(([v, t]) => h('option', { value: v, selected: a.cmd === v }, t))),
+    h('p', { class: 'note' }, T('디스코드 앱(PC 프로그램)의 음소거 버튼을 대신 눌러요. 디스코드 창은 내려 두거나 닫아 둬도 돼요. 음소거 중에는 버튼이 빨갛게 보여요.')));
+    if (!b.icon || b.icon === 'mic' || b.icon === 'headphones') b.icon = a.cmd === 'deafen' ? 'headphones' : 'mic';
     return;
   }
 

@@ -10,6 +10,7 @@
 #[path = "actions.rs"] mod actions;
 #[path = "appicon.rs"] mod appicon;
 #[path = "chat.rs"] mod chat;
+#[path = "discord.rs"] mod discord;
 #[cfg_attr(not(target_os = "macos"), path = "capture.rs")] #[cfg_attr(target_os = "macos", path = "mac/capture.rs")] mod capture;
 #[cfg_attr(not(target_os = "macos"), path = "display.rs")] #[cfg_attr(target_os = "macos", path = "mac/display.rs")] mod display;
 #[path = "editor.rs"] mod editor;
@@ -98,6 +99,7 @@ const ACTIONS: &str = r#"{
   "media":   {"type": "media", "cmd": "playpause | next | prev"},
   "sound":   {"type": "sound", "cmd": "panel | mute | micmute | cycle | device", "device": "part of the output device name (cmd device)"},
   "obs":     {"type": "obs", "cmd": "scene | record | record_pause | stream | virtualcam | replay | replay_save | mute | source", "scene": "for scene/source", "input": "for mute", "source": "for source"},
+  "discord": {"type": "discord", "cmd": "mute | deafen", "note": "the Discord app's own mic / headset mute; the button turns red while on"},
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},
   "wol":     {"type": "wol", "mac": "00:11:22:33:44:55"},

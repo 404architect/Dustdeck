@@ -218,6 +218,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         "/api/state" => ok(json!({
             "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
             "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
+            "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null },
             "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
             "update": crate::update::available(&cfg),
             "windone": crate::winlist::done(),
@@ -403,7 +404,8 @@ fn press(req: &Value) -> Reply {
     match run_action(button.get(if hold { "hold" } else { "action" }).unwrap_or(&Value::Null), &cfg) {
         Ok(()) => {
             crate::log!("press: {label}");
-            ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg)}))
+            ok(json!({"ok": true, "lights": LIGHTS.snapshot(), "obs": crate::obs::snapshot(&cfg),
+                       "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null }}))
         }
         Err(e) => {
             crate::log!("press failed: {label} {e}");

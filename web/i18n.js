@@ -784,6 +784,18 @@ var EN = {
   '소스': 'Source',
   'OBS 목록 다시 읽기': 'Reload from OBS',
   'OBS의 도구 > WebSocket 서버 설정에서 서버를 켜 두세요. 같은 PC의 OBS라면 비밀번호는 자동으로 읽어요.': 'Turn on Tools > WebSocket Server Settings > Enable in OBS. For OBS on this PC the password is read automatically.',
+  // Discord buttons
+  '디스코드': 'Discord',
+  '마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요': 'Mute the mic or headset; the button shows which is on',
+  '디코 마이크': 'Discord mic',
+  '디코 헤드셋': 'Discord headset',
+  '헤드셋 음소거 켜고 끄기': 'Deafen on / off',
+  '디스코드 앱(PC 프로그램)의 음소거 버튼을 대신 눌러요. 디스코드 창은 내려 두거나 닫아 둬도 돼요. 음소거 중에는 버튼이 빨갛게 보여요.': "Presses the mute buttons of the Discord app on the PC. Its window can stay minimized or closed. The button turns red while muted.",
+  '디스코드 꺼짐': 'Discord is off',
+  '마이크 꺼짐': 'Mic off',
+  '마이크 켜짐': 'Mic on',
+  '헤드셋 꺼짐': 'Deafened',
+  '헤드셋 켜짐': 'Headset on',
   // tablet: OBS button states
   'OBS 꺼짐': 'OBS is off',
   '지금 장면': 'On air',

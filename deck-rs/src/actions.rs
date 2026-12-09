@@ -263,6 +263,7 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
         "page" => Ok(()), // handled by the tablet
         "sound" => crate::sound::run(action),
         "obs" => crate::obs::run(action, cfg),
+        "discord" => crate::discord::run(action),
         "http" => http_action(action),
         other => Err(format!("unknown action type: {other}")),
     }
@@ -325,6 +326,10 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
                 _ => String::new(),
             };
             item["obs"] = json!({"cmd": cmd, "key": key});
+        }
+        // Discord buttons light up while muted / deafened
+        if util::s(&a, "type") == "discord" {
+            item["discord"] = json!(if util::s(&a, "cmd") == "deafen" { "deafen" } else { "mute" });
         }
         if util::s(&a, "type") == "light" {
             if let Some(l) = a.get("light").and_then(Value::as_str).filter(|l| *l != "all" && *l != "*") {

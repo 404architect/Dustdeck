@@ -9,7 +9,7 @@
   var TOP = 0;  // height of the page-tab row above grouped pages (set in render)
   // The key comes from pairing (kept in this browser); an old ?k= address still works once.
   var key = param('k') || recall('deck.key') || '';
-  var deck = null, page = 0, lights = {}, obs = null, nodes = [];
+  var deck = null, page = 0, lights = {}, obs = null, discord = null, nodes = [];
   var media = null, mediaAt = 0, player = null;
   var panel = null, notifyCount = 0;
   var nowShown = false, nowArt = null, nowPlaying = null, nowVideo = null;
@@ -46,6 +46,8 @@
       '<path d="M9.2 11.8l5.6 5.6M14.8 11.8l-5.6 5.6" class="line heavy"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" class="line"/></svg>',
     unfull: '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" class="line"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z" class="line heavy"/></svg>',
+    heartfull: '<svg viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z"/></svg>',
     note: '<svg viewBox="0 0 24 24"><path d="M9 4v11.3A3.5 3.5 0 1 0 11 18.5V8h7V4z"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8C14.3 15 15.5 16 17.5 16H21' +
       'M3 16h3.5c2 0 3.2-1 4.3-2.6M13.2 9.6C14.3 8 15.5 7 17.5 7H21M18.5 4.5L21 7l-2.5 2.5M18.5 13.5L21 16l-2.5 2.5" class="line heavy"/></svg>',
@@ -192,6 +194,46 @@
     el.addEventListener('mousedown', function (e) { if (Date.now() - lastTouch > 800) start(e.pageX, e.pageY); }, false);
     el.addEventListener('mouseup', function () { if (Date.now() - lastTouch > 800) end(); }, false);
     el.addEventListener('mouseleave', function () { clearTimeout(timer); removeClass(el, 'down'); removeClass(el, 'holding'); }, false);
+    el.addEventListener('click', function (e) { e.stopPropagation(); }, false);
+  }
+
+  // Like onTap, for a button that keeps going while held (volume): a tap runs it once; held
+  // past REPEAT_MS it runs again and again until the finger lifts. fn(next) calls next() when
+  // its request is answered, so runs never pile up; a failed run doesn't call it and stops.
+  var REPEAT_MS = 400;
+
+  function onRepeat(el, fn) {
+    var x0 = 0, y0 = 0, moved = false, down = false, repeated = false, timer = null;
+    var loop = function () {
+      if (!down) return;
+      repeated = true;
+      fn(function () { if (down) timer = setTimeout(loop, 90); });
+    };
+    var start = function (x, y) {
+      moved = false; repeated = false; down = true; x0 = x; y0 = y; addClass(el, 'down');
+      clearTimeout(timer);
+      timer = setTimeout(loop, REPEAT_MS);
+    };
+    var stop = function () { down = false; clearTimeout(timer); removeClass(el, 'down'); };
+    var end = function () {
+      var tap = down && !moved && !repeated;
+      stop();
+      if (tap) fn(function () {});
+    };
+    el.addEventListener('touchstart', function (e) {
+      lastTouch = Date.now(); start(e.touches[0].pageX, e.touches[0].pageY);
+    }, false);
+    el.addEventListener('touchmove', function (e) {
+      var t = e.touches[0];
+      if (Math.abs(t.pageY - y0) > 10 || Math.abs(t.pageX - x0) > 10) { moved = true; stop(); }
+    }, false);
+    el.addEventListener('touchend', function (e) {
+      e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); end();
+    }, false);
+    el.addEventListener('touchcancel', function () { moved = true; stop(); }, false);
+    el.addEventListener('mousedown', function (e) { if (Date.now() - lastTouch > 800) start(e.pageX, e.pageY); }, false);
+    el.addEventListener('mouseup', function () { if (Date.now() - lastTouch > 800) end(); }, false);
+    el.addEventListener('mouseleave', function () { if (down) { moved = true; stop(); } }, false);
     el.addEventListener('click', function (e) { e.stopPropagation(); }, false);
   }
 
@@ -2763,6 +2805,7 @@
           var ok = st === 200 && data && data.ok;
           flash(d, ok);
           if (data && data.obs !== undefined) obs = data.obs;
+          if (data && data.discord !== undefined) discord = data.discord;
           if (data && data.lights) { lights = data.lights; applyLights(); }
           if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
         });
@@ -2783,6 +2826,7 @@
         var ok = st === 200 && data && data.ok;
         flash(d, ok);
         if (data && data.obs !== undefined) obs = data.obs;
+        if (data && data.discord !== undefined) discord = data.discord;
         if (data && data.lights) { lights = data.lights; applyLights(); }
         if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
         else if (b.done) toast(b.done, true);
@@ -2811,10 +2855,23 @@
     if (live) addClass(n.el, 'live');
   }
 
+  // Discord buttons go red while muted / deafened (as in Discord), dim while it isn't running.
+  function applyDiscord(n) {
+    var which = n.b.discord, on;
+    removeClass(n.el, 'live'); removeClass(n.el, 'offline');
+    if (!discord) { n.sub.textContent = n.b.sub || ''; return; }
+    if (!discord.ok) { addClass(n.el, 'offline'); n.sub.textContent = T('디스코드 꺼짐'); return; }
+    on = !!discord[which];
+    if (on) addClass(n.el, 'live');
+    if (which === 'deafen') n.sub.textContent = on ? T('헤드셋 꺼짐') : T('헤드셋 켜짐');
+    else n.sub.textContent = on ? T('마이크 꺼짐') : T('마이크 켜짐');
+  }
+
   function applyLights() {
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
       if (n.b.obs) { applyObs(n); continue; }
+      if (n.b.discord) { applyDiscord(n); continue; }
       if (!n.b.light) continue;
       var s = lights[n.b.light];
       removeClass(n.el, 'lit');
@@ -2855,6 +2912,7 @@
             '<div class="group left music-only">' +
               '<div class="ctl small" id="pl-shuffle">' + ICONS.shuffle + '</div>' +
               '<div class="ctl small" id="pl-repeat">' + ICONS.repeat + '</div>' +
+              '<div class="ctl small" id="pl-like">' + ICONS.heart + '</div>' +
             '</div>' +
             '<div class="group left video-only">' +
               '<div class="speedcap"><div class="ctl speed" id="pl-slower">−</div>' +
@@ -2926,9 +2984,10 @@
     });
     bindCmd('pl-shuffle', 'shuffle');
     bindCmd('pl-repeat', 'repeat');
+    bindCmd('pl-like', 'like');
     bindCmd('pl-mute', 'mute');
-    bindCmd('pl-down', 'voldown');
-    bindCmd('pl-up', 'volup');
+    bindRepeat('pl-down', 'voldown');
+    bindRepeat('pl-up', 'volup');
     var prog = $('pl-progress');
     prog.addEventListener('touchend', function (e) {
       e.preventDefault();
@@ -3031,7 +3090,7 @@
 
   // Shuffle / repeat buttons appear only when the app reports it accepts them.
   function showModes(m) {
-    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off;
+    var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off + '|' + String(m.liked);
     if (player.modes === key) return;
     player.modes = key;
     var sh = $('pl-shuffle'), rp = $('pl-repeat');
@@ -3043,6 +3102,11 @@
     // switched off in the app itself (Spotify: autoplay, music videos...): dimmed, still tappable to say why
     if (m.shuffle_off) addClass(sh, 'locked'); else removeClass(sh, 'locked');
     if (m.repeat_off) addClass(rp, 'locked'); else removeClass(rp, 'locked');
+    // Spotify's heart: filled once the song is in Liked Songs
+    var lk = $('pl-like');
+    lk.style.display = m.liked === null || m.liked === undefined ? 'none' : '';
+    lk.innerHTML = m.liked ? ICONS.heartfull : ICONS.heart;
+    if (m.liked) addClass(lk, 'on'); else removeClass(lk, 'on');
     var split = m.browser || sh.style.display !== 'none' || rp.style.display !== 'none';
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
@@ -3075,6 +3139,19 @@
         var ok = st === 200 && data && data.ok;
         if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
         if (data && data.media) setMedia(data.media);
+      });
+    });
+  }
+
+  // volume up / down: held, they keep going (see onRepeat)
+  function bindRepeat(id, cmd) {
+    var el = $(id);
+    onRepeat(el, function (next) {
+      request('POST', '/api/media', { cmd: cmd }, function (st, data) {
+        var ok = st === 200 && data && data.ok;
+        if (data && data.media) setMedia(data.media);
+        if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); return; }
+        next();
       });
     });
   }
@@ -3253,6 +3330,7 @@
         if (data.lang && data.lang !== LANG) { location.reload(); return; }
         lights = data.lights || {};
         obs = data.obs || null;
+        discord = data.discord || null;
         if (data.media) setMedia(data.media);
         if (data.notify) {
           if (data.notify.count !== notifyCount) { notifyCount = data.notify.count; setBadge(); }

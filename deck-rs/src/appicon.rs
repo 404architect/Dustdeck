@@ -74,7 +74,7 @@ pub fn category(action: &Value) -> &'static str {
     let ty = util::s(action, "type");
     match ty {
         "window" => "window",
-        "media" | "sound" | "obs" => "media",
+        "media" | "sound" | "obs" | "discord" => "media",
         "light" => "file",
         "run" => {
             if target(action).is_some() { "app" }

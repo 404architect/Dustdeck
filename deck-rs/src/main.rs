@@ -24,6 +24,7 @@ mod media;
 mod chat;
 #[cfg_attr(target_os = "macos", path = "mac/display.rs")]
 mod display;
+mod discord;
 #[cfg_attr(target_os = "macos", path = "mac/capture.rs")]
 mod capture;
 mod fps;
