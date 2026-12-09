@@ -10,6 +10,10 @@
   var deck = DEMO.decks[LANG].tablet;
   // the "add to home screen" guide is for a real tablet, not a page inside a demo
   try { localStorage.setItem('deck.a2hs', 'done'); } catch (e) { /* private mode */ }
+  // For pictures of the demo: ?page=n opens that page, ?video plays a YouTube video instead of music.
+  var pageQ = /[?&]page=(\d+)/.exec(location.search);
+  if (pageQ) try { localStorage.setItem('deck.page', pageQ[1]); } catch (e) { /* private mode */ }
+  var video = /[?&]video\b/.test(location.search);
   var started = now();
 
   // ---- now playing: three made-up tracks that play through
@@ -18,7 +22,9 @@
     { title: S('먼지 쌓인 서랍', 'Drawer Lights'), artist: 'Paper Signal', album: 'Wi-Fi Only', duration: 187, hue: 205 },
     { title: 'iOS 9 Forever', artist: 'Safari Nine', album: 'Legacy', duration: 243, hue: 280 }
   ];
-  var tr = 0, playing = true, pos = 62, at = Date.now(), shuffle = false, repeat = 'none';
+  var tr = 0, playing = true, pos = 62, at = Date.now(), shuffle = false, repeat = 'none', vol = 70, muted = false;
+  if (video) TRACKS = [{ title: S('오래된 아이패드의 새 일', 'An old iPad, a new job'),
+    artist: 'Dustdeck', album: '', duration: 498, hue: 0 }];
   function position() {
     var p = pos + (playing ? (Date.now() - at) / 1000 : 0);
     if (p >= TRACKS[tr].duration) { tr = (tr + 1) % TRACKS.length; pos = 0; at = Date.now(); p = 0; }
@@ -26,8 +32,10 @@
   }
   function media() {
     var t = TRACKS[tr], p = position();
-    return { ok: true, active: true, app: 'Spotify', title: TRACKS[tr].title, artist: t.artist, album: t.album, browser: false,
-      fullscreen: false, playing: playing, position: p, duration: t.duration, art: 'demo' + tr, shuffle: shuffle, repeat: repeat, can_stop: true };
+    return { ok: true, active: true, app: video ? 'Chrome' : 'Spotify', title: TRACKS[tr].title, artist: t.artist, album: t.album,
+      browser: video, fullscreen: false, playing: playing, position: p, duration: t.duration, art: 'demo' + tr,
+      shuffle: video ? null : shuffle, repeat: video ? null : repeat, can_stop: true, rate: video ? 1 : null,
+      can_next: true, can_prev: true, volume: vol, muted: muted };
   }
   function mediaCmd(c, v) {
     var p = position();
@@ -38,6 +46,8 @@
     else if (c === 'prev') { if (p < 3) tr = (tr + TRACKS.length - 1) % TRACKS.length; pos = 0; at = Date.now(); }
     else if (c === 'seek') { pos = Math.max(0, +v || 0); at = Date.now(); }
     else if (c === 'back10' || c === 'fwd10') { pos = Math.max(0, p + (c === 'fwd10' ? 10 : -10)); at = Date.now(); }
+    else if (c === 'volup' || c === 'voldown') { vol = Math.max(0, Math.min(100, vol + (c === 'volup' ? 5 : -5))); if (c === 'volup') muted = false; }
+    else if (c === 'mute') muted = !muted;
     else if (c === 'shuffle') shuffle = !shuffle;
     else if (c === 'repeat') repeat = repeat === 'none' ? 'all' : repeat === 'all' ? 'one' : 'none';
     return { ok: true, media: media() };
