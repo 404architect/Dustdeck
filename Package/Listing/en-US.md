@@ -50,15 +50,21 @@ Dustdeck works only on your home network. The tablet pairs with a one-time numbe
 
 After installing, open Dustdeck from the Start menu. The button editor opens and shows the address to type into the tablet's browser.
 
-## What's new in this version (2.0.21)
+Video and source code
+• Intro video: https://youtu.be/ZRj3Ao-B0Vs
+• All features, with pictures: https://404architect.com/dustdeck/
+• Source code on GitHub: https://github.com/404architect/Dustdeck
 
-- Media player: the volume buttons turn the playing app up and down (not the whole PC) and show its level. Spotify's shuffle and repeat work without its window popping up. YouTube gets previous / next video, Shorts included.
-- New Screenshots and Monitors pages: screen, window or part shots; monitor brightness, HDR and saved monitor setups.
-- Window layouts and monitor setups saved and switched in one tap, and game triggers that switch them when a game starts.
-- With the PC off, the tablet becomes a desk clock with an alarm.
-- A pomodoro timer, a button that keeps the PC awake, ready-made shortcut pages for meeting, chat and photo programs, and an easier address by your PC's name.
-- Android tablets, window tiles, a new side bar on wide screens and a simpler button editor.
-- Fixes: Windows' notification service writing to disk all the time, a slow now-playing screen on old iPads, tablets in private browsing asking for the number again and again.
+## What's new in this version
+
+- Pomodoro on the Timer page: 25 minutes of focus and 5 of rest in turn, 15 minutes after every fourth.
+- Weather on buttons and on the idle clock, and a photo frame with pictures from a folder on the PC.
+- Memo page: write on the tablet and send the text to the PC.
+- Ready-made shortcut pages for Discord, Zoom, Teams and Photoshop, Discord mute buttons that light up, and buttons that start your installed Steam games.
+- PC settings on buttons: keep the PC awake, lock, sleep, dark mode, pointer speed and mouse acceleration.
+- PC status: ping, a speed test and downloads in progress.
+- An address by your PC's name that is easier to type on the tablet.
+- An alarm now sounds even when a finished timer is still waiting for a tap.
 
 ## Product features
 
