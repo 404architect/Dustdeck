@@ -1500,7 +1500,10 @@
   var TM_PRESETS = [1, 3, 5, 10, 15, 25, 30, 60];
   var tm = { dur: 300000, end: 0, left: 0 };        // end: running until then; left: paused with this much
   var sw = { start: 0, acc: 0, laps: [] };            // start: running since then; acc: time before that
-  var tmEls = null, ringing = false, ringTimer = null, audio = null;
+  // Pomodoro: focus and rest in turn, a long rest after every fourth focus. tm.pomo = {n: which focus
+  // (from 1), rest: resting}; the next part starts when the ring is tapped away (tm.wait: not yet).
+  var POMO = { focus: 25, rest: 5, big: 15, every: 4 };
+  var tmEls = null, ringing = '', ringTimer = null, audio = null;
 
   (function () {
     try {
@@ -1557,7 +1560,8 @@
 
   function tmStart(ms) {
     audioUnlock();
-    if (ms) tm.dur = ms;
+    tm.wait = false;
+    if (ms) { tm.dur = ms; tm.pomo = null; }
     tm.end = Date.now() + (ms || tm.left || tm.dur);
     tm.left = 0;
     tmSave();
@@ -1565,7 +1569,42 @@
   }
 
   function tmPause() { tm.left = tmLeft(); tm.end = 0; tmSave(); tmDraw(); }
-  function tmReset() { tm.end = 0; tm.left = 0; tmSave(); tmDraw(); }
+  function tmReset() {
+    if (tm.pomo) tm.dur = tm.was || tm.dur;  // the length from before the pomodoro
+    tm.end = 0;
+    tm.left = 0;
+    tm.wait = false;
+    tm.pomo = null;
+    tmSave(); tmDraw(); }
+
+  function pomoStart() {
+    if (!tm.pomo) tm.was = tm.dur;
+    tm.pomo = { n: 1, rest: false };
+    tm.dur = POMO.focus * 60000;
+    tm.left = 0;
+    tmStart(0);
+  }
+
+  // a part is over: set up the next one and say so; it starts when the ring is tapped away
+  function pomoNext() {
+    var p = tm.pomo, m;
+    if (p.rest) { p.rest = false; p.n++; m = POMO.focus; }
+    else { p.rest = true; m = p.n % POMO.every ? POMO.rest : POMO.big; }
+    tm.dur = m * 60000;
+    tm.wait = true;
+    tmSave();
+    pomoCall();
+  }
+
+  function pomoCall() {
+    var p = tm.pomo, m = Math.round(tm.dur / 60000);
+    ring(p.rest ? T('{n}번째 집중 끝! 누르면 {m}분 쉬어요', { n: p.n, m: m }) : T('휴식 끝! 누르면 {m}분 집중해요', { m: m }), p.rest ? T('휴식') : T('집중'), false);
+  }
+
+  function tmName() {
+    if (!tm.pomo) return T('타이머');
+    return tm.pomo.rest ? T('휴식') : T('집중 {n}', { n: tm.pomo.n });
+  }
 
   function tmAdd(ms) {
     audioUnlock();
@@ -1596,20 +1635,25 @@
 
   // Runs twice a second whatever page is up: rings the timer when it is due.
   function tmCheck() {
+    if (tm.wait && tm.pomo && !ringing) pomoCall();  // the page was reloaded while it rang
     if (tm.end && Date.now() >= tm.end && !ringing) {
       tm.end = 0;
       tm.left = 0;
-      tmSave();
-      ring(T('{d} 타이머', { d: minsText(Math.round(tm.dur / 60000)) }), '00:00', false);
+      if (tm.pomo) pomoNext();
+      else {
+        tmSave();
+        ring(T('{d} 타이머', { d: minsText(Math.round(tm.dur / 60000)) }), '00:00', false);
+      }
     }
     alarmCheck();
     if (tmEls) tmDraw();
-    if (nightOn) setText('n-timer', tm.end ? T('타이머') + ' ' + countText(tmLeft()) : '');
+    if (nightOn) setText('n-timer', tm.end ? tmName() + ' ' + countText(tmLeft()) : '');
   }
 
   // The whole-screen call for the timer and the alarm. snooze: offer "again in 5 minutes".
   function ring(title, sub, snooze) {
-    ringing = true;
+    clearInterval(ringTimer);  // an alarm takes over from a timer still ringing
+    ringing = snooze ? 'alarm' : 'timer';
     lastActivity = Date.now();
     hideAlarmPanel();
     if (nightOn) tick();  // wake the idle screen
@@ -1628,10 +1672,12 @@
   }
 
   function ringStop() {
-    ringing = false;
+    var was = ringing;
+    ringing = '';
     clearInterval(ringTimer);
     $('ring').style.display = 'none';
     $('ring').className = '';
+    if (was === 'timer' && tm.wait) tmStart(0);
     if (tmEls) tmDraw();
   }
 
@@ -1648,18 +1694,23 @@
   function alarmSave() { remember('deck.alarm', JSON.stringify(alarm)); drawAlarm(); }
 
   function alarmCheck() {
-    if (ringing) return;
+    if (ringing === 'alarm') return;
     var now = new Date(), hm = pad(now.getHours()) + ':' + pad(now.getMinutes()), key = now.toDateString() + ' ' + alarm.time;
     if (alarm.on && hm === alarm.time && alarm.last !== key) {
       alarm.last = key;
       alarm.snooze = 0;
-      alarmSave();
-      ring(T('알람'), alarm.time, true);
+      alarmRing();
     } else if (alarm.snooze && Date.now() >= alarm.snooze) {
       alarm.snooze = 0;
-      alarmSave();
-      ring(T('알람'), alarm.time, true);
+      alarmRing();
     }
+  }
+
+  // a pomodoro nobody answered stops waiting: it would ring again right after the alarm
+  function alarmRing() {
+    if (tm.wait) { tm.wait = false; tmSave(); }
+    alarmSave();
+    ring(T('알람'), alarm.time, true);
   }
 
   // a small alarm clock (two bells, a face with hands, feet)
@@ -1718,7 +1769,8 @@
     if (wide) addClass(el, 'wide');
 
     var a = div('tmcard tmt'), b = div('tmcard tms');
-    a.appendChild(div('tmlabel', T('타이머')));
+    var name = div('tmlabel');
+    a.appendChild(name);
     var tt = div('tmtime');
     a.appendChild(tt);
     var chips = div('tmchips');
@@ -1727,6 +1779,9 @@
       onTap(c, (function (m) { return function () { tmStart(m * 60000); }; })(TM_PRESETS[i]));
       chips.appendChild(c);
     }
+    var pomo = div('tmchip pomo', T('뽀모도로 · {f}분 집중, {r}분 휴식', { f: POMO.focus, r: POMO.rest }));
+    onTap(pomo, pomoStart);
+    chips.appendChild(pomo);
     a.appendChild(chips);
     var go = div('tmbtn main'), plus = div('tmbtn plus', T('+1분')), reset = div('tmbtn', T('초기화'));
     onTap(go, function () { if (tm.end) tmPause(); else tmStart(0); });
@@ -1753,7 +1808,23 @@
 
     el.appendChild(a);
     el.appendChild(b);
-    tmEls = { tt: tt, go: go, st: st, sgo: sgo, lap: lap, laps: laps, card: a };
+    // a phone's cards are too short for full-size chips above the buttons
+    if (a.offsetHeight < (wide ? 480 : 430)) addClass(el, 'tight');
+    // shorter still: the timer keeps the 262px it needs, the stopwatch takes the rest, the page scrolls if it must
+    var H = el.offsetHeight, need = wide ? 302 : 462;
+    if (a.offsetHeight < 262) {
+      a.style.height = '262px';
+      a.style.bottom = 'auto';
+      b.style.bottom = 'auto';
+      b.style.top = wide ? '20px' : '292px';
+      b.style.height = (wide ? 262 : Math.max(150, H - 312)) + 'px';
+      if (H < need) {
+        addClass(el, 'scroll');
+        el.style.overflowY = 'auto';
+        el.style.webkitOverflowScrolling = 'touch';
+      }
+    }
+    tmEls = { name: name, pomo: pomo, tt: tt, go: go, st: st, sgo: sgo, lap: lap, laps: laps, card: a };
     tmDraw(true);
   }
 
@@ -1764,6 +1835,8 @@
     if (!e || !panel || panel.type !== 'timer') { tmEls = null; return; }
     var left = tmLeft();
     setTextEl(e.tt, countText(left));
+    setTextEl(e.name, tm.pomo ? T('뽀모도로') + ' · ' + tmName() : tmName());
+    (tm.pomo ? addClass : removeClass)(e.pomo, 'on');
     setTextEl(e.go, tm.end ? T('일시정지') : tm.left ? T('계속') : T('시작'));
     e.card.className = 'tmcard tmt' + (tm.end ? ' run' : tm.left ? ' paused' : '');
     setTextEl(e.st, clockText(swTime(), true));
@@ -1805,7 +1878,7 @@
     var row = div('mrow');
     var text = document.createElement('textarea');
     text.className = 'mtext scroll';
-    text.setAttribute('placeholder', T('여기에 쓰고 아래 버튼으로 PC에 보내요'));
+    text.setAttribute('placeholder', T('여기에 쓰고 위 버튼으로 PC에 보내요'));
     try { text.value = localStorage.getItem('deck.memo') || ''; } catch (e) { /* private mode */ }
     text.addEventListener('input', function () { try { localStorage.setItem('deck.memo', text.value); } catch (e) { /* full */ } }, false);
     place(row, g, g, W - 2 * g, rowH);
@@ -2247,7 +2320,8 @@
   function netCard(d) {
     var ping = d.ping, speed = d.speed || {};
     var sub = '↑ ' + esc(fmtBytes(d.up) + '/s') + ' · ';
-    if (ping === null || ping === undefined) sub += esc(T('인터넷 연결 안 됨'));
+    if (ping === undefined) sub += esc(T('핑')) + ' –';  // not measured yet
+    else if (ping === null) sub += esc(T('인터넷 연결 안 됨'));
     else sub += esc(T('핑')) + ' <span class="sping ' + (ping >= 100 ? 'hot' : ping >= 50 ? 'warm' : '') + '">' + Math.round(ping) + 'ms</span>';
     if (speed.mbps) sub += ' · ' + esc(T('속도 {n} Mbps', { n: Math.round(speed.mbps) }));
     else if (speed.age !== undefined && !speed.busy) sub += ' · ' + esc(T('속도를 재지 못했어요'));
@@ -3002,7 +3076,7 @@
     else n.sub.textContent = on ? T('마이크 꺼짐') : T('마이크 켜짐');
   }
 
-  // PC setting buttons say their state: dark mode and pointer acceleration light up while on,
+  // PC setting buttons say their state: dark mode, pointer acceleration and keep awake light up while on,
   // the pointer speed shows the speed now
   function applyPc(n) {
     var s = pcState, c = n.b.pc;
@@ -3016,6 +3090,11 @@
       n.sub.textContent = s.accel ? T('가속 켜짐') : T('가속 꺼짐');
     } else if (c === 'mouse-speed' && s.speed) {
       n.sub.textContent = T('지금 속도 ') + s.speed;
+    } else if (c === 'awake' || c === 'awake-screen') {
+      // two ways to stay awake, the monitors on too or not: only the one in use is lit
+      var up = s.awake === (c === 'awake' ? 'pc' : 'screen');
+      if (up) addClass(n.el, 'lit');
+      n.sub.textContent = up ? T('절전 막는 중') : T('평소처럼');
     }
   }
 

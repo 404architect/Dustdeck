@@ -234,10 +234,10 @@ function setStatus(text, cls = '') {
 
 // ---------------------------------------------------------------- what things are and look like
 
-const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅'), monitors: T('모니터'), capture: T('스크린샷') };
+const KIND_NAMES = { notify: T('알림'), sound: T('소리'), status: T('PC 상태'), bookmarks: T('즐겨찾기'), player: T('미디어 재생'), windows: T('윈도우 제어'), timer: T('타이머'), remote: T('리모컨'), chat: T('채팅'), monitors: T('모니터'), capture: T('스크린샷'), memo: T('메모') };
 const KIND_NOTES = {
   remote: T('태블릿을 PC의 터치패드와 키보드로 써요. 한 손가락으로 움직이고 톡 치면 클릭, 두 손가락으로 스크롤해요. 이 페이지가 있을 때만 태블릿이 마우스와 키보드를 움직일 수 있어요.'),
-  timer: T('타이머와 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
+  timer: T('타이머, 뽀모도로(25분 집중, 5분 휴식 반복), 스톱워치예요. 태블릿에서 돌아가고, 다른 페이지를 보고 있어도 시간이 되면 화면 가득 알려줘요. 고칠 버튼이 없어요.'),
   windows: T('PC에 열린 윈도우를 Alt+Tab처럼 보여줘요. 누르면 그 윈도우가 앞으로 와요. 고칠 버튼이 없어요.'),
   notify: T('PC에 온 윈도우 알림을 그대로 보여줘요. 고칠 버튼이 없어요.'),
   sound: T('스피커와 프로그램별 볼륨을 자동으로 보여줘요. 고칠 버튼이 없어요.'),
@@ -266,7 +266,7 @@ const ACTION_CARDS = [
   ['obs', 'OBS', 'broadcast', T('방송 · 녹화 조작')],
   ['steam', T('스팀 게임'), 'game', T('설치된 스팀 게임을 골라 바로 실행')],
   ['weather', T('날씨'), 'cloudsun', T('지금 기온과 하늘, 오늘 최고·최저 기온')],
-  ['pc', T('PC 설정'), 'gear', T('잠금, 절전, 모니터 끄기, 다크 모드, 마우스 속도')],
+  ['pc', T('PC 설정'), 'gear', T('잠금, 절전, 잠들지 않기, 다크 모드, 마우스 속도')],
   ['discord', T('디스코드'), 'mic', T('마이크 · 헤드셋 음소거, 상태가 버튼 색으로 보여요')],
   ['light', T('조명'), 'bulb', T('스마트 조명 켜고 끄기')],
   ['http', T('웹 요청'), 'home', T('Home Assistant 같은 자동화에 신호 보내기')],
@@ -291,7 +291,7 @@ const PAGE_CARDS = [
   ['windows', T('윈도우 제어'), 'window', T('PC에 열린 윈도우 · 누르면 앞으로')],
   ['monitors', T('모니터'), 'monitor', T('밝기 · HDR · 모니터 구성')],
   ['capture', T('스크린샷'), 'screenshot', T('전체 · 윈도우 · 영역 · 스크롤 · 반복 캡처')],
-  ['timer', T('타이머'), 'timer', T('타이머 · 스톱워치')],
+  ['timer', T('타이머'), 'timer', T('타이머 · 뽀모도로 · 스톱워치')],
   ['memo', T('메모'), 'note', T('태블릿에서 쓴 글을 PC로 보내고, PC에서 복사한 글을 가져와요')],
   ['remote', T('리모컨'), 'touchpad', T('터치패드 · 키보드로 PC 조작')],
   ['chat', T('방송 채팅'), 'chat', T('트위치 · 유튜브 채팅 보기')],
@@ -644,6 +644,32 @@ function newPage(kind) {
     return;
   }
   state.deck.pages.push(p);
+  changed(); selectPage(state.deck.pages.length - 1);
+}
+
+// Ready-made pages of one program's shortcuts, each button named after what it does. The keys are
+// the programs' own defaults on Windows, from their help pages (checked 2026-12-30). A string is a
+// shortcut sent to that program; an object is an action of its own.
+const PACKS = [
+  { name: 'Discord', icon: 'chat', app: 'discord.exe', keys: [
+    [T('디코 마이크'), { type: 'discord', cmd: 'mute' }, 'mic'], [T('디코 헤드셋'), { type: 'discord', cmd: 'deafen' }, 'headphones'],
+    [T('빠른 이동'), 'ctrl+k', 'search'], [T('전화 받기'), 'ctrl+enter', 'bell'], [T('전화 거절'), 'esc', 'x']] },
+  { name: 'Zoom', icon: 'video', app: 'zoom.exe', keys: [
+    [T('마이크'), 'alt+a', 'mic'], [T('카메라'), 'alt+v', 'video'], [T('화면 공유'), 'alt+s', 'monitor'], [T('손 들기'), 'alt+y', 'up'],
+    [T('채팅'), 'alt+h', 'chat'], [T('참가자'), 'alt+u', 'grid'], [T('녹화'), 'alt+r', 'record']] },
+  { name: 'Teams', icon: 'video', app: 'ms-teams.exe', keys: [
+    [T('마이크'), 'ctrl+shift+m', 'mic'], [T('카메라'), 'ctrl+shift+o', 'video'], [T('화면 공유'), 'ctrl+shift+e', 'monitor'], [T('손 들기'), 'ctrl+shift+k', 'up'],
+    [T('전화 받기'), 'ctrl+shift+s', 'bell'], [T('전화 거절'), 'ctrl+shift+d', 'x'], [T('통화 끝내기'), 'ctrl+shift+h', 'power']] },
+  { name: 'Photoshop', icon: 'crop', app: 'photoshop.exe', keys: [
+    [T('실행 취소'), 'ctrl+z', 'left'], [T('다시 실행'), 'ctrl+shift+z', 'right'], [T('자유 변형'), 'ctrl+t', 'crop'], [T('새 레이어'), 'ctrl+shift+n', 'note'],
+    [T('레이어 복제'), 'ctrl+j', 'copy'], [T('보이는 것 병합'), 'ctrl+shift+e', 'grid'], [T('선택 해제'), 'ctrl+d', 'x'], [T('선택 반전'), 'shift+f7', 'split'],
+    [T('레벨'), 'ctrl+l', 'sun'], [T('화면에 맞추기'), 'ctrl+0', 'monitor']] },
+];
+
+function addPack(name) {
+  const k = PACKS.find((x) => x.name === name);
+  state.deck.pages.push({ name: k.name, icon: k.icon, columns: 4, rows: 5,
+    buttons: k.keys.map(([label, act, icon]) => ({ label, icon, action: typeof act === 'string' ? { type: 'hotkey', keys: act, app: [k.app] } : { ...act } })) });
   changed(); selectPage(state.deck.pages.length - 1);
 }
 
@@ -1353,6 +1379,9 @@ function chatFields(p) {
 
 function newPagePanel() {
   return [kicker(T('페이지')), titleEl(T('어떤 페이지를 만들까요?')), cards(PAGE_CARDS, newPage),
+    h('h3', { class: 'sub-h' }, T('프로그램별 단축키 묶음')),
+    cards(PACKS.map((k) => [k.name, k.name, k.icon, k.keys.slice(0, 4).map((x) => x[0]).join(' · ')]), addPack),
+    h('p', { class: 'note' }, T('고르면 이름 붙은 버튼이 든 페이지가 하나 생겨요. 누르면 그 프로그램을 앞으로 가져온 뒤 키를 눌러요. 회의 프로그램은 회의 창을 앞에 두고 쓰세요. 프로그램에서 단축키를 바꿨다면 버튼에서도 바꿔 주세요.')),
     h('h3', { class: 'sub-h' }, T('다른 곳에서 만든 페이지')), importButton(),
     h('p', { class: 'note' }, T('내보낸 페이지 파일(.json)이나 다른 PC의 deck.json을 고르면 그 페이지들이 뒤에 붙어요. 그림도 함께 와요.'))];
 }
@@ -2013,9 +2042,10 @@ function actionFields(box, type, b, refresh) {
 
   if (type === 'pc') {
     const opts = [['lock', T('PC 잠금')], ['sleep', T('절전')], ['monitors-off', T('모니터 끄기 (마우스나 키보드로 다시 켜져요)')],
-      ['theme', T('다크 모드 / 라이트 모드')], ['mouse-speed', T('마우스 포인터 속도')], ['mouse-accel', T('마우스 가속 (포인터 정확도 향상)')]];
-    const NAME = { lock: T('잠금'), sleep: T('절전'), 'monitors-off': T('모니터 끄기'), theme: T('다크 모드'), 'mouse-speed': T('마우스 속도'), 'mouse-accel': T('마우스 가속') };
-    const ICON = { lock: 'lock', sleep: 'moon', 'monitors-off': 'monitor', theme: 'sun', 'mouse-speed': 'touchpad', 'mouse-accel': 'touchpad' };
+      ['theme', T('다크 모드 / 라이트 모드')], ['mouse-speed', T('마우스 포인터 속도')], ['mouse-accel', T('마우스 가속 (포인터 정확도 향상)')],
+      ['awake', T('PC 잠들지 않게 하기')]];
+    const NAME = { lock: T('잠금'), sleep: T('절전'), 'monitors-off': T('모니터 끄기'), theme: T('다크 모드'), 'mouse-speed': T('마우스 속도'), 'mouse-accel': T('마우스 가속'), awake: T('잠들지 않기') };
+    const ICON = { lock: 'lock', sleep: 'moon', 'monitors-off': 'monitor', theme: 'sun', 'mouse-speed': 'touchpad', 'mouse-accel': 'touchpad', awake: 'eye' };
     const more = h('div');
     const select = (label, key, list) => [h('label', {}, label), h('select', { onchange: (e) => { a[key] = e.target.value; refresh(); } },
       list.map(([v, t]) => h('option', { value: v, selected: (a[key] || list[0][0]) === v }, t)))];
@@ -2026,12 +2056,16 @@ function actionFields(box, type, b, refresh) {
         ...select(T('바꾸는 범위'), 'scope', [['all', T('앱과 작업 표시줄 모두')], ['apps', T('앱만 (작업 표시줄은 그대로)')]]),
         h('p', { class: 'note' }, T('라이트로 돌아올 때 작업 표시줄은 다크로 바꾸기 전 색으로 돌아가요.'))] :
       a.cmd === 'mouse-accel' ? select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 켜기 ↔ 끄기')], ['on', T('켜기')], ['off', T('끄기')]]) :
+      a.cmd === 'awake' ? [...select(T('바꾸는 방법'), 'mode', [['toggle', T('누를 때마다 켜기 ↔ 끄기')], ['on', T('켜기')], ['off', T('끄기')]]),
+        h('label', {}, T('모니터')), h('select', { onchange: (e) => { if (e.target.value) a.screen = true; else delete a.screen; refresh(); } },
+          h('option', { value: '', selected: !a.screen }, T('평소처럼 꺼져요')), h('option', { value: '1', selected: !!a.screen }, T('모니터도 켜 둬요'))),
+        h('p', { class: 'note' }, T('켜 두면 다운로드나 방송 중에 PC가 저절로 절전으로 들어가지 않아요. 켜져 있는 동안 버튼에 불이 들어오고, Dustdeck을 끄면 풀려요.'))] :
       a.cmd === 'mouse-speed' ? [...speed(T('속도 (1~20, 윈도우 기본 10)'), 'value', 10), ...speed(T('다시 누르면 이 속도로 (비워 두면 안 바꿔요)'), 'alt', ''),
         h('p', { class: 'note' }, T('게임용 속도와 평소 속도를 번갈아 쓸 때 좋아요. 마우스 자체의 DPI는 마우스 프로그램에서만 바뀌어요.'))] : []));
     box.replaceChildren(h('label', {}, T('조작')), h('select', { onchange: (e) => {
       const was = NAME[a.cmd];
       a.cmd = e.target.value;
-      delete a.mode; delete a.value; delete a.alt;
+      delete a.mode; delete a.value; delete a.alt; delete a.screen;
       if (a.cmd === 'mouse-speed') a.value = 10;
       if (!b.label || b.label === T('새 버튼') || b.label === was) b.label = NAME[a.cmd];
       if (!b.icon || Object.values(ICON).includes(b.icon)) b.icon = ICON[a.cmd];
@@ -2286,13 +2320,18 @@ async function refreshConnect() {
   let r;
   try { r = await api('/api/edit/connect'); } catch (e) { return; }
   if (!r.ok) return;
-  const key = [r.address, r.code, r.connected].join('|');
+  const key = [r.address, r.name_address, r.code, r.connected].join('|');
   if (key === connectKey) return;
   connectKey = key;
-  const copy = h('button', { onclick: async () => {
-    try { await navigator.clipboard.writeText(r.address); copy.textContent = T('복사됨'); } catch (e) { /* select it by hand */ }
-  } }, T('복사'));
-  const addr = h('div', { class: 'addr' }, h('code', {}, r.address), copy);
+  const addrRow = (url) => {
+    const copy = h('button', { onclick: async () => {
+      try { await navigator.clipboard.writeText(url); copy.textContent = T('복사됨'); } catch (e) { /* select it by hand */ }
+    } }, T('복사'));
+    return h('div', { class: 'addr' }, h('code', {}, url), copy);
+  };
+  // the PC's name is easier to type, but not every tablet and router finds it: the number stays first
+  const addr = [addrRow(r.address)].concat(r.name_address
+    ? [h('p', {}, T('외우기 쉬운 주소 (안 열리면 위의 숫자 주소를 쓰세요)')), addrRow(r.name_address)] : []);
   const makeCode = (label) => h('button', { class: 'primary', onclick: async () => {
     const res = await api('/api/edit/pair', {});
     if (!res.ok) { setStatus(res.error, 'error'); return; }

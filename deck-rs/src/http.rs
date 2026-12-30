@@ -18,6 +18,12 @@ use tiny_http::{Header, Method, Request, Response};
 static TOKEN: RwLock<String> = RwLock::new(String::new());
 /// The address the tablet opens, shown in the editor's "connect a tablet" box.
 static ADDRESS: RwLock<String> = RwLock::new(String::new());
+static NAME_ADDRESS: RwLock<Option<String>> = RwLock::new(None);
+
+/// The same address by the PC's name (http://mypc.local:8090/), if it has one a tablet can type.
+pub fn set_name_address(url: Option<String>) {
+    *NAME_ADDRESS.write().unwrap() = url;
+}
 
 pub fn set_address(url: &str) {
     *ADDRESS.write().unwrap() = url.to_string();
@@ -199,6 +205,7 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "/api/edit/connect" => ok(json!({
                 "ok": true,
                 "address": *ADDRESS.read().unwrap(),
+                "name_address": *NAME_ADDRESS.read().unwrap(),
                 "code": crate::pair::pending_code(),
                 "connected": util::tablet_awake(),
             })),

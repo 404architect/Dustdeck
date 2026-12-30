@@ -107,7 +107,7 @@ const ACTIONS: &str = r#"{
   "sound":   {"type": "sound", "cmd": "panel | mute | micmute | cycle | device", "device": "part of the output device name (cmd device)"},
   "obs":     {"type": "obs", "cmd": "scene | record | record_pause | stream | virtualcam | replay | replay_save | mute | source", "scene": "for scene/source", "input": "for mute", "source": "for source"},
   "discord": {"type": "discord", "cmd": "mute | deafen", "note": "the Discord app's own mic / headset mute; the button turns red while on"},
-  "pc":      {"type": "pc", "cmd": "lock | sleep | monitors-off | theme | mouse-speed | mouse-accel", "mode": "theme: toggle | dark | light; mouse-accel: toggle | on | off", "value": 10, "alt": 6, "note": "mouse-speed: value 1-20; with alt, pressing it again at value sets alt"},
+  "pc":      {"type": "pc", "cmd": "lock | sleep | monitors-off | theme | mouse-speed | mouse-accel | awake", "mode": "theme: toggle | dark | light; mouse-accel, awake: toggle | on | off", "value": 10, "alt": 6, "note": "mouse-speed: value 1-20; with alt, pressing it again at value sets alt. awake: the PC does not sleep by itself while on (\"screen\": true keeps the monitors on too); works from the tablet, not with `test`, as it ends with the program that asked"},
   "weather": {"type": "weather", "note": "shows the temperature and sky for deck.json \"weather\": {\"city\": \"Seoul\"} (also on the idle clock); a press asks again"},
   "light":   {"type": "light", "light": "name in deck.json lights, or all", "cmd": "toggle | on | off | bright | bright_step | ct | color", "value": 50},
   "page":    {"type": "page", "page": "page name"},

@@ -177,7 +177,11 @@ mod imp {
             "deafen" => true,
             c => return Err(crate::tr!("모르는 디스코드 명령: {c}", "Unknown Discord command: {c}")),
         };
-        let not_running = || crate::tr!("디스코드가 켜져 있지 않아요", "Discord isn't running");
+        // started straight to the tray (with Windows), Discord draws nothing until its window is opened once
+        let not_running = || match window() {
+            Some(_) => crate::tr!("디스코드 창을 한 번 열어 주세요", "Open Discord's window once first"),
+            None => crate::tr!("디스코드가 켜져 있지 않아요", "Discord isn't running"),
+        };
         let (mute, deafen) = current(true).ok_or_else(not_running)?;
         let hwnd = {
             let slot = PAIR.lock().unwrap();

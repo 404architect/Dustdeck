@@ -800,6 +800,8 @@ html, body {
 .panel.timer.wide .tmchips { top: 200px; }
 .tmchip { display: inline-block; width: 23%; margin: 0 1% 8px; height: 48px; line-height: 48px; border-radius: 12px; background: rgba(255, 255, 255, 0.07);
   text-align: center; font-size: 18px; color: rgba(255, 255, 255, 0.85); }
+.tmchip.pomo { width: 98%; }
+.tmchip.on { background: rgba(255, 255, 255, 0.2); color: #fff; }
 .tmchip.down, .tmbtn.down { background: rgba(255, 255, 255, 0.14); }
 .tmrow { position: absolute; left: 16px; right: 16px; bottom: 16px; height: 72px; font-size: 0; }
 .tmbtn { display: inline-block; vertical-align: top; width: 23%; margin: 0 1%; height: 72px; line-height: 72px; border-radius: 14px;
@@ -809,6 +811,13 @@ html, body {
 .tmrow.two .tmbtn { width: 48%; }
 .tmlaps { position: absolute; left: 16px; right: 16px; top: 146px; bottom: 100px; }
 .panel.timer.wide .tmlaps { top: 196px; }
+.panel.timer.tight .tmlabel { top: 8px; font-size: 14px; }
+.panel.timer.tight .tmtime { top: 24px; font-size: 52px; line-height: 56px; }
+.panel.timer.tight .tmchips { top: 84px; }
+.panel.timer.tight .tmchip { height: 34px; line-height: 34px; margin-bottom: 6px; border-radius: 10px; font-size: 15px; }
+.panel.timer.tight .tmrow { bottom: 10px; height: 48px; }
+.panel.timer.tight .tmbtn { height: 48px; line-height: 48px; font-size: 16px; }
+.panel.timer.tight .tmlaps { top: 84px; bottom: 66px; }
 .tmlap { position: relative; height: 40px; line-height: 40px; border-bottom: 1px solid #2a2d33; font-size: 18px; color: #c9cdd3;
   -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum"; }
 .tln { position: absolute; left: 8px; color: #8b9099; }

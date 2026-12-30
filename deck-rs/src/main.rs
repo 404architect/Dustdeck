@@ -113,6 +113,7 @@ fn main() {
     let _ = std::fs::write(util::path("address.txt"), format!("{url}\n"));
     http::set_token(token);
     http::set_address(&url);
+    http::set_name_address(util::local_name().map(|n| format!("http://{n}:{port}/")));
 
     // After an update the old process is still ending: wait a little for it to let the port go.
     let after_update = std::env::args().any(|a| a == "--after-update");

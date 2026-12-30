@@ -56,6 +56,7 @@ After installing, open Dustdeck from the Start menu. The button editor opens and
 - New Screenshots and Monitors pages: screen, window or part shots; monitor brightness, HDR and saved monitor setups.
 - Window layouts and monitor setups saved and switched in one tap, and game triggers that switch them when a game starts.
 - With the PC off, the tablet becomes a desk clock with an alarm.
+- A pomodoro timer, a button that keeps the PC awake, ready-made shortcut pages for meeting, chat and photo programs, and an easier address by your PC's name.
 - Android tablets, window tiles, a new side bar on wide screens and a simpler button editor.
 - Fixes: Windows' notification service writing to disk all the time, a slow now-playing screen on old iPads, tablets in private browsing asking for the number again and again.
 

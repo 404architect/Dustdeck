@@ -24,6 +24,12 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 
 **[Try the demo in your browser →](https://404architect.com/demo/dustdeck/)** It has the tablet screen (media, notifications, bookmarks, PC status, touchpad) and the PC editor running on sample data. There is no PC behind it, so nothing actually runs.
 
+**[All features, with pictures →](https://404architect.com/dustdeck/)**
+
+<p align="center">
+<a href="https://youtu.be/ZRj3Ao-B0Vs"><img src="docs/screenshots/video-en.jpg" width="640" alt="Watch the Dustdeck intro video on YouTube"></a>
+</p>
+
 <p align="center">
 <img src="docs/screenshots/tablet-photo.png" height="380" alt="Dustdeck running on an iPad 2"> <img src="docs/screenshots/media-player.png" height="380" alt="Now playing: the cover large over a blurred copy of itself, with playback buttons">
 </p>
@@ -71,8 +77,8 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   page that scrolls (stitched into one picture); take the last shot again, or repeat it every few
   seconds. Shots go to Pictures\Dustdeck (or a folder picked from the tablet) and the clipboard;
   the latest show up as thumbnails to copy, open in the folder or send to the recycle bin.
-- **Timer and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a stopwatch with
-  laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
+- **Timer, pomodoro and stopwatch**: one-tap presets (1 minute to 1 hour), +1 minute, pause; a
+  pomodoro (25 minutes of focus, 5 of rest, a 15-minute rest after every fourth); a stopwatch with laps. They keep running on other pages, and when time is up the whole screen says so and beeps.
 - **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap
   clicks, two fingers scroll, a two-finger tap right-clicks; tap, then touch again and move to drag (or hold the Left click button while moving); what you type on the tablet goes straight to the PC (Hangul too), plus
   keys like Esc, Enter, arrows, copy and paste. The tablet can only move the mouse and type while the
@@ -187,6 +193,8 @@ Your buttons are saved in `%APPDATA%\Dustdeck`, so updating or moving the progra
 
 **4. Connect the tablet.**
 - Type the address shown in the editor (like `http://192.168.0.5:8090/`) into the tablet's web browser.
+  The editor also shows an address with your PC's name (like `http://mypc.local:8090/`), easier to
+  type; if it doesn't open on your tablet, use the number address. Each address is paired once and keeps its own alarm and memo.
 - The tablet asks for a 6-digit number. Click **Get a pairing number** in the editor's corner and
   type the number it shows.
 

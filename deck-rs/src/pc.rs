@@ -8,6 +8,8 @@
 //! {"type": "pc", "cmd": "mouse-speed", "value": 1..20, "alt": 1..20}: sets the speed; with
 //!   "alt", pressing it again while the speed is "value" sets "alt" (a game speed and a desktop one)
 //! {"type": "pc", "cmd": "mouse-accel", "mode": "toggle" (default) | "on" | "off"}
+//! {"type": "pc", "cmd": "awake", "mode": "toggle" (default) | "on" | "off", "screen": true}: the PC does
+//!   not go to sleep by itself while on; with "screen" the monitors stay on too. Ends with Dustdeck.
 
 use crate::util::{self, Res};
 use serde_json::Value;
@@ -71,14 +73,27 @@ pub fn run(action: &Value) -> Res<()> {
             note(if on { crate::tr!("마우스 가속 켰어요", "Pointer acceleration on") } else { crate::tr!("마우스 가속 껐어요", "Pointer acceleration off") });
             Ok(())
         }
+        "awake" => {
+            let screen = action.get("screen").and_then(Value::as_bool).unwrap_or(false);
+            let on = match mode {
+                "on" => true,
+                "off" => false,
+                // a button of the other kind switches to its own way instead of ending it
+                _ => imp::awake() != Some(screen),
+            };
+            imp::set_awake(on, screen)?;
+            note(if on { crate::tr!("PC가 저절로 잠들지 않아요", "The PC won't go to sleep by itself") } else { crate::tr!("다시 평소처럼 잠들어요", "The PC sleeps as usual again") });
+            Ok(())
+        }
         c => Err(crate::tr!("모르는 PC 명령: {c}", "Unknown PC command: {c}")),
     }
 }
 
-/// What the tablet shows on these buttons: {"accel": on, "dark": apps dark, "speed": 1..20}.
+/// What the tablet shows on these buttons: {"accel": on, "dark": apps dark, "speed": 1..20,
+/// "awake": "pc" kept from sleeping | "screen" the monitors too | null}.
 #[cfg(windows)]
 pub fn snapshot() -> Value {
-    serde_json::json!({"accel": imp::mouse_accel().ok(), "dark": imp::is_dark(), "speed": imp::mouse_speed().ok()})
+    serde_json::json!({"accel": imp::mouse_accel().ok(), "dark": imp::is_dark(), "speed": imp::mouse_speed().ok(), "awake": imp::awake().map(|s| if s { "screen" } else { "pc" })})
 }
 
 #[cfg(not(windows))]
@@ -95,9 +110,12 @@ fn mode_all(action: &Value) -> bool {
 mod imp {
     use super::*;
     use crate::util::OrMsg;
+    use std::sync::mpsc::{channel, Sender};
+    use std::sync::Mutex;
     use std::time::Duration;
     use windows::core::w;
     use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
     use windows::Win32::System::Registry::{RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD};
     use windows::Win32::UI::WindowsAndMessaging::{
         SendMessageTimeoutW, SystemParametersInfoW, HWND_BROADCAST, SMTO_ABORTIFHUNG, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE,
@@ -118,6 +136,40 @@ mod imp {
                 let _ = windows::Win32::System::Power::SetSuspendState(false, false, false);
             }
         });
+        Ok(())
+    }
+
+    /// Set while the PC is kept awake (and whether the monitors are too); dropping the sender ends the thread that holds the request.
+    static AWAKE: Mutex<Option<(Sender<()>, bool)>> = Mutex::new(None);
+
+    /// None: not kept awake. Some(true): the monitors stay on too.
+    pub fn awake() -> Option<bool> {
+        AWAKE.lock().unwrap().as_ref().map(|a| a.1)
+    }
+
+    /// Windows ties the request to the thread that made it, so one thread makes it and waits.
+    pub fn set_awake(on: bool, screen: bool) -> Res<()> {
+        let mut held = AWAKE.lock().unwrap();
+        *held = None;
+        if !on {
+            return Ok(());
+        }
+        let (stop, stopped) = channel::<()>();
+        let (tell, told) = channel();
+        std::thread::spawn(move || {
+            let flags = if screen { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS | ES_SYSTEM_REQUIRED };
+            // 0 means it was refused
+            let ok = unsafe { SetThreadExecutionState(flags) }.0 != 0;
+            let _ = tell.send(ok);
+            if ok {
+                let _ = stopped.recv();
+                unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+            }
+        });
+        if !told.recv().unwrap_or(false) {
+            return Err(crate::tr!("절전을 막지 못했어요", "Couldn't keep the PC awake"));
+        }
+        *held = Some((stop, screen));
         Ok(())
     }
 
@@ -196,6 +248,21 @@ mod imp {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// On, on again with the screen, off: the state follows (nothing visible changes).
+    #[test]
+    fn awake_follows_the_button() {
+        run(&json!({"cmd": "awake"})).unwrap();
+        assert_eq!(imp::awake(), Some(false));
+        run(&json!({"cmd": "awake", "screen": true})).unwrap();
+        assert_eq!(imp::awake(), Some(true));
+        run(&json!({"cmd": "awake", "screen": true, "mode": "on"})).unwrap();
+        assert_eq!(imp::awake(), Some(true));
+        run(&json!({"cmd": "awake", "screen": true})).unwrap();
+        assert_eq!(imp::awake(), None);
+        run(&json!({"cmd": "awake", "mode": "off"})).unwrap();
+        assert_eq!(imp::awake(), None);
+    }
 
     /// Changes this PC's pointer speed, acceleration and dark mode, reads each back, and puts
     /// them back as they were.

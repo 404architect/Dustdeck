@@ -295,6 +295,35 @@ pub fn lan_ip() -> String {
         .unwrap_or_else(|_| "127.0.0.1".into())
 }
 
+/// This PC's name on the home network ("mypc.local"), easier to type than the number address:
+/// Windows and macOS answer for it themselves (mDNS). None when the name has letters that can't
+/// go in an address as they are (a Korean PC name).
+pub fn local_name() -> Option<String> {
+    mdns_name(&sysinfo::System::host_name()?)
+}
+
+fn mdns_name(host: &str) -> Option<String> {
+    let name = host.trim().to_lowercase();
+    let name = name.strip_suffix(".local").unwrap_or(&name);
+    let good = !name.is_empty() && name.len() <= 63 && !name.starts_with('-') && !name.ends_with('-')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    good.then(|| format!("{name}.local"))
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::mdns_name;
+
+    #[test]
+    fn only_names_an_address_can_hold() {
+        assert_eq!(mdns_name("CloudDesktop").as_deref(), Some("clouddesktop.local"));
+        assert_eq!(mdns_name("My-Mac.local").as_deref(), Some("my-mac.local"));
+        for bad in ["", "거실PC", "my_pc", "my pc", "-pc", "pc.home.lan"] {
+            assert_eq!(mdns_name(bad), None, "{bad}");
+        }
+    }
+}
+
 // ---------------------------------------------------------------- json helpers
 
 pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {

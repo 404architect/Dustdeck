@@ -52,7 +52,7 @@
         { name: S('스피커', 'Speakers'), sub: 'Realtek', kind: 'output' },
         { name: S('헤드폰', 'Headphones'), sub: 'USB', kind: 'output' }] };
     },
-    'GET /api/edit/connect': function () { return { ok: true, address: 'http://192.168.0.10:8090', code: '', connected: false }; },
+    'GET /api/edit/connect': function () { return { ok: true, address: 'http://192.168.0.10:8090', name_address: 'http://mypc.local:8090/', code: '', connected: false }; },
     // a page file is written in the browser; the demo has no uploaded pictures to put in it
     'POST /api/edit/export': function () { return { ok: true, images: {} }; }
   };
