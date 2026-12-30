@@ -50,11 +50,6 @@ Dustdeck은 집 네트워크 안에서만 동작해요. 태블릿은 PC가 보�
 
 설치한 뒤 시작 메뉴에서 Dustdeck을 열면 버튼 편집 화면이 열리고, 태블릿 브라우저에 입력할 주소가 나와요.
 
-영상과 소스 코드
-• 소개 영상: https://youtu.be/a0IHCdj9_CU
-• 그림과 함께 보는 전체 기능: https://404architect.com/ko/dustdeck/
-• 소스 코드(GitHub): https://github.com/404architect/Dustdeck
-
 ## What's new in this version
 
 - 뽀모도로: 타이머 페이지에서 25분 집중과 5분 휴식을 번갈아 재고, 집중 네 번마다 15분 쉬어요.

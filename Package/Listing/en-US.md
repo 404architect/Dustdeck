@@ -50,11 +50,6 @@ Dustdeck works only on your home network. The tablet pairs with a one-time numbe
 
 After installing, open Dustdeck from the Start menu. The button editor opens and shows the address to type into the tablet's browser.
 
-Video and source code
-• Intro video: https://youtu.be/ZRj3Ao-B0Vs
-• All features, with pictures: https://404architect.com/dustdeck/
-• Source code on GitHub: https://github.com/404architect/Dustdeck
-
 ## What's new in this version
 
 - Pomodoro on the Timer page: 25 minutes of focus and 5 of rest in turn, 15 minutes after every fourth.
