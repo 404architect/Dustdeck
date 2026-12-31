@@ -246,7 +246,15 @@ fn speed() -> Value {
     }
 }
 
-/// Called by the tablet's status tab every 2 s.
+/// When the tablet last asked for the ping.
+static PING_WANTED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The tablet is showing the ping: keep measuring it for a while.
+pub fn want_ping() {
+    *PING_WANTED.lock().unwrap() = Some(Instant::now());
+}
+
+/// Called every 2 s by the tablet, while a widget with the PC's state is on its page.
 pub fn snapshot() -> Value {
     let mut s = STATUS.lock().unwrap();
     s.wanted = Instant::now();
@@ -266,7 +274,8 @@ pub fn snapshot() -> Value {
         thread::spawn(|| loop {
             thread::sleep(Duration::from_secs(2));
             // outside the lock: it waits on the network
-            let ms = ping();
+            let wanted = PING_WANTED.lock().unwrap().is_some_and(|t| t.elapsed() < IDLE);
+            let ms = wanted.then(ping);
             let mut s = STATUS.lock().unwrap();
             if s.wanted.elapsed() >= IDLE {
                 // Nobody is looking: drop the readers (the GPU helper process is killed).
@@ -278,7 +287,7 @@ pub fn snapshot() -> Value {
             }
             if let Some(r) = s.readers.as_mut() {
                 let mut d = sample(r);
-                d["ping"] = json!(ms);
+                if let Some(ms) = ms { d["ping"] = json!(ms); }
                 s.data = d;
             }
         });

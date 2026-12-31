@@ -4,7 +4,7 @@
 #                PC status, windows, sound; buttons and the touchpad show on a pretend PC)
 #   editor.html  the PC's button editor (web\edit.*), with demo\mock.js standing in for the PC
 #   tablet.html  only sends old links on to index.html
-# Both use the starter decks (deck-rs\defaults) plus demo\extra-pages.json, in English or Korean.
+# Both use the starter decks (deck-rs\defaults) plus demo\extra-pages.json, in each of the program's languages.
 # Nothing from this PC goes in.
 #   -Publish  also copy it to the 404architect site (public\demo\dustdeck); deploying that site is
 #             a separate step.
@@ -31,20 +31,30 @@ Start-Process -FilePath $exe -ArgumentList '--demo-data', "`"$meta`"", "`"$root\
 if (-not (Test-Path $meta)) { throw 'dustdeck.exe --demo-data wrote nothing' }
 $metaText = [IO.File]::ReadAllText($meta)
 $data = $metaText | ConvertFrom-Json
-if (-not $data.decks.en.tablet -or -not $data.decks.ko.tablet) { throw 'demo data has no tablet decks' }
+if ('en', 'ko', 'ja', 'de', 'es' | Where-Object { -not $data.decks.$_.tablet }) { throw 'demo data has no tablet decks' }
 $version = $data.version
 # cache key for the files: the version plus the build time, so a rebuilt demo is never served stale
 $stamp = "$version-" + (Get-Date -Format 'yyMMddHHmmss')
 Remove-Item $meta
 Save 'demo-data.js' "var DEMO = $metaText;`n"
 
-foreach ($f in 'edit.js', 'edit.css', 'app.js', 'style.css', 'i18n.js', 'icons.js', 'clock.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'manifest.json') { Copy-Item "$root\web\$f" "$out\$f" }
-foreach ($f in 'mock.js', 'tablet-mock.js', 'bar.js', 'demo.css') { Copy-Item "$root\demo\$f" "$out\$f" }
+foreach ($f in 'edit.js', 'edit.css', 'app.js', 'style.css', 'skins.css', 'i18n.js', 'i18n-ja.js', 'i18n-de.js', 'i18n-es.js', 'icons.js', 'clock.js', 'widgets.js', 'packs.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'manifest.json') { Copy-Item "$root\web\$f" "$out\$f" }
+Copy-Item -Recurse "$root\web\bg" "$out\bg"
+Copy-Item -Recurse "$root\web\skins" "$out\skins"
+# the server recolors style.css for a skin; here each skin gets a copy of its own (tablet-mock.js picks it)
+foreach ($k in ($data.themes | Where-Object skin | ForEach-Object key)) {
+    Start-Process -FilePath $exe -ArgumentList '--css', $k, "`"$root\web\style.css`"", "`"$out\style-$k.css`"" -Wait -WindowStyle Hidden
+}
+foreach ($f in 'icons-fluent.txt', 'icons-tabler.txt', 'icons-duotone.txt', 'icons-emoji.txt') { Copy-Item "$root\web\$f" "$out\$f" }
+# the icons and letters come with their licenses, here as in the zip
+& "$root\make-notices.ps1"
+foreach ($f in 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { Copy-Item "$root\$f" "$out\$f" }
+foreach ($f in 'mock.js', 'tablet-mock.js', 'bar.js', 'lang.js', 'demo.css') { Copy-Item "$root\demo\$f" "$out\$f" }
 
 # language: ?lang=, then the last choice, then the browser
-$pick = "var LANG = (function () { var q = /[?&]lang=(en|ko)/.exec(location.search), s = null;" +
+$pick = "var LANG = (function () { var q = /[?&]lang=(en|ko|ja|de|es)/.exec(location.search), s = null;" +
     " try { s = localStorage.getItem('dustdeck.demo.lang'); } catch (e) {}" +
-    " return q ? q[1] : s === 'en' || s === 'ko' ? s : /^ko/i.test(navigator.language || '') ? 'ko' : 'en'; })();" +
+    " if (q) return q[1]; if (!/^(en|ko|ja|de|es)$/.test(s || '')) s = (navigator.language || '').slice(0, 2).toLowerCase(); return /^(ko|ja|de|es)$/.test(s) ? s : 'en'; })();" +
     " document.documentElement.lang = LANG;"
 function Page($src, $before, $extraHead) {
     $html = [IO.File]::ReadAllText($src)
@@ -56,10 +66,10 @@ function Page($src, $before, $extraHead) {
     if ($html -match '\{\{') { throw "$src still has a {{placeholder}} the demo does not fill" }
     return $html
 }
-$script:demoScripts = 'demo-data.js', 'bar.js', 'mock.js'
+$script:demoScripts = 'demo-data.js', 'lang.js', 'bar.js', 'mock.js'
 Save 'editor.html' (Page "$root\web\edit.html" 'edit.js' ("<link rel=`"stylesheet`" href=`"demo.css?v=$stamp`">`n" +
     "<meta name=`"description`" content=`"Dustdeck button editor demo: turn an old iPad into a button panel for your PC.`">"))
-$script:demoScripts = 'demo-data.js', 'tablet-mock.js'
+$script:demoScripts = 'demo-data.js', 'lang.js', 'tablet-mock.js'
 Save 'tablet-app.html' (Page "$root\web\index.html" 'app.js' $null)
 $tablet = [IO.File]::ReadAllText("$root\demo\tablet.html").Replace('{{v}}', $stamp).Replace('{{lang-pick}}', $pick)
 if ($tablet -match '\{\{') { throw 'demo\tablet.html still has a {{placeholder}}' }

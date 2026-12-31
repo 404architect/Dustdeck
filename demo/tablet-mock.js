@@ -3,11 +3,19 @@
    in for XMLHttpRequest on /api/* and answers with sample data that moves a little: a song that
    plays, notifications, bookmarks, PC load, open windows and sound levels. Buttons and the
    touchpad answer "done" (nothing runs). ES5, like app.js.
-   DEMO (demo-data.js): { version, themes, decks: { en|ko: { deck, tablet } } }. */
+   DEMO (demo-data.js): { version, themes, decks: { en|ko|ja|de|es: { deck, tablet } } }. */
 (function () {
-  var S = function (ko, en) { return LANG === 'en' ? en : ko; };
+  var S = L;  // i18n.js
   var now = function () { return Math.floor(Date.now() / 1000); };
   var deck = DEMO.decks[LANG].tablet;
+  // ?skin=najeon|radar|note, or the skin picked in the demo's editor
+  var skinQ = /[?&]skin=([a-z]*)/.exec(location.search);
+  if (skinQ) deck.skin = skinQ[1];
+  else try { deck.skin = (JSON.parse(localStorage.getItem('dustdeck.demo.deck.v2.' + LANG)) || {}).skin || ''; } catch (e) { /* none */ }
+  if (deck.skin) {
+    var sheets = document.getElementsByTagName('link');
+    for (var sh = 0; sh < sheets.length; sh++) if (/(^|\/)style\.css/.test(sheets[sh].href)) sheets[sh].href = 'style-' + deck.skin + '.css';
+  }
   // the "add to home screen" guide is for a real tablet, not a page inside a demo
   try { localStorage.setItem('deck.a2hs', 'done'); } catch (e) { /* private mode */ }
   // For pictures of the demo: ?page=n opens that page, ?video plays a YouTube video instead of music.
@@ -179,7 +187,8 @@
   function state() {
     var latest = notes.length ? notes[0] : null;
     return { ok: true, version: deck.version, build: 'demo', lang: LANG, lights: lights, media: media(), obs: { ok: false },
-      notify: { count: notes.length, latest: latest }, update: null, windone: [], front: null };
+      notify: { count: notes.length, latest: latest, apps: { discord: 2 } },
+      weather: { ok: true, name: S('서울', 'Seoul'), temp: 3, code: 1, day: 1, hi: 6, lo: -2 }, update: null, windone: [], front: null };
   }
 
   // what the PC would do, told to the demo page around the tablet (its pretend PC screen)
@@ -193,6 +202,34 @@
     if (a.type === 'wait') return (a.ms || 0) / 1000 + 's';
     return a.type + (a.cmd ? ' ' + a.cmd : '');
   }
+  // the tablet's own editing: kept until the page is loaded again
+  function arrange(b) {
+    if (b.op === 'all') { for (var n = 0, r; n < b.steps.length; n++) { r = arrange(b.steps[n]); if (!r.ok) return r; } return r; }
+    if (b.op === 'bar') {
+      if (b.railCols !== undefined) deck.railCols = b.railCols || null;
+      if (b.navSize !== undefined) deck.navSize = b.navSize || null;
+      deck.version = String(+new Date());
+      return { ok: true, version: deck.version };
+    }
+    if (b.op === 'order') {
+      var own = b.page === undefined ? deck : deck.pages[b.page], key = b.page === undefined ? 'pages' : 'sections', had = own[key];
+      own[key] = b.items.map(function (it) { had[it.from].hidden = it.hidden; return had[it.from]; });
+      deck.version = String(+new Date());
+      return { ok: true, version: deck.version };
+    }
+    if (b.op !== 'grid') return { ok: false, error: S('데모에서는 볼 수 없어요', 'Not in the demo') };
+    var p = deck.pages[b.page], g = b.section === null || b.section === undefined ? p : p.sections[b.section], was = g.buttons;
+    g.buttons = b.items.map(function (it) {
+      if (!it) return null;
+      var o = it.from === undefined ? { widget: it.widget, opt: {} } : was[it.from];
+      for (var k in it) if (k !== 'from') o[k] = it[k];
+      return o;
+    });
+    g.columns = b.columns; g.rows = b.rows; g.face = b.face;
+    deck.version = String(+new Date());
+    return { ok: true, version: deck.version };
+  }
+
   function pressed(b) {
     var p = DEMO.decks[LANG].deck.pages[b.page] || {};
     var g = b.section !== null && b.section !== undefined && p.sections ? p.sections[b.section] : p;
@@ -208,6 +245,7 @@
       if (path === '/api/state') return state();
       if (path === '/api/notify') return notifyList();
       if (path === '/api/status') return status();
+      if (path === '/api/themes') return { ok: true, now: deck.theme || '', themes: DEMO.themes.map(function (t) { var o = {}; for (var k in t) o[k] = t[k]; o.name = t.names[LANG]; return o; }) };
       if (path === '/api/bookmarks') return bookmarks();
       if (path === '/api/windows') return { ok: true, windows: wins, monitors: 2, arrange: true };
       if (path === '/api/sound') return snd;
@@ -228,7 +266,9 @@
     if (path === '/api/monitors') return monitorsCmd(b);
     if (path === '/api/capture') return captureCmd(b);
     if (path === '/api/power') return OFF;
+    if (path === '/api/numpad') { tell({ kind: 'press', label: S('숫자 키패드', 'Number pad'), what: b.key }); return { ok: true }; }
     if (path === '/api/remote') { tell({ kind: 'remote', body: b }); return { ok: true }; }
+    if (path === '/api/arrange') return arrange(b);
     if (path === '/api/press') return pressed(b);
     if (path === '/api/open-editor') { setTimeout(function () { window.top.location.href = 'editor.html?lang=' + LANG; }, 600); return { ok: true }; }
     // presses, touchpad, bookmarks, "don't ask here", logs: accepted, nothing runs

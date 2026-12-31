@@ -567,7 +567,7 @@ fn browser_step(forward: bool) -> Res<()> {
     }
     let address = uia::address(hwnd).unwrap_or_default();
     if address.contains("/shorts/") {
-        let names: &[&str] = if forward { &["다음 동영상", "Next video"] } else { &["이전 동영상", "Previous video"] };
+        let names: &[&str] = if forward { &["다음 동영상", "Next video", "次の動画", "Nächstes Video", "Siguiente video", "Vídeo siguiente", "Video siguiente"] } else { &["이전 동영상", "Previous video", "前の動画", "Vorheriges Video", "Video anterior", "Vídeo anterior"] };
         for attempt in 0..2 {
             if uia::press_named(hwnd, names) {
                 return Ok(());

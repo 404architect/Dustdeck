@@ -5,13 +5,14 @@
 <title>Dustdeck 버튼 편집</title>
 <link rel="icon" href="/icon.png">
 <link rel="stylesheet" href="/edit.css?v={{v}}">
+<link rel="stylesheet" href="/skins.css?v={{v}}">
 </head>
 <body>
 <header>
   <div class="brand">
     <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
     <h1>Dustdeck</h1>
-    <a class="by" href="https://404architect.com" target="_blank" rel="noopener">by 404architect</a>
+    <a class="by" id="by" href="https://404architect.com/dustdeck/" target="_blank" rel="noopener">by 404architect</a>
   </div>
   <div id="status" data-t>불러오는 중</div>
 </header>
@@ -26,9 +27,14 @@
   <aside id="panel"></aside>
 </main>
 <script>var LANG = '{{lang}}';</script>
+<script>// Dustdeck's own page: it is there in Korean and in English
+if (LANG === 'ko') document.getElementById('by').href = 'https://404architect.com/ko/dustdeck/';</script>
+<script>if (LANG !== 'ko' && LANG !== 'en') document.write('<script src="/i18n-' + LANG + '.js?v={{v}}"><\/script>');</script>
 <script src="/i18n.js?v={{v}}"></script>
 <script src="/icons.js?v={{v}}"></script>
 <script src="/clock.js?v={{v}}"></script>
+<script src="/widgets.js?v={{v}}"></script>
+<script src="/packs.js?v={{v}}"></script>
 <script src="/edit.js?v={{v}}"></script>
 </body>
 </html>

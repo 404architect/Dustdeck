@@ -35,7 +35,6 @@ const ID_CHECK: usize = 10;
 
 struct Tray {
     port: u64,
-    url: String,
     icon: isize, // HICON, kept as a number so the struct can live in a static
     /// Explorer broadcasts this after it restarts; the icon has to be added again.
     taskbar_created: u32,
@@ -392,7 +391,7 @@ fn menu(hwnd: HWND) {
         let _ = DestroyMenu(m);
         match picked {
             ID_EDIT => open_editor(t),
-            ID_COPY => copy_text(&t.url),
+            ID_COPY => copy_text(&crate::http::address()),
             ID_UPDATE | ID_CHECK => crate::update::update_now(),
             // Settings page with the connection, whose properties hold the Public / Private switch
             ID_NETWORK => {
@@ -415,6 +414,7 @@ fn menu(hwnd: HWND) {
             ID_QUIT => {
                 let _ = Shell_NotifyIconW(NIM_DELETE, &icon_data(hwnd));
                 crate::log!("quit from tray");
+                crate::fps::stop_session();
                 std::process::exit(0);
             }
             _ => {}
@@ -472,11 +472,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 }
 
 /// Adds the icon and runs the message loop; returns only if the window could not be made.
-pub fn run(port: u64, url: String) {
+pub fn run(port: u64) {
     unsafe {
         util::com_init(); // the Startup shortcut is made through COM
         rename_old_autostart();
-        let _ = TRAY.set(Tray { port, url, icon: make_icon().0 as isize, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")), shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")) });
+        let _ = TRAY.set(Tray { port, icon: make_icon().0 as isize, taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")), shell_hook: RegisterWindowMessageW(w!("SHELLHOOK")) });
         let Ok(inst) = GetModuleHandleW(None) else { return };
         let class = wide("DustdeckTray");
         let wc = WNDCLASSW { lpfnWndProc: Some(wndproc), hInstance: inst.into(), lpszClassName: PCWSTR(class.as_ptr()), ..Default::default() };

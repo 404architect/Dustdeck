@@ -29,6 +29,26 @@ pub fn set_address(url: &str) {
     *ADDRESS.write().unwrap() = url.to_string();
 }
 
+/// The address to type on the tablet, as it is now.
+pub fn address() -> String {
+    fresh_address();
+    ADDRESS.read().unwrap().clone()
+}
+
+/// The PC may have got its address after Dustdeck started (Wi-Fi slower than the sign-in), or a new one since.
+fn fresh_address() {
+    let ip = util::lan_ip();
+    let mut a = ADDRESS.write().unwrap();
+    if ip == "127.0.0.1" || a.contains(&format!("//{ip}:")) {
+        return;
+    }
+    if let Some(port) = a.trim_end_matches('/').rsplit(':').next().and_then(|p| p.parse::<u16>().ok()) {
+        *a = format!("http://{ip}:{port}/");
+        let _ = fs::write(util::path("address.txt"), format!("{}\n", *a));
+        crate::log!("the PC's address is now {}", *a);
+    }
+}
+
 pub fn token() -> String {
     TOKEN.read().unwrap().clone()
 }
@@ -58,7 +78,7 @@ fn err(code: u16, msg: &str) -> Reply {
 
 fn file(name: &str, ctype: &'static str) -> Reply {
     match fs::read(util::web_dir().join(name)) {
-        Ok(body) if ctype.starts_with("text/css") => {
+        Ok(body) if ctype.starts_with("text/css") && name != "skins.css" => {
             let _ = util::load_config(); // the theme just picked in deck.json
             Reply { code: 200, body: crate::theme::css(&String::from_utf8_lossy(&body)).into_bytes(), ctype, cache: "no-store" }
         }
@@ -82,12 +102,37 @@ static SHOW_CLOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 
 fn static_type(path: &str) -> Option<&'static str> {
     Some(match path {
-        "/app.js" | "/icons.js" | "/clock.js" | "/edit.js" | "/i18n.js" => "application/javascript; charset=utf-8",
-        "/style.css" | "/edit.css" => "text/css; charset=utf-8",
+        "/app.js" | "/icons.js" | "/widgets.js" | "/packs.js" | "/clock.js" | "/edit.js" | "/i18n.js" | "/i18n-ja.js" | "/i18n-de.js" | "/i18n-es.js" => "application/javascript; charset=utf-8",
+        "/style.css" | "/edit.css" | "/skins.css" => "text/css; charset=utf-8",
         "/manifest.json" => "application/manifest+json",
         "/icon-192.png" | "/icon-512.png" => "image/png",
         _ => return None,
     })
+}
+
+/// "mypc", or that name as home routers and Tailscale hand it out. Not just any "mypc.something": a
+/// website could call itself that and point the name at this PC.
+fn named(host: &str, pc: &str) -> bool {
+    const HOME: [&str; 8] = ["", ".local", ".lan", ".home", ".home.arpa", ".localdomain", ".fritz.box", ".mshome.net"];
+    host.strip_prefix(pc).is_some_and(|rest| {
+        HOME.contains(&rest) || rest.strip_suffix(".ts.net").and_then(|t| t.strip_prefix('.')).is_some_and(|t| !t.is_empty() && !t.contains('.'))
+    })
+}
+
+/// Whether a request for the editor was made by the editor itself (or by a program on this PC), and not by some
+/// website that is open in the PC's browser: a browser says which page a request comes from ("Origin",
+/// "Sec-Fetch-Site"), and a website that points its own name at this PC shows that name as the "Host".
+fn from_own_page(host: Option<&str>, origin: Option<&str>, site: Option<&str>) -> bool {
+    let host = host.unwrap_or_default().trim().to_ascii_lowercase();
+    let name = match host.rsplit_once(':') {
+        Some((n, port)) if port.chars().all(|c| c.is_ascii_digit()) => n,
+        _ => host.as_str(),
+    };
+    let name = name.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
+    let own_name = || util::local_name().is_some_and(|n| named(name, n.strip_suffix(".local").unwrap_or(&n)));
+    let known = host.is_empty() || name == "localhost" || name.parse::<std::net::IpAddr>().is_ok() || own_name();
+    let same = origin.is_none_or(|o| o.trim().to_ascii_lowercase().strip_prefix("http").is_some_and(|o| o.strip_prefix('s').unwrap_or(o) == format!("://{host}")));
+    known && same && !site.is_some_and(|s| ["cross-site", "same-site"].contains(&s.trim().to_ascii_lowercase().as_str())) // "same-site": another port of this PC
 }
 
 pub fn handle(mut req: Request) {
@@ -107,15 +152,28 @@ pub fn handle(mut req: Request) {
         util::touch();
     }
     // The editor can change what buttons run, so only the PC itself may use it.
-    let local = remote == "127.0.0.1" || remote == "::1" || remote == util::lan_ip();
+    // A web page open in the PC's browser comes from the PC's address too: see from_own_page.
+    let local = (remote == "127.0.0.1" || remote == "::1" || remote == util::lan_ip())
+        && from_own_page(header("Host").as_deref(), header("Origin").as_deref(), path.starts_with("/api/").then(|| header("Sec-Fetch-Site")).flatten().as_deref());
     if matches!(path.as_str(), "/" | "/index.html" | "/app.js") {
         let ua: String = header("User-Agent").unwrap_or_default().chars().take(90).collect();
         crate::log!("load {path} from {remote} ({ua})");
     }
 
-    let reply = if *req.method() == Method::Post {
+    // Only the tablet page itself may pair and only the editor may edit: not a website open somewhere, which could
+    // make numbers pop up, or guess one. "application/json" is what a browser won't send to another site unasked.
+    let is_post = *req.method() == Method::Post;
+    let own = from_own_page(header("Host").as_deref(), header("Origin").as_deref(), header("Sec-Fetch-Site").as_deref());
+    let json_sent = header("Content-Type").is_some_and(|c| c.trim().to_ascii_lowercase().starts_with("application/json"));
+    let pairs = matches!(path.as_str(), "/api/pair" | "/api/pair/start");
+
+    let reply = if is_post && pairs && !own {
+        err(403, &crate::tr!("이 주소로는 연결할 수 없어요. PC 편집 화면에 나온 주소로 열어 주세요", "Can't connect at this address. Open the one shown in the editor on the PC"))
+    } else if is_post && !json_sent && (pairs || path.starts_with("/api/edit/")) {
+        err(415, &crate::tr!("잘못된 요청", "Bad request"))
+    } else if is_post {
         let mut body = String::new();
-        let _ = req.as_reader().take(4_000_000).read_to_string(&mut body);
+        let _ = req.as_reader().take(16 * 1024 * 1024).read_to_string(&mut body);
         match serde_json::from_str::<Value>(if body.trim().is_empty() { "{}" } else { &body }) {
             Err(_) => err(400, &crate::tr!("잘못된 요청", "Bad request")),
             Ok(data) => post(&path, &data, authed, local, &remote),
@@ -125,12 +183,30 @@ pub fn handle(mut req: Request) {
     };
 
     let mut resp = Response::from_data(reply.body).with_status_code(reply.code);
-    for (k, v) in [("Content-Type", reply.ctype), ("Cache-Control", reply.cache)] {
+    // no other site may show the editor inside its own page, where a click could be led astray
+    // (the tablet page may be shown: some have it in a dashboard)
+    let frame = if path.starts_with("/edit") { "DENY" } else { "" };
+    // an idle connection is closed after 60 s (vendor/tiny_http): tell the browser to let go of it first
+    for (k, v) in [("Content-Type", reply.ctype), ("Cache-Control", reply.cache), ("X-Frame-Options", frame), ("X-Content-Type-Options", "nosniff"), ("Keep-Alive", "timeout=50")] {
+        if v.is_empty() {
+            continue;
+        }
         if let Ok(h) = Header::from_bytes(k.as_bytes(), v.as_bytes()) {
             resp.add_header(h);
         }
     }
-    let _ = req.respond(resp);
+    // On a thread of its own: a device that doesn't take its answer must not hold up the others.
+    let _ = std::thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+        let _ = req.respond(resp);
+    });
+}
+
+/// Goes along with the address of a program icon in the editor. A picture's address is all a website can ask
+/// for at this PC, and whether it loads would tell which programs are here.
+fn icon_key() -> String {
+    use sha2::Digest;
+    let h = sha2::Sha256::digest(format!("exeicon:{}", token()));
+    h.iter().take(12).map(|b| format!("{b:02x}")).collect()
 }
 
 fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
@@ -140,9 +216,31 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
         _ => {}
     }
     if let Some(ct) = static_type(path) {
+        // the tablet shows one skin and reloads for another: it gets that one's rules, not all of them
+        if path == "/skins.css" && query_param(query, "mine").is_some() {
+            let _ = util::load_config(); // the skin just picked in deck.json
+            let mut r = file("skins.css", ct);
+            if r.code == 200 {
+                r.body = crate::theme::only_skin(&String::from_utf8_lossy(&r.body), &crate::theme::key()).into_bytes();
+            }
+            return r;
+        }
         return file(&path[1..], ct);
     }
+    // the pictures to put behind the buttons (web/bg), and the skins' pictures and letters
+    if let Some((dir, name)) = path.strip_prefix("/bg/").map(|n| ("bg", n)).or_else(|| path.strip_prefix("/skins/").map(|n| ("skins", n))) {
+        // only what is in the folder: asked for by name, older Windows opens "com1.jpg" as a device
+        let known = [".jpg", ".png", ".woff"].iter().any(|e| name.ends_with(e)) && fs::read_dir(util::web_dir().join(dir)).into_iter().flatten().flatten().any(|f| f.file_name() == name);
+        return match known.then(|| fs::read(util::web_dir().join(dir).join(name)).ok()).flatten() {
+            Some(body) => Reply { code: 200, body, ctype: if name.ends_with(".woff") { "application/font-woff" } else if name.ends_with(".png") { "image/png" } else { "image/jpeg" }, cache: "max-age=86400" },
+            None => err(404, "not found"),
+        };
+    }
     if let Some(name) = path.strip_prefix("/icons/") {
+        // the names of the programs' icons can be worked out, so without a key they would tell what is on this PC
+        if !authed && !util::same_secret(&query_param(query, "s").unwrap_or_default(), &icon_key()) {
+            return err(403, "no key");
+        }
         let valid = name.len() == 16 && name.ends_with(".png") && name[..12].chars().all(|c| c.is_ascii_hexdigit());
         let read = |dir: &str| fs::read(util::path(dir).join(name)).ok();
         return match valid.then(|| read("icons").or_else(|| read("appicons"))).flatten() {
@@ -160,16 +258,22 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             // "panel": one the tablet asked the open editor to show (handed out once)
             "/api/edit/version" => {
                 let panel = crate::actions::EDITOR_PANEL.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
-                ok(util::load_config().map(|(_, v)| json!({"ok": true, "version": v, "panel": panel})).unwrap_or_else(|e| json!({"ok": false, "error": e})))
+                ok(util::load_config().map(|(_, v)| json!({"ok": true, "version": v, "panel": panel, "iconkey": icon_key()})).unwrap_or_else(|e| json!({"ok": false, "error": e})))
             }
             "/api/edit/deck" => match util::load_config() {
                 Ok((cfg, version)) => {
                     let names: Vec<String> = cfg.get("lights").and_then(Value::as_object).map(|m| m.keys().cloned().collect()).unwrap_or_default();
                     let update = crate::update::available(&cfg);
                     ok(json!({"ok": true, "deck": cfg, "lights": names, "icons": editor::icon_names(), "themes": crate::theme::list_json(),
+                        "packed": crate::iconpack::used(&cfg), "iconkey": icon_key(),
                         "update": update, "running": env!("CARGO_PKG_VERSION"), "version": version}))
                 }
                 Err(e) => ok(json!({"ok": false, "error": e})),
+            },
+            // the icon collections, for the editor's icon list: ?set= a name in iconpack::FILES
+            "/api/edit/iconpack" => match crate::iconpack::read(&query_param(query, "set").unwrap_or_default()) {
+                Some(body) => Reply { code: 200, body, ctype: "text/plain; charset=utf-8", cache: "no-cache" },
+                None => err(404, "not found"),
             },
             "/api/edit/backups" => ok(editor::backups_json()),
             // the photo frame's pictures as the saved deck finds them (the clock settings' note)
@@ -182,9 +286,14 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             "/api/edit/steam" => ok(json!({"ok": true, "games": crate::downloads::steam_games()})),
             "/api/edit/browsers" => ok(json!({"ok": true, "browsers": editor::profiles_json()})),
             "/api/edit/sound" => ok(sound::state()),
+            // what the disk, brightness and HDR widgets can be told to show
+            "/api/edit/parts" => ok(json!({"ok": true, "monitors": crate::display::screens(), "disks": status::snapshot()["disks"]})),
             // programs with a window open now (exe names), to pick from for "app" and page "apps"
             // a program's own icon, for the editor's preview of an "exe" button
             "/api/edit/exeicon" => {
+                if !util::same_secret(&query_param(query, "s").unwrap_or_default(), &icon_key()) {
+                    return err(403, "no key");
+                }
                 let a: Value = query_param(query, "a").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
                 match crate::appicon::icon_file(&a).and_then(|n| fs::read(util::path("appicons").join(n)).ok()) {
                     Some(body) => Reply { code: 200, body, ctype: "image/png", cache: "max-age=3600" },
@@ -202,13 +311,14 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             // "Save the monitors as they are now" for a monitor layout button
             "/api/edit/display" => result(crate::display::capture().map(|d| json!({"ok": true, "display": d}))),
             // The editor's "connect a tablet" box: where to go, and the pairing number once the tablet asks.
-            "/api/edit/connect" => ok(json!({
+            "/api/edit/connect" => { fresh_address(); ok(json!({
                 "ok": true,
                 "address": *ADDRESS.read().unwrap(),
                 "name_address": *NAME_ADDRESS.read().unwrap(),
                 "code": crate::pair::pending_code(),
+                "qr": connect_qr(),
                 "connected": util::tablet_awake(),
-            })),
+            })) }
             "/api/edit/obs" => ok(util::load_config().map(|(c, _)| crate::obs::lists(&c)).unwrap_or_else(|e| json!({"ok": false, "error": e}))),
             _ => err(404, "not found"),
         };
@@ -225,12 +335,13 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
     };
     match path {
         "/api/deck" => ok(public_deck(&cfg, &version)),
+        "/api/themes" => ok(json!({"ok": true, "now": util::s(&cfg, "theme"), "themes": crate::theme::list_json()})),
         "/api/state" => ok(json!({
             "ok": true, "version": version, "build": util::web_build(), "lang": crate::i18n::code(),
             "lights": LIGHTS.snapshot(), "media": media::tablet_snapshot(), "obs": crate::obs::snapshot(&cfg),
             "discord": if crate::discord::used(&cfg) { crate::discord::snapshot() } else { Value::Null },
             "weather": crate::weather::snapshot(&cfg), "pc": crate::pc::snapshot(),
-            "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest()},
+            "notify": {"count": NOTIFY.count(), "latest": NOTIFY.latest(), "apps": NOTIFY.apps()},
             "update": crate::update::available(&cfg),
             "windone": crate::winlist::done(),
             "showClock": SHOW_CLOCK.load(std::sync::atomic::Ordering::Relaxed),
@@ -263,6 +374,10 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
             }
         }
         "/api/status" => {
+            // the ping leaves this PC, so it is only measured while the tablet shows it (?ping=1)
+            if query_param(query, "ping").is_some() {
+                status::want_ping();
+            }
             let mut v = status::snapshot();
             if let Some(o) = v.as_object_mut() {
                 o.insert("shutdown_in".into(), json!(power_left()));
@@ -305,6 +420,26 @@ fn get(path: &str, query: &str, authed: bool, local: bool) -> Reply {
     }
 }
 
+/// The address as a QR code for a tablet with a camera: {"size", "path" (SVG, one unit a square)}.
+/// While a pairing number is waiting it goes along ("?c=123456"), so nothing has to be typed.
+fn connect_qr() -> Value {
+    let code: String = crate::pair::pending_code().unwrap_or_default().chars().filter(char::is_ascii_digit).collect();
+    let mut url = ADDRESS.read().unwrap().clone();
+    if !code.is_empty() {
+        url = format!("{url}?c={code}");
+    }
+    let Ok(q) = qrcodegen::QrCode::encode_text(&url, qrcodegen::QrCodeEcc::Medium) else { return Value::Null };
+    let mut path = String::new();
+    for y in 0..q.size() {
+        for x in 0..q.size() {
+            if q.get_module(x, y) {
+                path += &format!("M{x} {y}h1v1h-1z");
+            }
+        }
+    }
+    json!({"size": q.size(), "path": path})
+}
+
 fn result(r: Res<Value>) -> Reply {
     match r {
         Ok(v) => ok(v),
@@ -326,21 +461,24 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         return result(match what {
             // "base": the version the editor last read; if the file changed since (the CLI, a hand
             // edit), nothing is written and the editor reloads instead of overwriting it
-            "save" => match (req.get("base").and_then(Value::as_str), util::load_config()) {
+            "save" => { let _one = editor::editing(); match (req.get("base").and_then(Value::as_str), util::load_config()) {
                 (Some(base), Ok((_, now))) if base != now => Ok(json!({"ok": false, "conflict": true})),
                 // an editor page from before this check: it can't tell, so it must reload first
                 (None, _) => Err(crate::tr!("편집 화면을 새로고침(F5)해 주세요", "Please reload the editor (F5)")),
                 _ => editor::save_deck(req.get("deck").unwrap_or(&Value::Null))
                     .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()})),
-            },
+            } },
             "icon" => editor::save_icon(util::s(req, "data")).map(|n| json!({"ok": true, "name": n})),
-            "restore" => editor::restore_backup(util::s(req, "name"))
-                .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()})),
+            "restore" => {
+                let _one = editor::editing();
+                editor::restore_backup(util::s(req, "name"))
+                    .map(|_| json!({"ok": true, "version": util::load_config().map(|(_, v)| v).unwrap_or_default()}))
+            }
             // page files: the pictures go along as base64 and get new names on the other PC
             "export" => Ok(json!({"ok": true, "images": editor::export_images(req.get("pages").unwrap_or(&Value::Null))})),
             "import" => editor::import_images(req.get("images").unwrap_or(&Value::Null)).map(|m| json!({"ok": true, "names": m})),
             // "Make a pairing number" in the editor, for when the tablet's number screen has none to show.
-            "pair" => crate::pair::start("the editor").map(|_| json!({"ok": true})),
+            "pair" => crate::pair::start_here().map(|_| json!({"ok": true})),
             // settings' "Show on the tablet": the idle clock comes up there now, to see the chosen look
             "showclock" => {
                 SHOW_CLOCK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -362,7 +500,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/display" => display_cmd(util::s(req, "cmd")),
         "/api/capture" => result(capture_cmd(req).inspect_err(|e| crate::log!("capture failed: {e}"))),
         "/api/fps" => result(crate::fps::grant().map(|_| json!({"ok": true}))),
-        "/api/clip" => result(crate::clip::command(req)),
+        "/api/clip" => result(util::load_config().and_then(|(cfg, _)| crate::clip::command(req, &cfg))),
         "/api/speedtest" => {
             status::speed_test();
             ok(json!({"ok": true}))
@@ -372,7 +510,9 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         "/api/bookmark" => result(editor::open_bookmark(util::s(req, "id")).map(|_| json!({"ok": true}))),
         "/api/clientlog" => {
             let msg: String = util::s(req, "msg").chars().take(300).collect();
-            crate::log!("tablet error: {msg} line {} page {}", req.get("line").unwrap_or(&Value::Null), req.get("page").unwrap_or(&Value::Null));
+            let msg: String = msg.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+            let n = |k: &str| req.get(k).and_then(Value::as_i64).map_or("-".to_string(), |v| v.to_string());
+            crate::log!("tablet error: {msg} line {} page {}", n("line"), n("page"));
             ok(json!({"ok": true}))
         }
         "/api/open-editor" => {
@@ -386,7 +526,9 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
         }
         "/api/press" => press(req),
         "/api/stay" => result(set_stay(req)),
+        "/api/arrange" => result(crate::tabedit::apply(req)),
         "/api/power" => result(power(req)),
+        "/api/numpad" => result(util::load_config().and_then(|(cfg, _)| crate::remote::numpad(req, &cfg))),
         "/api/remote" => result(util::load_config().and_then(|(cfg, _)| crate::remote::command(req, &cfg))),
         _ => err(404, "not found"),
     }
@@ -395,6 +537,7 @@ fn post(path: &str, req: &Value, authed: bool, local: bool, remote: &str) -> Rep
 /// The tablet's "don't ask on this tab again": marks a page, or one menu of it, with "stay".
 /// {"page": 2, "section": 1 | null, "value": true}. Only that one flag is touched.
 fn set_stay(req: &Value) -> Res<Value> {
+    let _one = editor::editing();
     let (mut cfg, _) = util::load_config()?;
     let idx = |k: &str| req.get(k).and_then(Value::as_u64).map(|v| v as usize);
     let missing = || crate::tr!("그 페이지를 찾지 못했어요", "That page was not found");
@@ -480,6 +623,13 @@ fn power(req: &Value) -> Res<Value> {
             crate::log!("shutdown cancelled");
             if !had {
                 return Err(crate::tr!("예약된 종료가 없어요", "No shutdown is scheduled"));
+            }
+        }
+        "sleep" => {
+            crate::log!("going to sleep (from tablet)");
+            let out = std::process::Command::new("pmset").arg("sleepnow").output().map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
             }
         }
         _ => return Err(crate::tr!("잘못된 명령", "Unknown command")),
@@ -619,4 +769,32 @@ fn display_cmd(cmd: &str) -> Reply {
         "undo" => crate::display::undo().map(|_| json!({"ok": true})),
         _ => Err(crate::tr!("잘못된 명령", "Unknown command")),
     })
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::from_own_page;
+
+    #[test]
+    fn websites_are_not_the_editor() {
+        fn ok(h: &str, o: Option<&str>, s: Option<&str>) -> bool { from_own_page(Some(h), o, s) }
+        assert!(ok("127.0.0.1:8090", None, None) && ok("localhost:8090", Some("http://localhost:8090"), Some("same-origin")));
+        assert!(ok("192.168.0.10:8090", Some("http://192.168.0.10:8090"), None) && ok("[::1]:8090", Some("http://[::1]:8090"), None));
+        assert!(from_own_page(None, None, None));
+        if let Some(n) = crate::util::local_name() {
+            assert!(ok(&format!("{n}:8090"), Some(&format!("http://{n}:8090")), None));
+        }
+        // the names a router or Tailscale gives this PC, and not a website that borrows the PC's name
+        for n in ["pc", "pc.local", "pc.lan", "pc.home", "pc.fritz.box", "pc.mshome.net", "pc.tail1234.ts.net"] {
+            assert!(super::named(n, "pc"), "{n}");
+        }
+        for n in ["pc.evil.example", "pcx", "evil.pc.local", "pc.ts.net", "pc.a.b.ts.net", "pc.lan.evil.example", "xpc.lan", ""] {
+            assert!(!super::named(n, "pc"), "{n}");
+        }
+        assert!(ok("192.168.0.10", Some("https://192.168.0.10"), None) && !ok("192.168.0.10", Some("httpss://192.168.0.10"), None));
+        // a website sending to this PC, one whose own name points here, a sandboxed page, a picture or link elsewhere
+        assert!(!ok("127.0.0.1:8090", Some("https://evil.example"), None) && !ok("evil.example:8090", Some("http://evil.example:8090"), None));
+        assert!(!ok("evil.example:8090", None, None) && !ok("127.0.0.1:8090", Some("null"), None) && !ok("127.0.0.1:8090", None, Some("cross-site")));
+        assert!(!ok("127.0.0.1:8090", Some("http://127.0.0.1:3000"), None) && !ok("127.0.0.1.evil.example:8090", None, None));
+    }
 }

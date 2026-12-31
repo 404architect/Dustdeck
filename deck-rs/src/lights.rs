@@ -82,7 +82,13 @@ impl Lights {
         inner.found.get(&id).map(|v| util::s(v, "ip").to_string()).ok_or(crate::tr!("조명을 찾지 못함: {name}", "Light not found: {name}"))
     }
 
+    /// A light that can't be reached may have a new address by now: it is looked for again next time.
     fn call(&self, ip: &str, method: &str, params: Value) -> Res<Value> {
+        self.ask(ip, method, params).inspect_err(|_| self.inner.lock().unwrap().found.retain(|_, v| util::s(v, "ip") != ip))?
+    }
+
+    /// Outer error: not reached. Inner error: the light itself said no.
+    fn ask(&self, ip: &str, method: &str, params: Value) -> Res<Res<Value>> {
         let timeout = Duration::from_secs(2);
         let addr: SocketAddr = format!("{ip}:{PORT}").parse().msg()?;
         let mut s = TcpStream::connect_timeout(&addr, timeout).msg()?;
@@ -106,9 +112,9 @@ impl Lights {
                 if msg.get("id") == Some(&json!(1)) {
                     // anything else is a "props" notification
                     if let Some(err) = msg.get("error") {
-                        return Err(err.get("message").and_then(Value::as_str).unwrap_or("yeelight error").to_string());
+                        return Ok(Err(err.get("message").and_then(Value::as_str).unwrap_or("yeelight error").to_string()));
                     }
-                    return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
+                    return Ok(Ok(msg.get("result").cloned().unwrap_or(Value::Null)));
                 }
             }
         }

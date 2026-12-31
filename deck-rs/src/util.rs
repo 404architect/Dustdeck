@@ -222,9 +222,12 @@ pub fn load_config() -> Res<(Value, String)> {
     if c.mtime != Some(mtime) {
         let _w = CFG_WRITE.lock();
         match fs::read_to_string(&p).msg().and_then(|t| serde_json::from_str::<Value>(&t).msg()) {
-            Ok(v) => {
+            Ok(mut v) => {
                 crate::i18n::set_from(&v);
                 crate::theme::set_from(&v);
+                if crate::tabedit::upgrade(&mut v) {
+                    log("deck.json has pages of the old kind: shown as widgets, saved that way with the next change");
+                }
                 c.data = v;
                 c.mtime = Some(mtime);
                 log("deck.json loaded");
@@ -237,7 +240,8 @@ pub fn load_config() -> Res<(Value, String)> {
             }
         }
     }
-    let ver = c.mtime.map(secs).unwrap_or(0);
+    // to the millisecond: two changes in one second are two versions
+    let ver = c.mtime.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis()).unwrap_or(0);
     Ok((c.data.clone(), ver.to_string()))
 }
 
@@ -278,7 +282,7 @@ pub fn get_token() -> String {
 pub fn new_token() -> String {
     let p = path("token.txt");
     let mut raw = [0u8; 9];
-    let _ = getrandom::fill(&mut raw);
+    getrandom::fill(&mut raw).expect("no random numbers"); // never a key that can be guessed
     use base64::Engine;
     let t = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
     let _ = fs::write(&p, &t);
@@ -334,7 +338,7 @@ pub fn s<'a>(v: &'a Value, key: &str) -> &'a str {
 pub fn num(v: Option<&Value>) -> Option<f64> {
     match v? {
         Value::Number(n) => n.as_f64(),
-        Value::String(t) => t.trim().parse().ok(),
+        Value::String(t) => t.trim().parse().ok().filter(|f: &f64| f.is_finite()),
         Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
         _ => None,
     }

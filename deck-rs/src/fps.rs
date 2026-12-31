@@ -93,7 +93,8 @@ mod win {
         buf
     }
 
-    fn stop_session() {
+    /// Ends the measuring, also one left running: a program that exits does not end it by itself.
+    pub fn stop_session() {
         let mut props = properties();
         unsafe {
             let _ = ControlTraceW(CONTROLTRACE_HANDLE { Value: 0 }, NAME, props.as_mut_ptr() as *mut _, EVENT_TRACE_CONTROL_STOP);

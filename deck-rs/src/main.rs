@@ -16,6 +16,7 @@ mod appicon;
 mod editor;
 mod http;
 mod i18n;
+mod iconpack;
 #[cfg_attr(target_os = "macos", path = "mac/input.rs")]
 mod input;
 mod lights;
@@ -43,6 +44,7 @@ mod photos;
 #[cfg_attr(target_os = "macos", path = "mac/sound.rs")]
 mod sound;
 mod status;
+mod tabedit;
 mod theme;
 mod triggers;
 #[cfg_attr(target_os = "macos", path = "mac/tray.rs")]
@@ -69,7 +71,7 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&found).unwrap_or_default());
         return;
     }
-    // For the web demo (make-demo.ps1): the themes in both languages, the version, and the starter
+    // For the web demo (make-demo.ps1): the themes in every language, the version, and the starter
     // decks (with the demo's extra pages, from the optional second file) both as deck.json has them
     // (for the editor) and as /api/deck sends them (for the tablet page), to a file.
     let args: Vec<String> = std::env::args().collect();
@@ -78,23 +80,35 @@ fn main() {
         let extra: serde_json::Value = args.get(i + 2).and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null);
         let mut data = theme::demo_json();
-        for (lang, text) in [("en", include_str!("../defaults/deck.en.json")), ("ko", include_str!("../defaults/deck.ko.json"))] {
-            let mut deck: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
-            if let (Some(pages), Some(more)) = (deck["pages"].as_array_mut(), extra[lang].as_array()) {
+        for lang in i18n::CODES {
+            let mut deck = i18n::starter_deck(lang);
+            let mut more = extra[if lang == "ko" { "ko" } else { "en" }].clone();
+            i18n::translate_deck(&mut more, lang);
+            if let (Some(pages), Some(more)) = (deck["pages"].as_array_mut(), more.as_array()) {
                 pages.extend(more.iter().cloned());
             }
+            tabedit::upgrade(&mut deck);
             let tablet = actions::public_deck(&deck, "demo");
             data["decks"][lang] = serde_json::json!({"deck": deck, "tablet": tablet});
         }
         let _ = std::fs::write(out, serde_json::to_string_pretty(&data).unwrap_or_default());
         return;
     }
+    // Also for the web demo: --css THEME IN OUT recolors a stylesheet the way the server does.
+    if let Some(i) = args.iter().position(|a| a == "--css") {
+        if let [name, from, to, ..] = &args[i + 1..] {
+            theme::set_from(&serde_json::json!({"theme": name, "skin": name}));
+            if let Ok(t) = std::fs::read_to_string(from) { let _ = std::fs::write(to, theme::css(&t)); }
+        }
+        return;
+    }
     // First run: start from a ready-made deck in the PC's language.
     let deck = util::path("deck.json");
     let first_run = !deck.exists();
     if first_run {
-        let text = if i18n::en() { include_str!("../defaults/deck.en.json") } else { include_str!("../defaults/deck.ko.json") };
-        match std::fs::write(&deck, text) {
+        let text = serde_json::to_string_pretty(&i18n::starter_deck(i18n::code())).unwrap_or_default();
+        // "setup": the editor opens with a few questions about what to show, once
+        match std::fs::write(&deck, text.replacen('{', "{\n  \"setup\": true,", 1)) {
             Ok(()) => log!("first run: wrote a starter deck.json"),
             Err(e) => log!("cannot write deck.json: {e}"),
         }
@@ -166,7 +180,7 @@ fn main() {
             })
         })
         .collect();
-    tray::run(port, url);
+    tray::run(port);
     // Only reached if the tray could not be made: keep serving without it.
     for w in workers {
         let _ = w.join();

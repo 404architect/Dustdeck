@@ -12,8 +12,11 @@
 <link rel="manifest" href="/manifest.json">
 <title>Dustdeck</title>
 <link rel="stylesheet" href="/style.css?v={{v}}">
+<link rel="stylesheet" href="/skins.css?mine=1&v={{v}}">
 </head>
 <body>
+<!-- the picture behind the buttons (deck "bg") -->
+<div id="back"><div id="back-pic"></div><div id="back-veil"></div></div>
 <div id="grid"></div>
 <!-- now-playing strip above the tab bar (hidden on the media page and when nothing plays) -->
 <div id="nowbar">
@@ -44,9 +47,13 @@
 <!-- the timer's or the alarm's call: over everything, until tapped -->
 <div id="ring"><div id="r-box"><div id="r-sub"></div><div id="r-title" data-t>시간이 됐어요</div><div id="r-btns"><div id="r-snooze" data-t>5분 뒤 다시 알림</div><div id="r-ok" data-t>확인</div></div></div></div>
 <script>var LANG = '{{lang}}';</script>
+<script>if (LANG !== 'ko' && LANG !== 'en') document.write('<script src="/i18n-' + LANG + '.js?v={{v}}"><\/script>');</script>
 <script src="/i18n.js?v={{v}}"></script>
 <script src="/icons.js?v={{v}}"></script>
 <script src="/clock.js?v={{v}}"></script>
+<script src="/widgets.js?v={{v}}"></script>
 <script src="/app.js?v={{v}}"></script>
+<!-- a script did not arrive (the PC was just updating itself): the page would stay dead, so it tries again -->
+<script>if (!window.DECK_UP || !window.DECK_WIDGETS || !window.DECK_ICONS) setTimeout(function () { location.reload(); }, 5000);</script>
 </body>
 </html>

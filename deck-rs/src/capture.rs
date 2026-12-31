@@ -942,6 +942,7 @@ pub fn pick_folder() -> Res<()> {
     std::thread::spawn(|| {
         match folder_dialog() {
             Ok(Some(p)) => {
+                let _one = crate::editor::editing();
                 let saved = util::load_config().and_then(|(mut cfg, _)| {
                     cfg["captureDir"] = json!(p);
                     crate::editor::save_deck(&cfg)

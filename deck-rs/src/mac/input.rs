@@ -130,6 +130,11 @@ fn keycode(name: &str) -> Option<u16> {
         "up" => 126,
         "capslock" => 57,
         "printscreen" => 105, // F13, where Mac keyboards have it
+        "numdot" => 65,
+        "nummul" => 67,
+        "numadd" => 69,
+        "numdiv" => 75,
+        "numsub" => 78,
         "minus" | "-" => 27,
         "equal" | "=" | "plus" => 24,
         "comma" | "," => 43,
@@ -381,6 +386,10 @@ pub fn mouse_button(button: &str, down: bool, up: bool) -> Res<()> {
 /// Letter shortcuts need no input source switching on a Mac (Command+letter always means the key).
 pub fn send_letter_key(combo: &str) -> Res<()> {
     send_hotkey(combo, 1)
+}
+
+pub fn send_key_as_typed(combo: &str, repeat: u32) -> Res<()> {
+    send_hotkey(combo, repeat)
 }
 
 // ---------------------------------------------------------------- windows (applications)

@@ -1,14 +1,15 @@
 // The idle screen's clock faces, shared by the tablet (app.js) and the editor's preview (edit.js).
 // ES5 only: the tablet may be an iPad 2 on iOS 9.
 //
-// deckClock.draw(el, look, now, k, night) fills el with the clock and returns its height in px.
+// deckClock.draw(el, look, now, k, night, col) fills el with the clock and returns its height in px.
 //   look:  deck.clock = { style: 'digital' | 'flip' | 'analog' | 'lcd', font, size: 's' | 'm' | 'l' | 'xl' }
 //   k:     scale (1 on the tablet, smaller for the preview)
 //   night: dimmer colors for the night hours
+//   col:   { fg, dim, card } instead of the idle screen's grays (the clock widget)
 // Faces redraw only when the minute (or the look) changes, so calling it every few seconds is cheap.
 (function () {
   var SIZES = { s: 110, m: 150, l: 190, xl: 230 };
-  var STYLES = ['digital', 'flip', 'analog', 'lcd'];
+  var STYLES = ['digital', 'flip', 'analog', 'lcd', 'radar'];
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function hhmm(now) { return pad(now.getHours()) + pad(now.getMinutes()); }
@@ -137,6 +138,52 @@
     return d;
   }
 
+  // A radar scope (the radar skin's clock): the minute is the far blip, the hour the near one, each
+  // at its place on the dial, with the time written in the middle; a beam goes round (CSS).
+  function radar(el, look, now, k, size, col) {
+    var d = Math.round(Math.min(size * 2.2, 460) * k), r = d / 2;
+    if (!el.firstChild || el.firstChild.className !== 'dc-scope' || el.firstChild.offsetWidth !== d) {
+      el.innerHTML = '';
+      var s = mk('div', 'dc-scope'), face = mk('div'), beam = mk('div', 'dc-beam'), t = mk('div', 'dc-stime');
+      s.style.width = s.style.height = d + 'px';
+      t.style.fontSize = Math.round(d * 0.17) + 'px';
+      t.style.lineHeight = d + 'px';
+      s.appendChild(face); s.appendChild(beam); s.appendChild(t);
+      el.appendChild(s);
+      var b = canvas(beam, d, d), steps = 26;  // the beam's fading tail
+      for (var j = 0; j < steps; j++) {
+        b.fillStyle = 'rgba(80, 255, 170, ' + (0.3 * (1 - j / steps)) + ')';
+        b.beginPath(); b.moveTo(r, r);
+        b.arc(r, r, r * 0.97, -Math.PI / 2 - (j + 1) * 0.045, -Math.PI / 2 - j * 0.045 + 0.004);
+        b.fill();
+      }
+    }
+    var g = canvas(el.firstChild.firstChild, d, d), lw = Math.max(1, d * 0.004), i;
+    g.strokeStyle = 'rgba(80, 255, 170, 0.42)';
+    g.lineWidth = lw;
+    for (i = 1; i <= 3; i++) { g.beginPath(); g.arc(r, r, r * 0.97 * i / 3, 0, Math.PI * 2); g.stroke(); }
+    g.beginPath(); g.moveTo(r, r * 0.03); g.lineTo(r, r * 1.97); g.moveTo(r * 0.03, r); g.lineTo(r * 1.97, r); g.stroke();
+    for (i = 0; i < 60; i++) {
+      var a = i * Math.PI / 30, big = i % 5 === 0;
+      g.lineWidth = big ? lw * 2.4 : lw;
+      g.beginPath();
+      g.moveTo(r + Math.sin(a) * r * (big ? 0.89 : 0.93), r - Math.cos(a) * r * (big ? 0.89 : 0.93));
+      g.lineTo(r + Math.sin(a) * r * 0.97, r - Math.cos(a) * r * 0.97);
+      g.stroke();
+    }
+    function blip(angle, at, w, color) {
+      var x = r + Math.sin(angle) * r * at, y = r - Math.cos(angle) * r * at;
+      g.fillStyle = color; g.strokeStyle = color; g.lineWidth = lw * 1.6;
+      g.beginPath(); g.arc(x, y, w, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(x, y, w * 2.1, 0, Math.PI * 2); g.stroke();
+    }
+    var m = now.getMinutes();
+    blip(m * Math.PI / 30, 0.76, d * 0.017, '#ffc04d');
+    blip((now.getHours() % 12 + m / 60) * Math.PI / 6, 0.5, d * 0.024, '#6dffb8');
+    el.firstChild.lastChild.textContent = pad(now.getHours()) + ':' + pad(m);
+    return d;
+  }
+
   // Seven-segment digits like a bedside alarm clock, with the unlit segments faintly there.
   var SEGS = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
   function lcd(el, look, now, k, size, col) {
@@ -203,16 +250,17 @@
 
   window.deckClock = {
     styles: STYLES,
-    draw: function (el, look, now, k, night) {
+    draw: function (el, look, now, k, night, own) {
       look = look || {};
-      var style = STYLES.indexOf(look.style) >= 0 ? look.style : 'digital', size = SIZES[look.size] || 150, col = colors(night);
-      var key = [style, look.font, size, k, night].join('|'), minute = hhmm(now), fresh = el.dcKey !== key;
+      var style = STYLES.indexOf(look.style) >= 0 ? look.style : 'digital', size = SIZES[look.size] || 150, col = own || colors(night);
+      var key = [style, look.font, size, k, night, col.fg].join('|'), minute = hhmm(now), fresh = el.dcKey !== key;
       if (!fresh && el.dcMinute === minute) return el.dcHeight;
       el.dcKey = key;
       el.dcMinute = minute;
       el.style.color = col.fg;
       el.dcHeight = style === 'flip' ? flip(el, look, now, k, size, col, fresh)
         : style === 'analog' ? analog(el, look, now, k, size, col)
+        : style === 'radar' ? radar(el, look, now, k, size, col)
         : style === 'lcd' ? lcd(el, look, now, k, size, col)
         : digital(el, look, now, k, size);
       return el.dcHeight;

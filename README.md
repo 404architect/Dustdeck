@@ -42,6 +42,12 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 
 - **Buttons**: hotkeys, open programs (Store apps too), websites, folders and files, type text, arrange
   windows, switch pages, and several actions in a row.
+- **Widgets among the buttons**: a clock, weather, a timer, what is playing, volume bars, PC status, FPS,
+  notifications, world clocks, OBS status, a photo frame. Buttons and widgets can be any size from 1 to 8
+  cells each way: drag the corner in the editor.
+- **Number pad**: a full number pad for a keyboard without one, as a page or beside your buttons.
+- **Shortcut packs**: ready-made pages for 123 programs, from Photoshop, Premiere Pro and DaVinci Resolve to
+  Figma, VS Code, Excel and Discord.
 - **OBS**: switch scenes, start and stop recording or streaming, mute audio sources, show and hide
   sources, virtual camera, replay buffer. Buttons light up while they are live.
 - **Now playing**: title, artist, cover and progress from Spotify, YouTube or any app that shows in the
@@ -82,7 +88,8 @@ looks up your programs, scenes and sound devices itself. No button format to lea
 - **Remote**: the tablet as a touchpad and keyboard for the PC. One finger moves the pointer, a tap
   clicks, two fingers scroll, a two-finger tap right-clicks; tap, then touch again and move to drag (or hold the Left click button while moving); what you type on the tablet goes straight to the PC (Hangul too), plus
   keys like Esc, Enter, arrows, copy and paste. The tablet can only move the mouse and type while the
-  deck has a remote page.
+  deck has a remote page, or a touchpad, typing, keys, number pad or memo widget (each allows only its own part);
+  it can read the PC's clipboard only with a memo widget.
 - **Stream chat**: Twitch and YouTube live chat on the tablet, newest at the bottom, with paid
   messages highlighted. Twitch needs only the channel name (read-only, no sign-in). YouTube needs only
   a channel or stream address: it is read the way youtube.com's own chat window reads it, with no key
@@ -94,12 +101,15 @@ looks up your programs, scenes and sound devices itself. No button format to lea
   ([how](#let-an-ai-assistant-set-up-your-buttons)).
 - **A calm look**: a quiet dark screen where the buttons carry the color, tinted by
   what they do (windows, programs, websites, media, files, power). Buttons that start a program show
-  that program's own icon. Nine color themes to pick from.
+  that program's own icon. Nine color themes, 25 illustrated themes,
+  six button shapes (flat, keycap, retro, glass, round, line) and six background pictures to pick from.
+- **Over 10,000 icons**: Fluent, Tabler and Phosphor icons and color emoji are built in, searchable in English and
+  Korean.
 - **Desk clock and alarm**: left alone, or with the PC off, the tablet becomes a clock (numbers,
   flip, analog or a bedside digital face) with an alarm you set on the tablet itself.
 - **Updates from the tray**: once a day Dustdeck checks GitHub; when a new version is out, one click
   in the tray menu downloads it, swaps the program files and restarts.
-- Korean and English interface.
+- Interface in English, Korean, Japanese, German and Spanish.
 
 <p align="center">
 <img src="docs/screenshots/windows.png" width="24%" alt="Open windows: tap one and its actions fold out; Move shows pictures of where it can go"> <img src="docs/screenshots/monitor-setup.png" width="24%" alt="After switching monitor setups the tablet asks: keep it, or it goes back in 15 seconds"> <img src="docs/screenshots/releases/2.0.17-clock-faces.png" width="24%" alt="Desk clock faces: numbers, flip, analog, bedside digital"> <img src="docs/screenshots/releases/2.0.11-timer.png" width="24%" alt="Timer with one-tap presets">
@@ -279,6 +289,11 @@ already open instead of a new one.
   a program, open a website, and so on. Drag buttons to move them.
 - Changes save immediately and reach the tablet within 2 seconds. **↶ Undo** (Ctrl+Z) takes them
   back.
+- **Size and widgets**: drag the bottom right corner of a button to make it bigger. An empty slot also
+  offers widgets. `"w"`, `"h"` and `"widget"` in `deck.json`; `dustdeck-cli widgets` lists them.
+- **Settings → Look** picks the button shape, the background picture and its darkness. Swiping sideways
+  on the tablet turns the page; it can be turned off in Settings.
+- **Connecting a tablet**: scan the QR code beside the pairing number, or type the address and the number.
 - Pick a name, an icon, a color and what the button does. Hotkeys are recorded by pressing them.
   **Try it on the PC** runs the button without the tablet. A button that starts a program can show
   the program's own icon (**Program icon**, the first choice after "None").
@@ -315,7 +330,7 @@ already open instead of a new one.
   PC's `deck.json`, after yours; nothing is replaced, and a name already taken gets a number. Header
   values that look like tokens or passwords (Authorization, API keys, cookies) are left out of the file.
 
-The first run creates a starter deck: a Control page with Windows, Apps, Media and OBS menus, plus Now playing, Sound, Notifications, Bookmarks and PC status. It is saved as `%APPDATA%\Dustdeck\deck.json`. You can also edit that file by
+The first run creates a starter deck: a Home page of widgets, a Control page with Windows, Apps, Media and OBS menus, plus Now playing, Sound, Notifications, Bookmarks, PC status, Monitors, Screenshots and a Number pad. It is saved as `%APPDATA%\Dustdeck\deck.json`. You can also edit that file by
 hand; the tablet picks up changes within 2 seconds.
 
 ## Let an AI assistant set up your buttons
@@ -413,7 +428,9 @@ mute, which every app that records from it hears.
 - Dustdeck listens on your local network only (port 8090). Don't forward that port on your router.
 - A tablet must be paired with a number shown on the PC before it can press anything. Buttons run
   only what's in `deck.json`; the tablet can't send its own commands.
-- The editor only answers the PC itself.
+- The editor only answers the PC itself, and only its own page: not other websites open in the PC's browser.
+- A page file from someone else can hold buttons that start programs. The editor lists what they do and
+  asks before it imports them.
 - `token.txt` holds the pairing key. **Disconnect all tablets** in the tray menu makes a new one.
 - Once a day Dustdeck asks GitHub (`api.github.com`) for the number of the latest release. Nothing
   about you or your buttons is sent. Nothing is downloaded until you pick **Update** in the tray menu,
@@ -475,5 +492,5 @@ Report bugs in [Issues](https://github.com/404architect/Dustdeck/issues).
 
 ## License
 
-MIT. The libraries and icon shapes Dustdeck is built with keep their own licenses; see
+MIT. The background pictures (`web/bg`) were made for Dustdeck with an AI image generator. The libraries and icon shapes Dustdeck is built with keep their own licenses; see
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

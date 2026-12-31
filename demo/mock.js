@@ -6,20 +6,20 @@
    DEMO (demo-data.js, written by make-demo.ps1): { version, themes, decks: { en|ko: { deck, tablet } } }.
    Every path the editor calls must be in ROUTES or OFF; make-demo.ps1 warns about any other. */
 (function () {
-  var S = function (ko, en) { return LANG === 'en' ? en : ko; };
-  var KEY = 'dustdeck.demo.deck.' + LANG;
+  var S = L;  // i18n.js
+  var KEY = 'dustdeck.demo.deck.v2.' + LANG;
   var OFF_MSG = S('데모에서는 PC와 연결되어 있지 않아 이 기능을 쓸 수 없어요', 'This demo is not connected to a PC, so this does not work here');
 
   var deck = null;
   try { deck = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* none yet */ }
   if (!deck || !Array.isArray(deck.pages)) deck = JSON.parse(JSON.stringify(DEMO.decks[LANG].deck));
   var n = 1, version = 'demo-1';
-  var themes = DEMO.themes.map(function (t) { return Object.assign({}, t, { name: LANG === 'ko' ? t.ko : t.en }); });
+  var themes = DEMO.themes.map(function (t) { return Object.assign({}, t, { name: t.names[LANG] }); });
 
   // what a PC would list: programs, open windows, bookmarks, sound devices
   var ROUTES = {
     'GET /api/edit/deck': function () {
-      return { ok: true, deck: deck, lights: Object.keys(deck.lights || {}), icons: [], themes: themes,
+      return { ok: true, deck: deck, lights: Object.keys(deck.lights || {}), icons: [], packed: DEMO.decks[LANG].tablet.icons || {}, themes: themes,
         update: null, running: DEMO.version, version: version };
     },
     'GET /api/edit/version': function () { return { ok: true, version: version, panel: '' }; },
@@ -50,7 +50,7 @@
     'GET /api/edit/sound': function () {
       return { ok: true, devices: [
         { name: S('스피커', 'Speakers'), sub: 'Realtek', kind: 'output' },
-        { name: S('헤드폰', 'Headphones'), sub: 'USB', kind: 'output' }] };
+        { name: S('헤드폰', 'Headphones'), sub: 'USB', kind: 'output' }], apps: [{ key: 'spotify', name: 'Spotify' }, { key: 'chrome', name: 'Chrome' }] };
     },
     'GET /api/edit/connect': function () { return { ok: true, address: 'http://192.168.0.10:8090', name_address: 'http://mypc.local:8090/', code: '', connected: false }; },
     // a page file is written in the browser; the demo has no uploaded pictures to put in it
@@ -63,6 +63,8 @@
     var u = new URL(url, location.href);
     var at = u.pathname.indexOf('/api/');
     if (at < 0) return realFetch(url, opts);
+    // the icon collections are plain files beside the page here
+    if (/\/api\/edit\/iconpack$/.test(u.pathname)) return realFetch('icons-' + u.searchParams.get('set') + '.txt');
     var path = u.pathname.slice(at), method = (opts && opts.method) || 'GET';
     var route = ROUTES[method + ' ' + path], res;
     if (route) res = route(opts && opts.body ? JSON.parse(opts.body) : null);

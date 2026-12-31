@@ -32,10 +32,13 @@
   </div>
 </div>
 <script src="demo-data.js?v={{v}}"></script>
+<script>if (LANG !== 'ko' && LANG !== 'en') document.write('<script src="i18n-' + LANG + '.js?v={{v}}"><\/script>');</script>
+<script src="i18n.js?v={{v}}"></script>
+<script src="lang.js?v={{v}}"></script>
 <script src="bar.js?v={{v}}"></script>
 <script>
 (function () {
-  var S = function (ko, en) { return LANG === 'en' ? en : ko; };
+  var S = L;  // i18n.js
   var brand = document.querySelector('header .brand');
   brand.parentNode.insertBefore(demoBar('tablet', function () {
     try { ['deck.page', 'deck.key'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) { /* private mode */ }

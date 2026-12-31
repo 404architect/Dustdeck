@@ -7,7 +7,9 @@
 param(
     [string]$IdentityName = '404architect.Dustdeck',
     [string]$Publisher = 'CN=2E8F13B0-E0F9-4256-A275-CCBA8BFA0843',
-    [string]$PublisherDisplayName = '404architect'
+    [string]$PublisherDisplayName = '404architect',
+    # a trial build: the demo is made too, but the 404architect site keeps the one it has
+    [switch]$NoSite
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -24,8 +26,10 @@ New-Item -ItemType Directory -Force "$out\web" | Out-Null
 
 Copy-Item "$root\deck-rs\target\release\dustdeck.exe", "$root\deck-rs\target\release\dustdeck-cli.exe" $out
 Copy-Item "$root\fullscreen.ps1", "$root\README.md", "$root\README.ko.md", "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.txt" $out
-$webFiles = 'index.html', 'app.js', 'style.css', 'icons.js', 'clock.js', 'i18n.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'manifest.json', 'edit.html', 'edit.js', 'edit.css'
+$webFiles = 'index.html', 'app.js', 'style.css', 'skins.css', 'icons.js', 'clock.js', 'widgets.js', 'packs.js', 'icons-fluent.txt', 'icons-tabler.txt', 'icons-duotone.txt', 'icons-emoji.txt', 'i18n.js', 'i18n-ja.js', 'i18n-de.js', 'i18n-es.js', 'icon.png', 'icon-192.png', 'icon-512.png', 'manifest.json', 'edit.html', 'edit.js', 'edit.css'
 foreach ($f in $webFiles) { Copy-Item "$root\web\$f" "$out\web\$f" }
+Copy-Item -Recurse "$root\web\bg" "$out\web\bg"
+Copy-Item -Recurse "$root\web\skins" "$out\web\skins"
 
 # Nothing personal may end up in the package.
 $private = 'deck.json*', 'token.txt', 'address.txt', 'nas.json', 'deck.log*', 'icons', 'appicons', 'backups', '*.bak', '.env*'
@@ -64,4 +68,4 @@ if (-not $makeappx) {
 
 # The web demo follows each release: rebuilt from these web files and copied into the 404architect
 # site. Putting it online is that site's own deploy.
-& "$root\make-demo.ps1" -Publish
+& "$root\make-demo.ps1" -Publish:(-not $NoSite)

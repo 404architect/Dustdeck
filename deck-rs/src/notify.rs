@@ -283,6 +283,20 @@ impl Notifications {
         self.inner.lock().unwrap().items.len()
     }
 
+    /// How many wait per app: {app id, lower case: count}, for the counts on program buttons.
+    pub fn apps(&self) -> Value {
+        let inner = self.inner.lock().unwrap();
+        let mut out = serde_json::Map::new();
+        for i in &inner.items {
+            let app = i["id"].as_u64().and_then(|id| inner.cache.get(&(id as u32))).and_then(|(_, a)| a.as_ref());
+            if let Some(a) = app {
+                let n = out.entry(a.to_lowercase()).or_insert(json!(0));
+                *n = json!(n.as_u64().unwrap_or(0) + 1);
+            }
+        }
+        Value::Object(out)
+    }
+
     /// Newest notification, for the pop-up banner on the tablet.
     pub fn latest(&self) -> Value {
         let inner = self.inner.lock().unwrap();

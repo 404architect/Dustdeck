@@ -2,6 +2,8 @@
 (function () {
   'use strict';
 
+  window.DECK_UP = 1;  // it arrived (index.html)
+
   var BAR = 116, NOWBAR = 80, GAP = 12, TABGAP = 8;  // BAR: set by layoutBar()
   // On its side the screen is short, so the tab bar stands up along one edge (deck "tabSide":
   // "left" by default, "right", or "bottom" to keep it under the keys). RAIL is its width then.
@@ -236,6 +238,7 @@
   }
 
   function flash(el, ok) {
+    if (!el) return;
     var c = ok ? 'ok' : 'err';
     addClass(el, c);
     setTimeout(function () { removeClass(el, c); }, ok ? 350 : 1200);
@@ -243,7 +246,7 @@
 
   function iconHtml(icon) {
     if (!icon) return '';
-    if (icon.indexOf('img:') === 0) return '<img src="' + withKey('/icons/' + icon.slice(4)) + '">';
+    if (icon.indexOf('img:') === 0) return !/^img:[0-9a-f]{12}\.png$/i.test(icon) ? '' : '<img src="' + withKey('/icons/' + icon.slice(4)) + '">';
     return window.deckIconSvg ? window.deckIconSvg(icon) : '';
   }
 
@@ -262,7 +265,7 @@
   function homeGuide() {
     if (standalone() || recall('deck.a2hs') === 'done' || $('a2hs')) return;
     var ua = navigator.userAgent;
-    var steps, awake, dim;
+    var steps, awake, dim = T('기기 설정에서 밝기를 낮추세요');
     if (/iPad|iPhone|iPod/.test(ua)) {
       // Auto-Lock sat under General up to iOS 9 and moved to Display & Brightness in iOS 10.
       var ios = parseInt((/OS (\d+)_/.exec(ua) || [])[1], 10) || 0;
@@ -275,7 +278,6 @@
       else steps = [T('브라우저 오른쪽 위 메뉴(⋮)를 누르세요'), T('\'홈 화면에 추가\' 또는 \'앱 설치\'를 누르세요'), T('\'추가\'를 누르세요')];
     } else {
       awake = T('기기 설정에서 화면 자동 꺼짐(자동 잠금)을 끄세요');
-      dim = T('기기 설정에서 밝기를 낮추세요');
       steps = [T('브라우저 메뉴를 여세요'), T('\'홈 화면에 추가\'를 찾아 누르세요'), T('\'추가\'를 누르세요')];
     }
     var html = '<div class="abox"><div class="atitle">' + T('거의 다 됐어요! 태블릿에서 세 가지만 해 주세요') + '</div>' +
@@ -330,7 +332,7 @@
       onTap(k, pairKey(keys[i]));
     }
     drawDigits();
-    askCode();
+    if (linkCode) sendLink(); else askCode();
     // A number lasts 2 minutes on the PC; keep one ready while this screen is up.
     pairing.timer = setInterval(function () { if (pairing && !pairing.busy && !pairing.code) askCode(); }, 100000);
   }
@@ -348,11 +350,30 @@
     pairing.digits.innerHTML = html;
   }
 
+  // Opened from the QR code in the editor ("?c=123456"): the number is in the address, so it goes
+  // to the PC by itself. A wrong or old one falls back to typing.
+  // Kept until the number screen opens: a tablet that was disconnected still has its old key, and
+  // only the PC's first answer says it is no good.
+  var linkCode = '';
+  function readLink() {
+    var c = param('c');
+    if (!c) return;
+    try { history.replaceState(null, '', location.pathname); } catch (e) { /* old browser */ }
+    if (/^\d{6}$/.test(c)) linkCode = c;
+  }
+  function sendLink() {
+    pairing.code = linkCode;
+    linkCode = '';
+    drawDigits();
+    sendCode(true);
+  }
+
   function askCode() {
     pairing.err.textContent = '';
     request('POST', '/api/pair/start', {}, function (st, data) {
       if (!pairing) return;
-      if (st !== 200 || !data) pairing.err.textContent = T('PC에 연결할 수 없어요. PC에서 Dustdeck이 켜져 있는지 확인해 주세요');
+      if (data && data.error) pairing.err.textContent = data.error;
+      else if (st !== 200 || !data) pairing.err.textContent = T('PC에 연결할 수 없어요. PC에서 Dustdeck이 켜져 있는지 확인해 주세요');
       else if (!data.ok) pairing.err.textContent = data.error;
     });
   }
@@ -369,7 +390,7 @@
     };
   }
 
-  function sendCode() {
+  function sendCode(fromLink) {
     pairing.busy = true;
     pairing.err.textContent = '';
     request('POST', '/api/pair', { code: pairing.code }, function (st, data) {
@@ -392,17 +413,22 @@
       }
       pairing.code = '';
       drawDigits();
+      if (fromLink) askCode();  // no number was asked for yet
       pairing.err.textContent = data ? (data.error || T('연결하지 못했어요')) : T('PC에 연결할 수 없어요');
     });
   }
 
   // ------------------------------------------------------------ deck
 
+  var deckTimer = 0;
   function loadDeck() {
+    clearTimeout(deckTimer);  // one try at a time waits, however often it was asked for
     request('GET', '/api/deck', null, function (st, data) {
       if (st === 401) return;  // the pairing screen is up
-      if (st !== 200 || !data) { setTimeout(loadDeck, 3000); return; }
+      if (st !== 200 || !data) { clearTimeout(deckTimer); deckTimer = setTimeout(loadDeck, 3000); return; }
+      if (es && !es.saving && data.version !== es.base) { endEdit(); toast(T('그사이 PC에서 바뀌어서 고치기를 멈췄어요')); }
       deck = data;
+      window.DECK_PACK = data.icons || {};
       page = shownPage(page);
       render();
       tick();
@@ -417,36 +443,68 @@
     return i;
   }
 
-  function playerPage() {
-    if (!deck) return -1;
-    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'player' && !deck.pages[i].hidden) return i;
-    return -1;
+  // A page with nothing on it but the player, filling it: that is drawn from edge to edge, the blurred
+  // cover up under the tabs, instead of in a cell.
+  function onlyPlayer(p) {
+    var l = p.buttons || [], b = l[0];
+    if (es || (p.sections && p.sections.length) || !b || b.widget !== 'player') return false;
+    for (var i = 1; i < l.length; i++) if (l[i]) return false;
+    return (b.w || 1) * (b.h || 1) >= (p.columns || 4) * (p.rows || 5);
   }
 
   function render() {
     if (!deck) return;
+    if (es) {
+      if ((ed && ed.busy) || es.held) { es.stale = true; return; }  // a finger is on something: letting go draws again
+      es.stale = false;
+      var typing = document.activeElement && document.activeElement.tagName === 'INPUT';  // the keyboard shrinks the window
+      if (!typing) es.turned = es.wide !== (window.innerWidth > window.innerHeight);
+      // turned round: begin anew that way up, or if something was changed for the other, wait for it (esDraw)
+      if (es.turned && !esChanged()) { setTimeout(startEdit, 0); endEdit(); }
+    }
+    if (es) esClear();
     $('grid').innerHTML = '';
     nodes = [];
     player = null;
     panel = null;
     tmEls = null;
+    shownGrid = null;
+    wgs = [];
+    wgGen++;
     if (rm && rm.drag) rmSend({ up: 'left' });  // never leave the PC's button held
     rm = null;
     var p = deck.pages[page];
     layoutBar();
+    dress(p);
     renderPageTabs();
-    if (p.type === 'player') buildPlayer();
-    else if (p.type === 'notify' || p.type === 'sound' || p.type === 'status' || p.type === 'bookmarks' || p.type === 'windows' || p.type === 'monitors' || p.type === 'capture') buildPanel(p.type, 0);
-    else if (p.type === 'timer') buildTimer();
-    else if (p.type === 'remote') buildRemote();
-    else if (p.type === 'memo') buildMemo();
-    else if (p.type === 'chat') buildChat();
+    if (onlyPlayer(p)) {
+      shownGrid = { g: p, sec: null, wide: window.innerWidth > window.innerHeight };
+      buildPlayer();
+    }
     else if (p.sections && p.sections.length) buildMenu(p);
     else buildGrid(p, 0, null);
     renderTabs();
+    if (es) esDraw();
     setBadge();
     applyLights();
     updateMedia();
+  }
+
+  // The look of it all: the shape of the buttons (deck "look", style.css .look-*) and the picture
+  // behind them (deck "bg", web/bg), dimmed so the names stay readable.
+  var backNow = null;
+  function dress(p) {
+    // a skin (skins.css) brings its own picture and shapes
+    var skin = deck.skin || '', bg = skin ? '' : deck.bg;
+    document.body.className = (skin ? 'skin has-back skin-' + skin : deck.look ? 'look-' + deck.look : '') + (bg ? ' has-back' : '');
+    if (backNow !== skin + '/' + bg) {
+      sceneStop();
+      backNow = skin + '/' + bg;
+      $('back-pic').style.backgroundImage = bg ? 'url("' + withKey('bg/' + bg + '.jpg') + '")' : '';
+      $('back').style.display = bg || skin ? 'block' : 'none';
+    }
+    var dim = skin ? 0 : deckDim(deck, window.getComputedStyle($('back-veil')).backgroundColor);
+    $('back-veil').style.opacity = String(dim / 100);
   }
 
   var PAGE_ICONS = { memo: 'note', notify: 'bell', bookmarks: 'bookmark', player: 'play', sound: 'soundset', status: 'pcstatus', windows: 'window', timer: 'timer', remote: 'touchpad', chat: 'chat', monitors: 'monitor', capture: 'screenshot' };
@@ -498,14 +556,16 @@
     var side = railSide(), s = tileSize(), bar = $('bar').style, nb = $('nowbar').style, g = $('grid').style;
     RAILSIDE = side;
     if (side) {
-      RAIL = RAILCOLS * TILEW + TABGAP * (RAILCOLS + 1);
+      var np = es && navPlan(es.tabs);
+      RAIL = np ? np.cols * (np.s + TABGAP) + TABGAP : RAILCOLS * TILEW + TABGAP * (RAILCOLS + 1);
       BAR = 0;
       bar.top = '0'; bar.height = 'auto'; bar.width = RAIL + 'px';
       bar.left = side === 'left' ? '0' : 'auto';
       bar.right = side === 'right' ? '0' : 'auto';
     } else {
       RAIL = 0;
-      BAR = s + TABGAP * 2;
+      var nb2 = es && navPlan(es.tabs);
+      BAR = nb2 ? nb2.rows * (nb2.s + TABGAP) + TABGAP : s + TABGAP * 2;
       bar.top = 'auto'; bar.height = BAR + 'px'; bar.width = 'auto'; bar.left = '0'; bar.right = '0';
     }
     $('bar').className = side ? 'rail ' + side : '';
@@ -570,7 +630,8 @@
       t.innerHTML = '<div class="ticon">' + iconHtml(pageIcon(first)) + '</div><div class="tlabel"></div>';
       t.lastChild.textContent = e.name;
       for (var j = 0; j < e.members.length; j++) {
-        var mt = deck.pages[e.members[j]].type;
+        var mt = deck.pages[e.members[j]].type || '';
+        if (!mt || mt === 'buttons') mt = deck.pages[e.members[j]].tpl;  // the ready-made page it came from
         if (mt !== 'notify' && mt !== 'windows') continue;
         var bd = document.createElement('span');
         bd.className = 'tbadge';
@@ -579,7 +640,8 @@
       }
       placeTile(t, cells[i], n, s, false);
       tabs.appendChild(t);
-      onTap(t, goEntry(e));
+      if (deck.tabletEdit === false) onTap(t, goEntry(e));
+      else onHold(t, goEntry(e), editFrom(goEntry(e)));
     }
     // on the side the gear is one more tile among the tabs, in a cell of its own, and the whole
     // bar scrolls when they don't fit; along the bottom it closes the row
@@ -685,7 +747,7 @@
     var old = $('pagetabs');
     if (old) old.parentNode.removeChild(old);
     var e = entryOf(pageEntries(), page);
-    TOP = e.members.length > 1 ? TABROW : 0;
+    TOP = e.members.length > 1 ? TABROW + (es ? EDTOP - 4 : 0) : 0;
     $('grid').style.top = TOP + 'px';
     if (!TOP) return;
     remember('deck.pgrp.' + e.name, page);
@@ -693,6 +755,7 @@
     for (var i = 0; i < e.members.length; i++) { names.push(deck.pages[e.members[i]].name); icons.push(pageIcon(deck.pages[e.members[i]])); }
     var row = tabRow(names, icons, e.members.indexOf(page), function (i) { return goTo(e.members[i]); }, 0);
     row.id = 'pagetabs';
+    if (es) { row.style.top = EDTOP + 4 + 'px'; row.style.zIndex = 5; }
     // above the grid (which starts below it), clear of a standing tab bar
     row.style.left = ((RAILSIDE === 'left' ? RAIL : 0) + GAP) + 'px';
     row.style.right = ((RAILSIDE === 'right' ? RAIL : 0) + GAP) + 'px';
@@ -710,7 +773,923 @@
     });
   }
 
+  // ------------------------------------------------------------ editing on the tablet
+  //
+  // On the open page: its things, to drag, size, name, color and take off, plus widgets and the theme.
+  // What a button does stays the PC's: only the arrangement is sent (tabedit.rs), once, on 저장.
+  // Editing: es, from holding a tab down until "done" or "cancel", over as many pages as are opened meanwhile.
+  // es: { base, wide, el, rows, nav, top, un, yes, title, tabs, menus (the order of the tabs, and of each menu
+  //   opened: see navStore), drafts (pages changed and left, by edName), count, held, stale, turned, saving }
+  // ed, the page now open in it; null when it is arranged for the other way up:
+  // ed: { page, sec, wide, cols, rows (as seen), list: [{ i, b, x, y, w, h, set }], sel, undo, el, at }
+  // i: the slot it had on the PC (-1: a new widget); set: what was changed besides its place.
+  var ed = null, es = null, shownGrid = null;
+  var ED_COLORS = ['', '#3a2a2a', '#4a2c18', '#4a4130', '#2c3a2e', '#24384a', '#2e2a48', '#44283f', '#3d4652'];
+  // widgets that type or move the mouse, and what already allows as much (as in tabedit.rs)
+  var ED_HANDS = { memo: ['memo'], pad: ['pad'], type: ['type'], keys: ['keys', 'type'], numpad: ['numpad', 'type'] };
+
+  // The gear in the tab bar: what holds for the whole deck.
+  function editMenu() {
+    if (deck && deck.tabletEdit === false) { openEditor(); return; }
+    var back = div('sback pwback'), box = div('pwpick edmenu');
+    var close = function () { if (!back.parentNode) return; document.body.removeChild(back); document.body.removeChild(box); };
+    var add = function (icon, name, sub, fn) {
+      var b = div('edrow');
+      b.innerHTML = '<div class="edic">' + iconHtml(icon) + '</div>';
+      b.appendChild(div('edname', name));
+      if (sub) b.appendChild(div('edsub', sub));
+      box.appendChild(b);
+      if (fn) onTap(b, function () { close(); fn(); });
+      return b;
+    };
+    // one of a few, sent at once
+    var pick = function (icon, name, key, now, all) {
+      var r = add(icon, name, ''), seg = div('edseg');
+      addClass(r, 'edpick');
+      for (var i = 0; i < all.length; i++) (function (v, label) {
+        var s = div('edopt' + (v === now ? ' on' : ''), label);
+        seg.appendChild(s);
+        onTap(s, function () {
+          var body = { base: deck.version, op: 'bar' };
+          body[key] = v;
+          request('POST', '/api/arrange', body, function (st, r2) {
+            if (st === 200 && r2 && r2.ok) { close(); loadDeck(); }
+            else { toast((r2 && r2.error) || T('PC에 연결할 수 없어요')); if (r2 && r2.conflict) { close(); loadDeck(); } }
+          });
+        });
+      })(all[i][0], all[i][1]);
+      r.appendChild(seg);
+    };
+    box.appendChild(div('pwq', T('전체 설정')));
+    add('note', T('화면 고치기'), T('페이지 순서와 버튼, 위젯을 옮기고 넣고 빼요'), startEdit);
+    if (railSide()) pick('grid', T('탭 줄 수'), 'railCols', deck.railCols || 0, [[0, T('자동')], [1, T('1줄')], [2, T('2줄')]]);
+    pick('up', T('탭 크기'), 'navSize', deck.navSize || '', [['small', T('작게')], ['', T('보통')], ['large', T('크게')]]);
+    add('sun', T('화면 테마'), T('색과 분위기를 바꿔요'), pickTabletTheme);
+    add('monitor', T('PC에서 고치기'), T('새 버튼을 만들고 할 일을 정해요'), openEditor);
+    box.appendChild(div('pwnote', T('탭을 꾹 눌러도 화면을 고칠 수 있어요.')));
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    onTap(back, close);
+  }
+
+  function edCopy(o) { var c = {}; for (var k in o) if (o.hasOwnProperty(k)) c[k] = o[k]; return c; }
+
+  // held down, a tab or an item of the left menu: open it, and edit
+  function editFrom(open) { return function () { open(); startEdit(); }; }
+
+  function startEdit() {
+    if (!deck || es || deck.tabletEdit === false) return;
+    closeSheet();
+    closeAsk();
+    var no = div('pill edno', T('취소')), top = div('edtop');
+    es = { base: deck.version, wide: window.innerWidth > window.innerHeight, el: div(''), rows: div(''), nav: div(''), top: top, un: div('pill edun', T('되돌리기')), yes: div('pill edyes', ''), title: div('edtitle'),
+      tabs: navStore(deck.pages, null), menus: {}, drafts: {}, count: 0, held: false, stale: false, turned: false, saving: false };
+    es.el.id = 'ednav';
+    es.el.appendChild(es.rows); es.el.appendChild(es.nav); es.el.appendChild(top);
+    top.appendChild(no); top.appendChild(es.un); top.appendChild(es.title); top.appendChild(es.yes);
+    onTap(no, stopEdit);
+    onTap(es.un, esUndo);
+    onTap(es.yes, saveEdit);
+    document.body.appendChild(es.el);
+    edEnter();
+    render();
+    // everything gives a short shake: it has come loose
+    addClass($('grid'), 'edwob');
+    setTimeout(function () { removeClass($('grid'), 'edwob'); }, 700);
+  }
+
+  function edName(pg, sec) { return pg + '/' + (sec === null ? '' : sec); }
+
+  // The open page itself is what is edited: it is drawn as ever, from the changed arrangement (edDraft), a
+  // little smaller, and #edlay lies over it with a frame, a cross and a corner to pull for each thing.
+  function edEnter() {
+    var p = deck.pages[page];
+    es.lock = '';
+    ed = es.drafts[edName(page, p.sections && p.sections.length ? sectionOf(page) : null)] || null;  // else buildGrid makes it (edNew)
+    if (ed) document.body.appendChild(ed.el);
+  }
+  // wide: the way round the page's buttons stand at the moment
+  function edNew(g, sec, wide) {
+    var list = g.buttons || [], big = window.deckSpans(list), cols = g.columns || 4, rows = g.rows || 5, i;
+    if (big && wide === (g.face === 'tall')) {
+      es.lock = wide ? T('이 페이지는 세로 화면에 맞춰 놓았어요. 태블릿을 세로로 돌리고 해 주세요') : T('이 페이지는 가로 화면에 맞춰 놓았어요. 태블릿을 가로로 돌리고 해 주세요');
+      return;
+    }
+    if (wide) { i = cols; cols = rows; rows = i; }
+    var plan = window.deckLayout(list, cols, rows, wide === (g.face !== 'tall'));
+    ed = { page: page, sec: sec, g: g, wide: wide, cols: plan.cols, rows: plan.rows, list: [], sel: null, undo: [], el: div(''), busy: false, keys: [] };
+    for (i = 0; i < plan.cells.length; i++) { var c = plan.cells[i]; ed.list.push({ i: c.i, b: list[c.i], x: c.x, y: c.y, w: c.w, h: c.h, set: {} }); }
+    ed.el.id = 'edlay';
+    document.body.appendChild(ed.el);
+  }
+
+  // the open page is put by, if anything on it was changed
+  function esStash() {
+    if (!ed) return;
+    var k = edName(ed.page, ed.sec);
+    if (ed.undo.length || ed.far) es.drafts[k] = ed; else delete es.drafts[k];
+  }
+  function edLeave() {
+    if (!ed) return;
+    if (ed.sheet) ed.sheet.remove();
+    if (ed.el.parentNode) document.body.removeChild(ed.el);
+    ed.sel = ed.pop = null;
+    ed.keys = [];
+    ed.busy = false;
+    ed = null;
+  }
+
+  // another page (or item of its menu) while editing
+  function esOpen(pg, sec) {
+    if (es.saving || es.held || (ed && ed.busy)) return;
+    esStash();
+    edLeave();
+    page = pg;
+    remember('deck.page', pg);
+    if (sec !== undefined) remember('deck.sec.' + pg, sec);
+    edEnter();
+    render();
+  }
+
+  function esChanged() {
+    var k;
+    if ((ed && (ed.undo.length || ed.far)) || es.tabs.hist.length) return true;
+    for (k in es.menus) if (es.menus.hasOwnProperty(k) && es.menus[k].hist.length) return true;
+    // the open page speaks for itself: what was put by of it may have been undone since
+    for (k in es.drafts) if (es.drafts.hasOwnProperty(k) && es.drafts[k] !== ed) return true;
+    return false;
+  }
+
+  function endEdit() {
+    if (!es) return;
+    edLeave();
+    document.body.removeChild(es.el);
+    es = null;
+  }
+  function stopEdit() { if (es.saving) return; endEdit(); page = shownPage(page); render(); }
+
+  // the last change of what is on the screen: this page, its menu or the tabs
+  function esLast() {
+    var all = [ed && ed.undo, es.tabs.hist, es.menus[page] && es.menus[page].hist], best = null;
+    for (var i = 0; i < 3; i++) if (all[i] && all[i].length && (!best || all[i][all[i].length - 1].t > best[best.length - 1].t)) best = all[i];
+    return best;
+  }
+  function esUndo() {
+    var from = es.saving ? null : esLast(), u, i;
+    if (!from) return;
+    u = from.pop();
+    if (ed && from === ed.undo) { ed.list = u.list; ed.cols = u.cols; ed.rows = u.rows; ed.sel = null; drawEdit(); return; }
+    var st = from === es.tabs.hist ? es.tabs : es.menus[page];
+    st.list = [];
+    for (i = 0; i < u.list.length; i++) { var o = u.list[i].o; o.off = u.list[i].off; st.list.push(o); }
+    navPut(st);
+    esState();
+  }
+  function esState() {
+    es.un.style.opacity = esLast() ? '' : '0.35';
+    es.yes.textContent = es.saving ? T('저장 중…') : T('완료');
+  }
+
+  // After the page is drawn: the tabs and the open page's menu as things to drag, where they always are, and
+  // the bar on top.
+  function esDraw() {
+    var W = window.innerWidth, H = window.innerHeight, p = deck.pages[page], menu = p.sections && p.sections.length, l = RAILSIDE === 'left' ? RAIL : 0, r = RAILSIDE === 'right' ? RAIL : 0, x;
+    while (es.nav.firstChild) es.nav.removeChild(es.nav.firstChild);
+    var pane = function (x, y, w, h) { var d = div('edpane'); place(d, x, y, w, h); es.nav.appendChild(d); return d; };
+    if (RAILSIDE) pane(r ? W - RAIL : 0, 0, RAIL, H); else pane(0, H - BAR, W, BAR);
+    navShow(es.tabs);
+    if (menu) {
+      if (!es.menus[page]) es.menus[page] = navStore(p.sections, page);
+      x = $('menu').offsetWidth;
+      pane(l, TOP, x, H - BAR - TOP);
+      navShow(es.menus[page]);
+      l += x;
+    }
+    if (es.lock) { var d = pane(l, 0, W - l - r, H - BAR); d.className = 'edlock'; d.textContent = es.lock; }
+    if (es.turned) {
+      if (ed && ed.sheet) ed.sheet.close();
+      l = r = 0;
+      var t = pane(0, 0, W, H);
+      t.className = 'edlock whole';
+      t.textContent = T('고치던 화면은 그대로 있어요. 태블릿을 다시 돌리면 이어서 할 수 있어요');
+    }
+    place(es.top, l + 12, 8, W - l - r - 24, 48);
+    es.title.style.display = W - l - r < 420 ? 'none' : '';
+    (W - l - r < 420 ? addClass : removeClass)(es.top, 'slim');
+    es.title.textContent = T('{name} 고치는 중', { name: (menu ? p.sections[sectionOf(page)] : p).name || '' });
+    esState();
+  }
+  // before the page is drawn anew, its rows of tabs go
+  function esClear() { while (es.rows.firstChild) es.rows.removeChild(es.rows.firstChild); }
+
+  // The tabs, or the menu of page pg, in the order they are being put in.
+  // list: [{ e (see menuEntries; e.off: as it was), off, el, sw }]
+  function navStore(src, pg) {
+    var all = menuEntries(src, true), st = { src: src, page: pg, list: [], hist: [], at: null };
+    for (var i = 0; i < all.length; i++) st.list.push({ e: all[i], off: all[i].off, el: null, sw: null });
+    return st;
+  }
+  function navMark(st) {
+    var l = [];
+    for (var i = 0; i < st.list.length; i++) l.push({ o: st.list[i], off: st.list[i].off });
+    return { list: l, t: ++es.count };
+  }
+
+  // Where each goes: { s (a tile's size), cols, rows, x, y (of the first), cells }, as the bar itself has them
+  // (two columns, one, or a row along the bottom). All must be in sight, so many of them get smaller first,
+  // and only then stand in more columns or rows.
+  function navPlan(st) {
+    var W = window.innerWidth, H = window.innerHeight, g = TABGAP, n = 0, a = { cells: [], x: g, y: g }, menu = st.page !== null;
+    // as in railCells: the cells left empty and the gear's are passed over
+    var gaps = !menu && RAILSIDE && deck.railGaps ? deck.railGaps : [], gearAt = !menu && RAILSIDE && typeof deck.railEdit === 'number' ? deck.railEdit : -1;
+    for (var i = 0; i < st.list.length; i++) { while (gaps.indexOf(n) >= 0 || n === gearAt) n++; a.cells.push(n++); }
+    if (menu || RAILSIDE) {
+      var full = menu ? $('menu').offsetWidth - 2 * g : TILEW, high = menu ? H - BAR - TOP : H;
+      for (a.cols = menu ? 1 : RAILCOLS; ; a.cols++) { a.rows = Math.ceil(n / a.cols); a.s = Math.min(full, Math.floor((high - g) / a.rows) - g); if (a.s >= 40 || a.cols > 5) break; }
+      if (menu) { a.x = (RAILSIDE === 'left' ? RAIL : 0) + g; a.y = TOP + g; }
+      else if (RAILSIDE === 'right') a.x = W - a.cols * (a.s + g);
+    } else {
+      // the gear stands at the end of the row, so there is one more place than tabs
+      a.cols = n + 1;
+      a.s = Math.min(TILEW, Math.floor((W - g) / a.cols) - g);
+      if (a.s < 48) { a.cols = Math.max(1, Math.floor((W - g) / (60 + g))); a.s = Math.floor((W - g) / a.cols) - g; }
+      a.rows = Math.ceil(n / a.cols);
+      a.x = Math.floor((W - a.cols * (a.s + g) + g) / 2);
+      a.y = H - a.rows * (a.s + g);
+    }
+    return a;
+  }
+  function navX(st, i) { return st.at.x + (st.at.cells[i] % st.at.cols) * (st.at.s + TABGAP); }
+  function navY(st, i) { return st.at.y + Math.floor(st.at.cells[i] / st.at.cols) * (st.at.s + TABGAP); }
+  // skip: the one under the finger
+  function navPut(st, skip) {
+    var now = st.page === null ? page : sectionOf(page);
+    for (var i = 0; i < st.list.length; i++) {
+      var o = st.list[i], s = st.at.s;
+      if (o === skip) continue;
+      place(o.el, navX(st, i), navY(st, i), s, s);
+      o.el.className = 'ordi' + (s < 60 ? ' mini' : '') + (o.off ? ' off' : '') + (o.e.members.indexOf(now) >= 0 ? ' now' : '');
+      o.sw.className = 'ordx' + (o.off ? ' add' : '');
+      var ic = Math.round(s * (s < 60 ? 0.5 : 0.34)), is = o.el.firstChild.style;
+      is.width = is.height = ic + 'px';
+      is.marginTop = Math.round(s * (s < 60 ? 0.27 : 0.17)) + 'px';
+    }
+  }
+  function navShow(st) {
+    st.at = navPlan(st);
+    for (var i = 0; i < st.list.length; i++) { if (!st.list[i].el) navMake(st, st.list[i]); es.nav.appendChild(st.list[i].el); }
+    navPut(st);
+  }
+  // the order for the PC: every page (or section) once, the ones in a group together
+  function navItems(st) {
+    var items = [], j, k, l = st.list;
+    for (j = 0; j < l.length; j++) for (k = 0; k < l[j].e.members.length; k++) {
+      var n = l[j].e.members[k];
+      items.push({ from: n, hidden: l[j].off !== l[j].e.off ? l[j].off : !!st.src[n].hidden });
+    }
+    return items;
+  }
+  // What the tablet remembers by number (the open page, the open item of each menu, the page last used in a
+  // group) moves along with the new order.
+  function esFollow() {
+    // an order that was not touched was not sent either
+    var to = function (st) { var m = [], l = navItems(st); for (var i = 0; i < l.length; i++) { if (st.hist.length) m[l[i].from] = i; else m[i] = i; } return m; };
+    var pages = to(es.tabs), secs = [], i, v;
+    for (i = 0; i < deck.pages.length; i++) {
+      v = recall('deck.sec.' + i);
+      if (v !== null && es.menus[i]) v = to(es.menus[i])[parseInt(v, 10) || 0];
+      secs[pages[i]] = v;
+    }
+    // the tab last used in each group of a menu: 'deck.grp.<page>.<group>'
+    var grps = [];
+    for (i = 0; i < deck.pages.length; i++) {
+      var ss = deck.pages[i].sections || [], done = {};
+      for (var j = 0; j < ss.length; j++) {
+        if (!ss[j].group || done['g' + ss[j].group]) continue;
+        done['g' + ss[j].group] = 1;
+        v = parseInt(recall('deck.grp.' + i + '.' + ss[j].group), 10);
+        if (es.menus[i] && !isNaN(v)) v = to(es.menus[i])[v];
+        grps.push([pages[i], ss[j].group, v]);
+      }
+    }
+    for (i = 0; i < grps.length; i++) remember('deck.grp.' + grps[i][0] + '.' + grps[i][1], grps[i][2]);
+    for (i = 0; i < secs.length; i++) remember('deck.sec.' + i, secs[i] || 0);
+    for (i = 0; i < es.tabs.list.length; i++) {
+      v = 'deck.pgrp.' + es.tabs.list[i].e.name;
+      if (recall(v) !== null && pages[recall(v)] !== undefined) remember(v, pages[recall(v)]);
+    }
+    page = pages[page];
+    remember('deck.page', page);
+  }
+
+  // One tab as a thing to drag; tapped, its page opens for editing; its corner takes it off or puts it back.
+  function navMake(st, o) {
+    var first = st.src[o.e.members[0]], el = o.el = div('ordi'), px = 0, py = 0, moved = false, down = false, was = null, shifted = false;
+    el.innerHTML = '<div class="ordic">' + iconHtml(st.page !== null ? first.icon || 'grid' : pageIcon(first)) + '</div>';
+    el.appendChild(div('ordn', o.e.name));
+    o.sw = div('ordx');
+    o.sw.innerHTML = '<i></i>';
+    el.appendChild(o.sw);
+    onTap(o.sw, function () {
+      if (es.saving) return;
+      for (var j = 0, shown = 0; j < st.list.length; j++) if (!st.list[j].off) shown++;
+      if (!o.off && shown < 2) { toast(T('하나는 켜져 있어야 해요')); return; }
+      st.hist.push(navMark(st));
+      o.off = !o.off;
+      navPut(st);
+      esState();
+    });
+    var start = function (p) { if (es.held || es.saving || (ed && ed.busy)) return; es.held = down = true; moved = shifted = false; was = navMark(st); px = p.clientX; py = p.clientY; };
+    var move = function (p) {
+      if (!down || !es) return;
+      if (!moved && Math.abs(p.clientX - px) + Math.abs(p.clientY - py) < 8) return;
+      if (!moved) { moved = true; addClass(el, 'drag'); }
+      var s = st.at.s, to = 0, best = -1, from = st.list.indexOf(o);
+      el.style.left = p.clientX - s / 2 + 'px';
+      el.style.top = p.clientY - s / 2 + 'px';
+      // the nearest place
+      for (var j = 0; j < st.list.length; j++) {
+        var ex = p.clientX - navX(st, j) - s / 2, ey = p.clientY - navY(st, j) - s / 2, d = ex * ex + ey * ey;
+        if (best < 0 || d < best) { best = d; to = j; }
+      }
+      if (to !== from) { st.list.splice(from, 1); st.list.splice(to, 0, o); shifted = true; navPut(st, o); }
+    };
+    var end = function (tap) {
+      if (!down) return;
+      down = false;
+      if (!es) return;
+      es.held = false;
+      removeClass(el, 'drag');
+      for (var j = 0, same = true; j < st.list.length; j++) if (st.list[j] !== was.list[j].o) same = false;
+      if (shifted && !same) st.hist.push(was);
+      navPut(st);
+      esState();
+      if (es.stale) render();
+      if (tap && !moved) navOpen(st, o);
+    };
+    el.addEventListener('touchstart', function (e) { lastTouch = Date.now(); if (o.sw.contains(e.target)) return; e.preventDefault(); if (e.touches.length === 1) start(e.touches[0]); }, activeOpt || false);
+    el.addEventListener('touchmove', function (e) { e.preventDefault(); lastActivity = Date.now(); move(e.touches[0]); }, activeOpt || false);
+    el.addEventListener('touchend', function (e) { if (!down) return; e.preventDefault(); lastTouch = Date.now(); end(true); }, false);
+    el.addEventListener('touchcancel', function () { end(false); }, false);
+    el.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouch < 800 || o.sw.contains(e.target)) return;
+      e.preventDefault();
+      start(e);
+      var up = function () { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); end(true); };
+      document.addEventListener('mousemove', move, true);
+      document.addEventListener('mouseup', up, true);
+    }, false);
+  }
+  function navOpen(st, o) {
+    var on = { name: o.e.name, members: [] };
+    // one that was off when the editing began has no place on the screen yet
+    for (var i = 0; i < o.e.members.length; i++) if (!st.src[o.e.members[i]].hidden) on.members.push(o.e.members[i]);
+    if (!on.members.length) { toast(T('숨겨 둔 페이지예요. +로 꺼내고 완료를 누른 뒤에 고칠 수 있어요')); return; }
+    (st.page === null ? goEntry(on) : pickEntry(on, st.src))();
+  }
+
+  // before a change: where things are now
+  function edMark() {
+    var l = [];
+    for (var i = 0; i < ed.list.length; i++) { l.push(edCopy(ed.list[i])); l[i].set = edCopy(ed.list[i].set); }
+    ed.undo.push({ list: l, cols: ed.cols, rows: ed.rows, t: ++es.count });
+    if (ed.undo.length > 40) { ed.undo.shift(); ed.far = true; }  // changed further back than can be undone
+  }
+
+  // what the PC is told about one page: where each thing goes
+  function edStepOf(d) {
+    var items = [], i;
+    for (i = 0; i < d.cols * d.rows; i++) items.push(null);
+    for (i = 0; i < d.list.length; i++) {
+      var o = d.list[i], it = edCopy(o.set);
+      if (o.i >= 0) it.from = o.i; else it.widget = o.b.widget;
+      it.w = o.w; it.h = o.h;
+      items[o.y * d.cols + o.x] = it;
+    }
+    return { op: 'grid', page: d.page, section: d.sec, columns: d.wide ? d.rows : d.cols, rows: d.wide ? d.cols : d.rows, face: d.wide ? '' : 'tall', items: items };
+  }
+
+  // Everything changed since the editing began, on whichever page, in one go: all of it is kept or none.
+  function saveEdit() {
+    if (es.saving || es.held || (ed && ed.busy)) return;
+    if (!esChanged()) { stopEdit(); return; }
+    var steps = [], k, was = es;
+    esStash();
+    for (k in es.drafts) if (es.drafts.hasOwnProperty(k)) steps.push(edStepOf(es.drafts[k]));
+    for (k in es.menus) if (es.menus.hasOwnProperty(k) && es.menus[k].hist.length) steps.push({ op: 'order', page: es.menus[k].page, items: navItems(es.menus[k]) });
+    if (es.tabs.hist.length) steps.push({ op: 'order', items: navItems(es.tabs) });
+    es.saving = true;
+    esState();
+    var wait = div('edwait');  // nothing can be changed any more: it is on its way
+    es.el.appendChild(wait);
+    request('POST', '/api/arrange', { base: es.base, op: 'all', steps: steps }, function (st, r) {
+      if (es !== was) { loadDeck(); return; }
+      es.saving = false;
+      es.el.removeChild(wait);
+      if (st === 200 && r && r.ok) {
+        esFollow();
+        endEdit();
+        toast(T('저장했어요'), true);
+        loadDeck();
+        return;
+      }
+      toast((r && r.error) || T('PC에 연결할 수 없어요'));
+      esState();
+      if (r && r.conflict) loadDeck();
+    });
+  }
+
+  function edLook(o, k) { return o.set[k] !== undefined ? o.set[k] : o.b[k]; }
+  function edKind(o) {
+    for (var i = 0; i < window.DECK_WIDGETS.length; i++) if (window.DECK_WIDGETS[i][0] === o.b.widget) return window.DECK_WIDGETS[i];
+    return [o.b.widget, o.b.widget, 'grid', [1, 1], ''];
+  }
+
+  // the page as arranged so far, for buildGrid
+  function edDraft() {
+    var g = edCopy(ed.g), b = [], i, k;
+    for (i = 0; i < ed.cols * ed.rows; i++) b.push(null);
+    for (i = 0; i < ed.list.length; i++) {
+      var o = ed.list[i], c = edCopy(o.b);
+      for (k in o.set) if (o.set.hasOwnProperty(k)) c[k] = o.set[k];
+      c.w = o.w; c.h = o.h;
+      b[o.y * ed.cols + o.x] = c;
+    }
+    g.buttons = b;
+    g.columns = ed.wide ? ed.rows : ed.cols;
+    g.rows = ed.wide ? ed.cols : ed.rows;
+    g.face = ed.wide ? '' : 'tall';
+    return g;
+  }
+
+  // After a change: only what is different is drawn again, everything else slides to its place. The
+  // whole page is drawn only when the cells themselves change size.
+  function drawEdit() {
+    if (es.stale || !ed.keys.length || ed.at.cols !== ed.cols || ed.at.rows !== ed.rows || edHeavy()) render();
+    else edSync();
+  }
+
+  // The large lists (bookmarks, windows...) are the page's one panel, set up while the whole page is drawn;
+  // so is the player.
+  var ED_LISTS = { notify: 1, bookmarks: 1, windows: 1, capture: 1, memo: 1, timer: 1, player: 1 };
+  function edSig(o) { return o.w + 'x' + o.h + JSON.stringify(o.set); }
+  function edHeavy() {
+    var was = [], now = [], i;
+    // in the order they are read in: the first of them is the one that shows
+    ed.list.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    for (i = 0; i < ed.keys.length; i++) if (ED_LISTS[ed.keys[i].b.widget]) was.push(ed.keys[i]);
+    for (i = 0; i < ed.list.length; i++) if (ED_LISTS[ed.list[i].b.widget]) now.push(ed.list[i]);
+    for (i = 0; i < now.length; i++) if (!was[i] || was[i].b !== now[i].b || was[i].sig !== edSig(now[i])) return true;
+    return was.length > now.length;
+  }
+
+  // Over the page just drawn. at: { x, y (of the first cell on the screen), sx, sy (a cell), l, r, b (the page's
+  // edges), gx, gy (the first cell inside #grid), cell, sec, cols, rows }
+  var EDTOP = 60, EDBAR = 74;
+  function edOver(at) {
+    var lay = ed.el;
+    ed.at = at;
+    ed.keys = [];
+    ed.free = null;
+    lay.innerHTML = '';
+    // what is not the page goes dark
+    var dark = function (l, t, w, h) { if (w > 0 && h > 0) { var d = div('eddark'); place(d, l, t, w, h); lay.appendChild(d); onTap(d, function () { toast(T('고치는 중이에요. 완료나 취소를 먼저 눌러 주세요')); }); } };
+    var W = window.innerWidth, H = window.innerHeight;
+    dark(0, 0, at.l, H); dark(at.r, 0, W - at.r, H); dark(at.l, at.b, at.r - at.l, H - at.b);
+    var page0 = div('edpage');
+    place(page0, at.l, 0, at.r - at.l, at.b);
+    lay.appendChild(page0);
+    onTap(page0, edNone);
+    ed.plus = div('');
+    lay.appendChild(ed.plus);
+    ed.ghost = div('edghost');
+    lay.appendChild(ed.ghost);
+    ed.over = div('');
+    lay.appendChild(ed.over);
+    var bar = div('edbar');
+    place(bar, at.l + 12, at.b - EDBAR + 6, at.r - at.l - 24, 60);
+    edStep(bar, T('가로 칸'), ed.cols, function (n) { edGrid(n, ed.rows); });
+    edStep(bar, T('세로 칸'), ed.rows, function (n) { edGrid(ed.cols, n); });
+    edBtn(bar, T('+ 위젯'), function () { edAddWidget(); });
+    if (at.r - at.l > 700) bar.appendChild(div('edhint', T('끌면 옮겨지고, 모서리를 끌면 커져요')));
+    lay.appendChild(bar);
+    edSync();
+  }
+
+  // Each thing on the page: { b, o (its entry in ed.list now), el (the thing), d (its frame), sig (what el was
+  // drawn from) }. Both are laid down once and moved by a transform from there: the tablet moves the finished
+  // picture and draws nothing again.
+  function edKey(o) { for (var i = 0; i < ed.keys.length; i++) if (ed.keys[i].b === o.b) return ed.keys[i]; return null; }
+  function edShift(el, dx, dy) { if (el) el.style.webkitTransform = el.style.transform = dx || dy ? 'translate3d(' + dx + 'px,' + dy + 'px,0)' : ''; }
+  // to a cell; glide: sliding there
+  function edGo(k, x, y, glide) {
+    var a = ed.at, on = [k.el, k.d];
+    for (var i = 0; i < 2; i++) {
+      (glide ? addClass : removeClass)(on[i], 'edglide');
+      edShift(on[i], (x - on[i].cx) * a.sx, (y - on[i].cy) * a.sy);
+    }
+  }
+  function edDrop(el) {
+    var i;
+    if (!el) return;
+    if (el.parentNode) el.parentNode.removeChild(el);
+    for (i = wgs.length - 1; i >= 0; i--) if (wgs[i].el === el) { wgs[i].gone = true; wgs.splice(i, 1); }
+    for (i = nodes.length - 1; i >= 0; i--) if (nodes[i].el === el) nodes.splice(i, 1);
+  }
+  // draws a thing as large as w x h cells
+  function edMake(k, w, h) {
+    var a = ed.at, o = k.o, b = edCopy(o.b), d = div(''), kw = w * a.sx - GAP, kh = h * a.sy - GAP, i;
+    for (i in o.set) if (o.set.hasOwnProperty(i)) b[i] = o.set[i];
+    edDrop(k.el);
+    d.cx = o.x; d.cy = o.y;
+    place(d, a.gx + o.x * a.sx, a.gy + o.y * a.sy, kw, kh);
+    $('grid').appendChild(d);
+    buildKey(d, b, 0, a.sec, kw, kh, a.cell);
+    k.el = d;
+    k.sig = w + 'x' + h + JSON.stringify(o.set);
+  }
+
+  // Brings the drawn page up to ed.list.
+  function edSync() {
+    var i, x, y, k, o, taken = {}, was = ed.keys, fresh = false;
+    ed.keys = [];
+    for (i = 0; i < ed.list.length; i++) {
+      o = ed.list[i];
+      for (k = null, x = 0; x < was.length; x++) if (was[x].b === o.b) { k = was.splice(x, 1)[0]; break; }
+      if (!k) { k = { b: o.b, o: o, el: null, d: null, sig: '' }; edFrame(k); }
+      k.o = o;
+      if (k.sig !== edSig(o)) { edMake(k, o.w, o.h); fresh = true; }
+      if (k.size !== o.w + 'x' + o.h) {
+        k.size = o.w + 'x' + o.h;
+        fresh = true;
+        removeClass(k.d, 'edglide');
+        edPut(k.d, o); edShift(k.d, 0, 0);
+        k.d.cx = o.x; k.d.cy = o.y;
+      }
+      edGo(k, o.x, o.y, true);
+      (ed.sel === o ? addClass : removeClass)(k.d, 'sel');
+      ed.keys.push(k);
+      for (x = 0; x < o.w; x++) for (y = 0; y < o.h; y++) taken[(o.x + x) + ',' + (o.y + y)] = 1;
+    }
+    for (i = 0; i < was.length; i++) { edDrop(was[i].el); ed.over.removeChild(was[i].d); }
+    var open = [];
+    for (y = 0; y < ed.rows; y++) for (x = 0; x < ed.cols; x++) if (!taken[x + ',' + y]) open.push([x, y]);
+    if (ed.free !== open.join(';')) {
+      ed.free = open.join(';');
+      ed.plus.innerHTML = '';
+      for (i = 0; i < open.length; i++) edPlus(open[i][0], open[i][1]);
+    }
+    ed.ghost.className = 'edghost';
+    esState();
+    if (ed.pop) { if (ed.pop.parentNode) ed.pop.parentNode.removeChild(ed.pop); ed.pop = null; }
+    if (ed.sel) edPop(ed.sel);
+    if (fresh) { applyLights(); updateMedia(); }
+  }
+
+  function edPlus(cx, cy) {
+    var e = div('edplus', '+');
+    edPut(e, { x: cx, y: cy, w: 1, h: 1 });
+    ed.plus.appendChild(e);
+    onTap(e, function () { ed.sel = null; edAddWidget(cx, cy); });
+  }
+
+  // puts something over the cells r covers
+  function edPut(el, r) {
+    var a = ed.at;
+    place(el, a.x + r.x * a.sx, a.y + r.y * a.sy, r.w * a.sx - GAP, r.h * a.sy - GAP);
+  }
+
+  function edFrame(k) {
+    var d = k.d = div('edkey'), x = div('edx'), grip = div('edgrip');
+    x.innerHTML = '<i></i>';
+    d.appendChild(x);
+    d.appendChild(grip);
+    onTap(x, function () { edRemove(k.o); });
+    edPull(d, k, false);
+    edPull(grip, k, true);
+    ed.over.appendChild(d);
+  }
+
+  function edRemove(o) {
+    edMark();
+    ed.list.splice(ed.list.indexOf(o), 1);
+    if (ed.sel === o) ed.sel = null;
+    drawEdit();
+  }
+
+  // Where everything goes when o takes the cells at: what is in the way moves to the nearest free place. Null: no room.
+  function edGrow(o, at) {
+    var r = edCopy(o), done = [r], hit = [], i, x, y;
+    r.x = at.x; r.y = at.y; r.w = at.w; r.h = at.h;
+    if (r.x + r.w > ed.cols || r.y + r.h > ed.rows) return null;
+    for (i = 0; i < ed.list.length; i++) if (ed.list[i] !== o) (window.deckMeets(ed.list[i], r) ? hit : done).push(edCopy(ed.list[i]));
+    hit.sort(function (a, b) { return b.w * b.h - a.w * a.h; });
+    for (i = 0; i < hit.length; i++) {
+      var p = hit[i], best = null, far = 1e9;
+      for (y = 0; y + p.h <= ed.rows; y++) for (x = 0; x + p.w <= ed.cols; x++) {
+        var c = { x: x, y: y, w: p.w, h: p.h }, ok = true, dist = Math.abs(x - p.x) + Math.abs(y - p.y);
+        if (dist >= far) continue;
+        for (var j = 0; j < done.length && ok; j++) if (window.deckMeets(done[j], c)) ok = false;
+        if (ok) { best = c; far = dist; }
+      }
+      if (!best) return null;
+      p.x = best.x; p.y = best.y;
+      done.push(p);
+    }
+    return done;
+  }
+
+  // The finger on a thing (k, see edKey) moves it, on its corner sizes it. The page shows at once how it
+  // will be: the others step aside, and a frame marks the cells it will take. However often the finger
+  // reports, things move once per picture the screen shows.
+  var nextFrame = window.requestAnimationFrame ? function (f) { window.requestAnimationFrame(f); } : function (f) { setTimeout(f, 16); };
+  function edPull(on, k, size) {
+    // the red minus lies in the frame and is tapped, not pulled (its tap ends without telling the frame)
+    var minus = function (e) { return !size && on.firstChild.contains(e.target); };
+    var x0 = 0, y0 = 0, held = false, moved = false, key = '', next = null, o = null, px = 0, py = 0, waiting = false, mine = null;
+    var start = function (p) { if (es.saving || es.held || ed.busy) return; mine = ed; held = true; moved = false; key = ''; next = null; o = k.o; x0 = px = p.clientX; y0 = py = p.clientY; ed.busy = true; ed.none = false; addClass(k.d, 'down'); };
+    var aside = function () {
+      // the others where they would go
+      for (var i = 0; i < ed.keys.length; i++) {
+        var q = ed.keys[i], n = q.o;
+        if (q === k) continue;
+        for (var j = 0; next && j < next.length; j++) if (next[j].b === q.b) n = next[j];
+        edGo(q, n.x, n.y, true);
+      }
+    };
+    var move = function (p) {
+      if (!held) return;
+      px = p.clientX; py = p.clientY;
+      if (waiting) return;
+      waiting = true;
+      nextFrame(function () { if (waiting) { waiting = false; if (held && ed && ed === mine) follow(); } });
+    };
+    var follow = function () {
+      var dx = px - x0, dy = py - y0, a = ed.at, r;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 10) return;
+      if (!moved) {
+        moved = true;
+        removeClass($('grid'), 'edwob');
+        addClass(ed.el, 'pulling'); addClass(k.d, 'drag');
+        if (size) addClass(k.d, 'sizing');
+        else { removeClass(k.d, 'edglide'); removeClass(k.el, 'edglide'); addClass(k.el, 'edlift'); }
+      }
+      if (size) {
+        var w = Math.max(a.sx * 0.6, o.w * a.sx - GAP + dx), h = Math.max(a.sy * 0.6, o.h * a.sy - GAP + dy);
+        k.d.style.width = w + 'px'; k.d.style.height = h + 'px';
+        r = { x: o.x, y: o.y, w: Math.max(1, Math.min(8, ed.cols - o.x, Math.round((w + GAP) / a.sx))), h: Math.max(1, Math.min(8, ed.rows - o.y, Math.round((h + GAP) / a.sy))) };
+      } else {
+        edShift(k.d, (o.x - k.d.cx) * a.sx + dx, (o.y - k.d.cy) * a.sy + dy);
+        edShift(k.el, (o.x - k.el.cx) * a.sx + dx, (o.y - k.el.cy) * a.sy + dy);
+        r = { x: Math.max(0, Math.min(ed.cols - o.w, Math.round(o.x + dx / a.sx))), y: Math.max(0, Math.min(ed.rows - o.h, Math.round(o.y + dy / a.sy))), w: o.w, h: o.h };
+      }
+      var at = [r.x, r.y, r.w, r.h].join();
+      if (at === key) return;
+      key = at;
+      var same = r.x === o.x && r.y === o.y && r.w === o.w && r.h === o.h;
+      next = same ? null : (size ? null : window.deckMove(ed.list, o, r.x, r.y, ed.cols, ed.rows)) || edGrow(o, r);
+      ed.none = !next && !same;
+      // it is seen in its new size at once
+      if (size && !ed.none) {
+        if (ED_LISTS[o.b.widget]) { k.el.style.width = r.w * a.sx - GAP + 'px'; k.el.style.height = r.h * a.sy - GAP + 'px'; }
+        else { edMake(k, r.w, r.h); addClass(k.el, 'edlift'); }
+      }
+      ed.ghost.className = 'edghost on' + (ed.none ? ' no' : '');
+      ed.ghost.textContent = size ? r.w + ' × ' + r.h : '';
+      edPut(ed.ghost, r);
+      aside();
+    };
+    var end = function (drop) {
+      if (!held) return;
+      held = false;
+      if (!ed || ed !== mine) { waiting = false; return; }  // the page it was on is gone
+      if (waiting) { waiting = false; if (drop) follow(); }
+      ed.busy = false;
+      removeClass(ed.el, 'pulling'); removeClass(k.d, 'down'); removeClass(k.d, 'drag'); removeClass(k.d, 'sizing'); removeClass(k.el, 'edlift');
+      if (size && moved) {
+        k.size = '';  // the frame snaps to whole cells
+        if (ED_LISTS[o.b.widget]) k.sig = '';
+      }
+      if (!moved) { if (drop) ed.sel = ed.sel === o ? null : o; }
+      else if (drop && next) { edMark(); ed.list = next; ed.sel = next[0]; }
+      else if (drop && ed.none) toast(T('그 자리에는 들어갈 칸이 모자라요'));
+      drawEdit();
+    };
+    on.addEventListener('touchstart', function (e) { lastTouch = Date.now(); e.preventDefault(); e.stopPropagation(); if (e.touches.length === 1 && !minus(e)) start(e.touches[0]); }, activeOpt || false);
+    on.addEventListener('touchmove', function (e) { e.preventDefault(); e.stopPropagation(); lastActivity = Date.now(); move(e.touches[0]); }, activeOpt || false);
+    on.addEventListener('touchend', function (e) { e.preventDefault(); e.stopPropagation(); lastTouch = Date.now(); end(true); }, false);
+    on.addEventListener('touchcancel', function () { end(false); }, false);
+    on.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouch < 800 || minus(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      start(e);
+      var up = function () { document.removeEventListener('mousemove', move, true); document.removeEventListener('mouseup', up, true); end(true); };
+      document.addEventListener('mousemove', move, true);
+      document.addEventListener('mouseup', up, true);
+    }, false);
+    on.addEventListener('click', function (e) { e.stopPropagation(); }, false);
+  }
+
+  // By the chosen thing: what else can be changed about it.
+  function edPop(o) {
+    var a = ed.at, p = div('edpop'), wd = o.b.widget, w;
+    p.appendChild(div('edpname', wd ? window.deckWidgetName(o.b) : edLook(o, 'label') || T('이름 없음')));
+    edBtn(p, wd ? T('색') : T('이름 · 색 · 아이콘'), function () { edFace(o); });
+    edBtn(p, T('빼기'), function () { edRemove(o); }, 'edoff');
+    ed.el.appendChild(p);
+    ed.pop = p;
+    w = p.offsetWidth;
+    var x = a.x + o.x * a.sx + (o.w * a.sx - GAP - w) / 2, y = a.y + o.y * a.sy - 66;
+    if (y < EDTOP - 4) y = a.y + (o.y + o.h) * a.sy + 6;                                   // under it
+    if (y + 58 > a.b - EDBAR) y = a.y + o.y * a.sy + (o.h * a.sy - GAP - 58) / 2;  // as tall as the page: on it
+    p.style.left = Math.max(a.l + 8, Math.min(a.r - w - 8, x)) + 'px';
+    p.style.top = y + 'px';
+  }
+
+  function edStep(bar, name, value, fn) {
+    var b = div('edstep'), minus = div('edpm', '−'), plus = div('edpm', '+');
+    b.appendChild(div('edslab', name));
+    b.appendChild(minus); b.appendChild(div('edval', String(value))); b.appendChild(plus);
+    onTap(minus, function () { fn(value - 1); });
+    onTap(plus, function () { fn(value + 1); });
+    bar.appendChild(b);
+  }
+  function edBtn(bar, text, fn, cls) {
+    var b = div('pill edbtn' + (cls ? ' ' + cls : ''), text);
+    bar.appendChild(b);
+    onTap(b, fn);
+  }
+
+  function edNone() { if (ed.sel) { ed.sel = null; drawEdit(); } }
+
+  function edGrid(c, r) {
+    if (c < 1 || r < 1 || c > 10 || r > 10) return;
+    for (var i = 0; i < ed.list.length; i++) {
+      var o = ed.list[i];
+      if (o.x + o.w > c || o.y + o.h > r) { toast(T('끝 칸에 버튼이 있어요. 먼저 옮기거나 빼 주세요')); return; }
+    }
+    edMark();
+    ed.cols = c; ed.rows = r;
+    drawEdit();
+  }
+  function edFree(o, r) {
+    if (r.x + r.w > ed.cols || r.y + r.h > ed.rows) return false;
+    for (var i = 0; i < ed.list.length; i++) if (ed.list[i] !== o && window.deckMeets(ed.list[i], r)) return false;
+    return true;
+  }
+
+  function edSheet(title) {
+    var back = div('sback pwback'), box = div('pwpick wopts edsheet'), body = div('scroll'), done = div('pill pbtn pwclose', T('닫기'));
+    box.appendChild(div('pwq', title));
+    box.appendChild(done);
+    box.appendChild(body);
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    var sh = { body: body, onclose: null, remove: function () { if (!back.parentNode) return; document.body.removeChild(back); document.body.removeChild(box); if (ed) ed.sheet = null; },
+      close: function () { if (!back.parentNode) return; if (sh.onclose) sh.onclose(); sh.remove(); } };
+    if (ed) ed.sheet = sh;  // goes with it when the editing ends
+    onTap(back, sh.close);
+    onTap(done, sh.close);
+    return sh;
+  }
+
+  // cx, cy: the cell it should go to; without them, the first place with room
+  function edAddWidget(cx, cy) {
+    var sh = edSheet(T('어떤 위젯을 놓을까요?')), have = {}, shut = false, i, j, k;
+    var look = function (g) { for (j = 0; j < (g.buttons || []).length; j++) if (g.buttons[j] && g.buttons[j].widget) have[g.buttons[j].widget] = true; };
+    for (i = 0; i < deck.pages.length; i++) { look(deck.pages[i]); for (k = 0; k < (deck.pages[i].sections || []).length; k++) look(deck.pages[i].sections[k]); }
+    var add = function (kind) {
+      var by = ED_HANDS[kind[0]];
+      if (by && !have[by[0]] && !have[by[1]]) { shut = true; return; }
+      var t = div('edwt');
+      t.innerHTML = '<div class="edic">' + iconHtml(kind[2]) + '</div>';
+      t.appendChild(div('edname', kind[1]));
+      t.appendChild(div('edsub', kind[4]));
+      sh.body.appendChild(t);
+      onTap(t, function () {
+        // its usual size, or smaller where that doesn't fit
+        for (var w = Math.min(kind[3][0], ed.cols), h = Math.min(kind[3][1], ed.rows); w >= 1 && h >= 1; w > h ? w-- : h > 1 ? h-- : w--)
+          for (var y = 0; y < ed.rows; y++) for (var x = 0; x < ed.cols; x++) if ((cx === undefined || (x <= cx && cx < x + w && y <= cy && cy < y + h)) && edFree(null, { x: x, y: y, w: w, h: h })) {
+            edMark();
+            ed.sel = { i: -1, b: { widget: kind[0] }, x: x, y: y, w: w, h: h, set: {} };
+            ed.list.push(ed.sel);
+            sh.close();
+            drawEdit();
+            return;
+          }
+        toast(T('빈칸이 없어요. 칸 수를 늘리거나 버튼을 하나 빼 주세요'));
+      });
+    };
+    for (i = 0; i < window.DECK_WIDGETS.length; i++) add(window.DECK_WIDGETS[i]);
+    if (shut) sh.body.appendChild(div('pwnote', T('숫자 키패드, 터치패드, 글 입력처럼 PC에 직접 입력하는 위젯은 안전을 위해 PC에서 처음 한 번 넣어야 여기에 나와요.')));
+  }
+
+  function edFace(o) {
+    var sh = edSheet(o.b.widget ? edKind(o)[1] : T('이름 · 색 · 아이콘')), name = null, i, was = JSON.stringify(o.set);
+    edMark();
+    var set = function (k, v) { o.set[k] = v; drawEdit(); };
+    if (!o.b.widget) {
+      name = document.createElement('input');
+      name.className = 'rtext edinput';
+      name.value = edLook(o, 'label') || '';
+      name.setAttribute('placeholder', T('이름'));
+      name.setAttribute('maxlength', '60');
+      sh.body.appendChild(name);
+    }
+    var row = div('edcolors'), pick = function (el, all, fn) { onTap(el, function () { for (var j = 0; j < all.childNodes.length; j++) removeClass(all.childNodes[j], 'on'); addClass(el, 'on'); fn(); }); };
+    for (i = 0; i < ED_COLORS.length; i++) (function (c) {
+      var s = div('edcolor' + ((edLook(o, 'color') || '') === c ? ' on' : ''));
+      s.style.backgroundColor = c || '#22252b';
+      if (!c) s.textContent = T('기본');
+      row.appendChild(s);
+      pick(s, row, function () { set('color', c); });
+    })(ED_COLORS[i]);
+    sh.body.appendChild(row);
+    if (!o.b.widget) {
+      var icons = div('edicons');
+      for (var k in window.DECK_ICONS) if (window.DECK_ICONS.hasOwnProperty(k)) (function (n) {
+        var t = div('edicon' + (edLook(o, 'icon') === n ? ' on' : ''));
+        t.innerHTML = iconHtml(n);
+        icons.appendChild(t);
+        pick(t, icons, function () { set('icon', n); });
+      })(k);
+      sh.body.appendChild(icons);
+    }
+    sh.onclose = function () {
+      if (name && name.value !== (edLook(o, 'label') || '')) o.set.label = name.value;
+      if (JSON.stringify(o.set) === was) ed.undo.pop();
+      drawEdit();
+    };
+  }
+
+  function pickTabletTheme() {
+    request('GET', '/api/themes', null, function (st, data) {
+      if (st !== 200 || !data || !data.ok) { toast((data && data.error) || T('PC에 연결할 수 없어요')); return; }
+      var sh = edSheet(T('화면 테마')), i, list = [];
+      for (i = 0; i < data.themes.length; i++) if (data.themes[i].skin) list.push(data.themes[i]);
+      list.push({ key: '', name: T('검정 (처음 색)'), dark: [220, 0.1], black: 0.03, white: 0.95, acc: [36, 0.79, 0.57] });
+      for (i = 0; i < data.themes.length; i++) if (!data.themes[i].skin) list.push(data.themes[i]);
+      var add = function (t) {
+        var b = div('edtheme' + ((deck.skin || data.now || '') === t.key ? ' on' : '')), sw = div('edsw'), hue = t.black > t.white ? t.light : t.dark;
+        if (t.skin) sw.style.backgroundImage = 'url("' + withKey('skins/' + t.key + '-mini.jpg') + '")';
+        else {
+          sw.style.backgroundColor = 'hsl(' + hue[0] + ',' + hue[1] * 100 + '%,' + t.black * 100 + '%)';
+          sw.innerHTML = '<i style="background:hsl(' + hue[0] + ',' + hue[1] * 100 + '%,' + (t.black + (t.white - t.black) * 0.17) * 100 + '%)"></i><i style="background:hsl(' + t.acc[0] + ',' + t.acc[1] * 100 + '%,' + t.acc[2] * 100 + '%)"></i>';
+        }
+        b.appendChild(sw);
+        b.appendChild(div('edname', t.name));
+        sh.body.appendChild(b);
+        onTap(b, function () {
+          var body = { base: deck.version, op: 'theme' };
+          body[t.skin ? 'skin' : 'theme'] = t.key;
+          request('POST', '/api/arrange', body, function (st2, r) {
+            if (st2 === 200 && r && r.ok) location.reload();
+            else toast((r && r.error) || T('PC에 연결할 수 없어요'));
+          });
+        });
+      };
+      for (i = 0; i < list.length; i++) add(list[i]);
+    });
+  }
+
+  // Swiping sideways over the page turns to the next or previous tab (deck "swipe": false turns it
+  // off), unless the finger is on something that is itself dragged or scrolled sideways.
+  function swipeFrom(t) {
+    for (var n = t; n && n !== document; n = n.parentNode) {
+      if (n.id === 'grid') return true;
+      if (hasClass(n, 'noswipe') || hasClass(n, 'mfader') || n.id === 'pl-progress' || n.id === 'menu' || /^(INPUT|TEXTAREA)$/.test(n.tagName)) return false;
+      if (hasClass(n, 'hscroll') && n.scrollWidth > n.clientWidth) return false;
+    }
+    return false;
+  }
+
+  var swipe = null;
+  function swipeStart(e) {
+    swipe = null;
+    if (!deck || deck.swipe === false || e.touches.length !== 1 || sheet || pairing || nightOn || !swipeFrom(e.target)) return;
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() };
+  }
+  function swipeEnd(e) {
+    var s = swipe, t = e.changedTouches[0];
+    swipe = null;
+    if (!s || !t || e.touches.length || Date.now() - s.at > 800) return;
+    var dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    var entries = pageEntries(), order = [], i;
+    for (i = 0; i < entries.length; i++) order = order.concat(entries[i].members);
+    i = order.indexOf(page) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= order.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    go(order[i]);
+    var g = $('grid');
+    g.className = '';
+    void g.offsetWidth;  // start the slide again
+    g.className = dx < 0 ? 'from-right' : 'from-left';
+  }
+
   function go(i) {
+    if (es) { esOpen(i); return; }
     closeSheet();
     page = i;
     try { localStorage.setItem('deck.page', String(i)); } catch (e) { /* private mode */ }
@@ -782,7 +1761,8 @@
         '<div class="mlabel"></div>';
       it.lastChild.textContent = e.name;
       nav.appendChild(it);
-      onTap(it, pickEntry(e, secs));
+      if (deck.tabletEdit === false) onTap(it, pickEntry(e, secs));
+      else onHold(it, pickEntry(e, secs), editFrom(pickEntry(e, secs, true)));
     }
     $('grid').appendChild(nav);
     // keep where it was scrolled to (render rebuilds it), and keep the open item in sight
@@ -793,9 +1773,7 @@
     nav.addEventListener('scroll', function () { remember(scrollKey, nav.scrollTop); }, false);
     var top = 0;
     if (active.members.length > 1) top = buildSubTabs(active, secs, cur, navW);
-    if (secs[cur].type === 'bookmarks') buildPanel('bookmarks', navW);
-    else if (secs[cur].type === 'chat') buildChat(navW, top);
-    else buildGrid(secs[cur], navW, cur, top);
+    buildGrid(secs[cur], navW, cur, top);
   }
 
   // A grouped item's tabs: one wide segmented bar across the top, a segment per member with
@@ -806,11 +1784,14 @@
     var row = document.createElement('div');
     row.className = 'subtabs';
     row.style.left = (x0 + GAP) + 'px';
+    // many tabs: the names need the room more than the icons do
+    var tight = false, each = (viewW() - x0 - GAP * 2) / names.length;
+    for (var j = 0; j < names.length; j++) if (icons[j] && names[j].length * 18 + 40 > each) tight = true;
     for (var i = 0; i < names.length; i++) {
       var t = document.createElement('div');
       t.className = 'subtab' + (i === active ? ' active' : '');
       t.style.width = (100 / names.length) + '%';
-      t.innerHTML = (icons[i] ? '<span class="sticon">' + iconHtml(icons[i]) + '</span>' : '') + '<span class="stname"></span>';
+      t.innerHTML = (icons[i] && !tight ? '<span class="sticon">' + iconHtml(icons[i]) + '</span>' : '') + '<span class="stname"></span>';
       t.lastChild.textContent = names[i];
       row.appendChild(t);
       onTap(t, onPick(i));
@@ -822,8 +1803,15 @@
   function buildSubTabs(entry, secs, cur, x0) {
     var names = [], icons = [];
     for (var i = 0; i < entry.members.length; i++) { names.push(secs[entry.members[i]].name); icons.push(secs[entry.members[i]].icon); }
-    $('grid').appendChild(tabRow(names, icons, entry.members.indexOf(cur), function (i) { return pickTab(entry, entry.members[i]); }, x0));
-    return TABROW;
+    var row = tabRow(names, icons, entry.members.indexOf(cur), function (i) { return pickTab(entry, entry.members[i]); }, x0);
+    if (!es) { $('grid').appendChild(row); return TABROW; }
+    // being edited: over the page, below the top bar
+    var up = TOP || EDTOP - 4;
+    row.style.left = (RAILSIDE === 'left' ? RAIL : 0) + x0 + GAP + 'px';
+    row.style.right = (RAILSIDE === 'right' ? RAIL : 0) + 12 + 'px';
+    row.style.top = up + 8 + 'px';
+    es.rows.appendChild(row);
+    return TABROW + up - TOP;
   }
 
   function remember(key, val) {
@@ -839,6 +1827,7 @@
   function pickTab(entry, m) {
     return function () {
       remember(groupKey(entry), m);
+      if (es) { esOpen(page, m); return; }
       remember('deck.sec.' + page, m);
       render();
     };
@@ -846,14 +1835,17 @@
 
   // Entering a grouped item opens the tab used last there, then switches to the tab for the
   // program used most recently on the PC (when more than one tab drives a program).
-  function pickEntry(entry, secs) {
+  // only: just open it, without looking which program is in use
+  function pickEntry(entry, secs, only) {
     return function () {
       var cur = sectionOf(page);
       if (entry.members.indexOf(cur) >= 0) return;
       var last = parseInt(recall(groupKey(entry)), 10);
       var first = entry.members.indexOf(last) >= 0 ? last : entry.members[0];
+      if (es) { esOpen(page, first); return; }
       remember('deck.sec.' + page, first);
       render();
+      if (only) return;
       var owner = {}, list = [], withApps = 0;
       for (var i = 0; i < entry.members.length; i++) {
         var apps = secs[entry.members[i]].apps || [];
@@ -876,16 +1868,28 @@
     };
   }
 
+  // What this tablet does when something happens on the PC, set on the notification page (알림 설정)
+  // and kept on the tablet: { pop: pop-ups, done: "a window finished", num: counts, mute: { app: 1 } }.
+  // Only what is turned off is written down.
+  var noticeSet = { off: {}, mute: {} };
+  try {
+    var savedSet = JSON.parse(recall('deck.notice') || 'null');
+    if (savedSet && savedSet.off && savedSet.mute) noticeSet = savedSet;
+  } catch (e) { /* unreadable: everything on */ }
+  // off.all is the switch over all of them: the ones below keep what was chosen
+  function noticeOn(what) { return !noticeSet.off.all && !noticeSet.off[what]; }
+  function muted(app) { return noticeSet.mute.hasOwnProperty(app); }
+
   function setBadge() {
     var b = $('notify-badge');
     if (b) {
       b.textContent = notifyCount > 99 ? '99+' : String(notifyCount);
-      b.style.display = notifyCount > 0 ? 'block' : 'none';
+      b.style.display = notifyCount > 0 && noticeOn('num') ? 'block' : 'none';
     }
     b = $('win-badge');
     if (b) {
       b.textContent = String(winDone.length);
-      b.style.display = winDone.length > 0 ? 'block' : 'none';
+      b.style.display = winDone.length > 0 && noticeOn('done') ? 'block' : 'none';
     }
   }
 
@@ -907,72 +1911,72 @@
     winDoneSeen = now;
     if (key === old) return;
     setBadge();
-    if (fresh && hasWindowsPage()) toast(T('작업이 끝났어요: ') + (fresh.title || fresh.app), true);
+    if (fresh && noticeOn('done') && hasWindowsPage()) toast(T('작업이 끝났어요: ') + (fresh.title || fresh.app), true);
   }
 
   function hasWindowsPage() {
-    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'windows') return true;
+    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].tpl === 'windows') return true;
     return false;
   }
 
   // ------------------------------------------------------------ notification board and sound panels
 
-  function buildPanel(type, x0) {
+  // host: the widget it lives in (hostPanel); without one it is the page
+  // opt: the widget's settings
+  function buildPanel(type, x0, host, opt) {
     var el = document.createElement('div');
     el.className = 'panel ' + type;
     el.style.left = x0 + 'px';
     el.innerHTML = '<div class="phead"><span class="ptitle"></span><div class="pill pbtn"></div></div>' +
       '<div class="scroll"></div>';
-    $('grid').appendChild(el);
+    (host || $('grid')).appendChild(el);
     panel = { type: type, el: el, list: el.lastChild, key: '', data: null, touched: 0, dragging: false, compact: false };
     var btn = el.firstChild.lastChild;
     if (type === 'notify') {
       el.firstChild.firstChild.textContent = T('알림');
       btn.textContent = T('모두 지우기');
       onTap(btn, function () { notifyCmd({ cmd: 'clear' }, btn); });
-    } else if (type === 'status') {
-      // shutdown sits in the header: a tap picks when; while one is set it shows the time left and cancels
-      el.firstChild.firstChild.textContent = T('PC 상태');
-      btn.id = 'pw-head';
-      addClass(btn, 'pwhead');
-      btn.textContent = T('PC 종료');
-      onTap(btn, function () {
-        if (powerLeft !== null) powerCmd({ cmd: 'cancel' }, btn, T('종료를 취소했어요'));
-        else openPowerPicker();
-      });
-      // sleep beside it: a second tap within 3 s puts the PC to sleep
-      var nap = btn.cloneNode(false), napArmed = null;
-      nap.id = 'pw-sleep';
-      nap.textContent = T('절전');
-      nap.style.marginRight = '10px';
-      btn.parentNode.appendChild(nap);  // floats to the left of PC 종료
-      onTap(nap, function () {
-        if (!napArmed) {
-          addClass(nap, 'on');
-          nap.textContent = T('한 번 더 누르면 절전');
-          napArmed = setTimeout(function () { napArmed = null; removeClass(nap, 'on'); nap.textContent = T('절전'); }, 3000);
-          return;
-        }
-        clearTimeout(napArmed);
-        napArmed = null;
-        removeClass(nap, 'on');
-        nap.textContent = T('절전');
-        powerCmd({ cmd: 'sleep' }, nap, T('PC를 절전 모드로 바꿔요'));
+      var set = btn.cloneNode(false), setFor = panel;
+      set.textContent = T('알림 설정');
+      set.style.marginRight = '10px';
+      btn.parentNode.appendChild(set);  // floats to the left of 모두 지우기
+      onTap(set, function () {
+        setFor.setOpen = !setFor.setOpen;
+        set.textContent = setFor.setOpen ? T('설정 닫기') : T('알림 설정');
+        setFor.key = '';
+        if (setFor.data) showNotify(setFor.data);
+        setFor.list.scrollTop = 0;
       });
     } else if (type === 'capture') {
       el.firstChild.firstChild.textContent = T('스크린샷');
       btn.textContent = T('폴더 열기');
       onTap(btn, function () { captureCmd({ cmd: 'folder' }, btn); });
+      // the simple look has the three usual ones, large; the rest is a tap away
+      var more = btn.cloneNode(false), moreFor = panel;
+      moreFor.simple = !!(opt && opt.simple);
+      if (moreFor.simple) {
+        more.textContent = T('더 보기');
+        more.style.marginRight = '10px';
+        btn.parentNode.appendChild(more);
+        onTap(more, function () {
+          moreFor.simple = !moreFor.simple;
+          more.textContent = moreFor.simple ? T('더 보기') : T('간단히');
+          change.style.display = moreFor.simple ? 'none' : '';
+          moreFor.key = '';
+          if (moreFor.data) drawCapture(moreFor, moreFor.data);
+          moreFor.list.scrollTop = 0;
+        });
+      }
       // changing the folder sits beside opening it
       var change = btn.cloneNode(false);
       change.textContent = T('폴더 바꾸기');
       change.style.marginRight = '10px';
+      if (moreFor.simple) change.style.display = 'none';
       btn.parentNode.appendChild(change);  // floats to the left of 폴더 열기
       onTap(change, function () { captureCmd({ cmd: 'pick-folder' }, change, function () { toast(T('PC에 뜬 창에서 폴더를 고르세요'), true); }); });
     } else {
-      el.firstChild.firstChild.textContent = { sound: T('소리'), bookmarks: T('즐겨찾기'), windows: T('윈도우 제어'), monitors: T('모니터') }[type];
+      el.firstChild.firstChild.textContent = { bookmarks: T('즐겨찾기'), windows: T('윈도우 제어') }[type];
       btn.style.display = 'none';
-      if (type === 'sound' || type === 'monitors') addClass(el, 'nohead');  // the page tab above already says 소리; the mixer gets the room
     }
     panelPoll(panel);
   }
@@ -983,18 +1987,16 @@
       if (panel !== p) return;
       if (st === 200 && data) showPanel(data);
       // bookmarks rarely change: read them once per visit
-      if (p.type !== 'bookmarks') setTimeout(function () { panelPoll(p); }, p.type === 'notify' || p.type === 'monitors' ? 3000 : 2000);
+      if (p.type !== 'bookmarks') setTimeout(function () { panelPoll(p); }, p.type === 'notify' ? 3000 : 2000);
     });
   }
 
   function showPanel(data) {
     if (!panel) return;
     if (panel.type === 'notify') showNotify(data);
-    else if (panel.type === 'status') showStatus(data);
     else if (panel.type === 'bookmarks') showBookmarks(data);
     else if (panel.type === 'windows') showWindows(data);
     else if (panel.type === 'capture') drawCapture(panel, data);
-    else if (Date.now() - panel.touched > 1500) (panel.type === 'monitors' ? drawMonitors : drawSound)(panel, data);
   }
 
   // A new monitor layout waits to be kept, and the PC puts the old one back after 15 s: ask here,
@@ -1052,7 +2054,53 @@
     return T('{n}일 전', { n: Math.floor(sec / 86400) });
   }
 
+  // The switches on top of the notifications: what pops up on this tablet, and which apps may.
+  function noticeRows(all) {
+    var box = div('nset'), rest = div('nsrest' + (noticeSet.off.all ? ' rest' : '')), into = box;
+    function row(name, note, on, flip) {
+      var r = div('nsrow' + (on() ? ' on' : ''));
+      r.innerHTML = '<div class="nsw"><i></i></div>';
+      r.appendChild(div('nsname', name));
+      if (note) r.appendChild(div('nsnote', note));
+      onTap(r, function () {
+        if (r.parentNode === rest && noticeSet.off.all) { toast(T('알림 전체 끄기가 켜져 있어요')); return; }
+        flip();
+        (on() ? addClass : removeClass)(r, 'on');
+        (noticeSet.off.all ? addClass : removeClass)(rest, 'rest');
+        remember('deck.notice', JSON.stringify(noticeSet));
+        if (!noticeOn('pop')) hideBanner();
+        setBadge();
+        applyLights();
+      });
+      into.appendChild(r);
+    }
+    function what(key) {
+      return [function () { return !noticeSet.off[key]; }, function () { if (noticeSet.off[key]) delete noticeSet.off[key]; else noticeSet.off[key] = 1; }];
+    }
+    // the one over all the others; they go grey while it is on
+    row(T('알림 전체 끄기'), T('팝업, 안내, 빨간 숫자가 모두 안 나와요. 온 알림은 이 페이지에 그대로 쌓여요'),
+      function () { return !!noticeSet.off.all; }, function () { if (noticeSet.off.all) delete noticeSet.off.all; else noticeSet.off.all = 1; });
+    box.appendChild(rest);
+    into = rest;
+    var pop = what('pop'), done = what('done'), num = what('num');
+    row(T('새 알림 팝업'), T('알림이 오면 화면 가운데에 잠깐 띄워요'), pop[0], pop[1]);
+    row(T('작업 끝남 안내'), T('PC에서 뒤에 있던 윈도우가 일을 끝내면 알려줘요'), done[0], done[1]);
+    row(T('알림 수 표시'), T('탭과 앱 버튼에 붙는 빨간 숫자'), num[0], num[1]);
+    // the apps that sent something lately, and the ones already silenced
+    var apps = [], seen = {}, i;
+    for (i = 0; i < all.length; i++) if (all[i].app && !seen.hasOwnProperty(all[i].app)) { seen[all[i].app] = 1; apps.push(all[i].app); }
+    for (var m in noticeSet.mute) if (muted(m) && !seen.hasOwnProperty(m)) apps.push(m);
+    if (apps.length) rest.appendChild(div('nshead', T('팝업을 띄울 앱')));
+    for (i = 0; i < apps.length; i++) {
+      (function (app) {
+        row(app, '', function () { return !muted(app); }, function () { if (muted(app)) delete noticeSet.mute[app]; else noticeSet.mute[app] = 1; });
+      }(apps[i]));
+    }
+    return box;
+  }
+
   function showNotify(data) {
+    panel.data = data;
     var all = data.items || [], items = [];
     for (var j = 0; j < all.length; j++) if (!dismissing[all[j].id]) items.push(all[j]);  // already closed here
     var key = (data.error || '') + Math.floor((data.now || 0) / 60);
@@ -1062,6 +2110,8 @@
     panel.el.firstChild.firstChild.textContent = items.length ? T('알림 {n}개', { n: items.length }) : T('알림');
     var list = panel.list;
     list.innerHTML = '';
+    if (panel.setOpen) list.appendChild(noticeRows(all));
+    else if (noticeSet.off.all) list.appendChild(div('nsoff', T('알림을 모두 꺼 뒀어요. 알림 설정에서 다시 켤 수 있어요')));
     if (data.error) { list.appendChild(div('pempty', data.error)); return; }
     if (!items.length) { list.appendChild(div('pempty', T('새 알림이 없어요'))); return; }
     for (var i = 0; i < items.length; i++) {
@@ -1106,6 +2156,7 @@
     if (bannerTime === null) { bannerTime = n ? n.time : 0; return; }  // first poll: nothing is new yet
     if (!n || n.time <= bannerTime) return;
     bannerTime = n.time;
+    if (!noticeOn('pop') || muted(n.app)) return;
     bannerId = n.id;
     setText('bn-app', n.app);
     setText('bn-title', n.title);
@@ -1647,6 +2698,7 @@
     }
     alarmCheck();
     if (tmEls) tmDraw();
+    drawWidgets('timer');
     if (nightOn) setText('n-timer', tm.end ? tmName() + ' ' + countText(tmLeft()) : '');
   }
 
@@ -1761,9 +2813,9 @@
     return false;
   }
 
-  function buildTimer() {
+  function buildTimer(host) {
     var el = div('panel timer');
-    $('grid').appendChild(el);
+    (host || $('grid')).appendChild(el);
     panel = { type: 'timer', el: el };
     var wide = el.offsetWidth >= 680;
     if (wide) addClass(el, 'wide');
@@ -1865,14 +2917,14 @@
   var RM_KEYS = [['Esc', 'esc'], ['Tab', 'tab'], ['⌫', 'backspace'], ['Enter', 'enter'],
     ['←︎', 'left'], ['↑︎', 'up'], ['↓︎', 'down'], ['→︎', 'right'],
     ['copy', 'ctrl+c'], ['paste', 'ctrl+v'], ['undo', 'ctrl+z'], ['all', 'ctrl+a'],
-    ['Alt+Tab', 'alt+tab'], ['Win', 'win'], ['lang', 'hangul'], ['Space', 'space']];
+    ['Alt+Tab', 'alt+tab'], ['Win', 'win'], LANG === 'ko' || LANG === 'en' ? ['lang', 'hangul'] : ['Del', 'delete'], ['Space', 'space']];
   var rm = null;
 
   // The memo page: text written on the tablet (kept on the tablet, so it stays with the PC off)
   // goes to the PC's clipboard or is typed into the window in front; what the PC copied comes back.
-  function buildMemo() {
+  function buildMemo(host) {
     var el = div('panel memo');
-    $('grid').appendChild(el);
+    (host || $('grid')).appendChild(el);
     panel = { type: 'memo', el: el };
     var W = el.offsetWidth, H = el.offsetHeight, g = 20, rowH = 64;
     var row = div('mrow');
@@ -1895,8 +2947,8 @@
     };
     var pill = function (label, fn) { var p = div('pill', label); onTap(p, fn); row.appendChild(p); return p; };
     pill(T('PC로 복사'), send('copy', function () { toast(T('PC 클립보드에 넣었어요. Ctrl+V로 붙여 넣어요'), true); }));
-    pill(T('PC에 바로 입력'), send('type', function () { toast(T('PC에서 지금 쓰는 칸에 입력했어요'), true); }));
-    pill(T('PC에서 가져오기'), send('get', function (d) {
+    pill(W < 480 ? T('바로 입력') : T('PC에 바로 입력'), send('type', function () { toast(T('PC에서 지금 쓰는 칸에 입력했어요'), true); }));
+    pill(W < 480 ? T('가져오기') : T('PC에서 가져오기'), send('get', function (d) {
       if (!d.text) { toast(T('PC 클립보드에 글자가 없어요')); return; }
       text.value = d.text;
       try { localStorage.setItem('deck.memo', text.value); } catch (e) { /* full */ }
@@ -1910,29 +2962,13 @@
     });
   }
 
-  function buildRemote() {
-    var el = div('panel remote');
-    $('grid').appendChild(el);
-    panel = { type: 'remote', el: el };
-    var W = el.offsetWidth, H = el.offsetHeight, g = 16, wide = W > H, rowH = 72;
-    var pad = div('rpad'), row = div('rrow'), kb = div('rkb');
-    pad.appendChild(div('rhint', T('한 손가락: 움직이기 · 톡: 클릭') + '\n' + T('두 손가락: 스크롤 · 두 손가락 톡: 오른쪽 클릭') + '\n' + T('톡 하고 다시 대고 끌기: 누른 채로 옮기기')));
-    var pw, ph, kbBox;
-    if (wide) {
-      var kw = Math.round(W * 0.38);
-      pw = W - kw - 3 * g;
-      ph = H - 3 * g - rowH;
-      kbBox = [2 * g + pw, g, kw, H - 2 * g];
-    } else {
-      var kh = 330;
-      pw = W - 2 * g;
-      ph = H - kh - rowH - 4 * g;
-      kbBox = [g, H - g - kh, pw, kh];
-    }
-    place(pad, g, g, pw, ph);
-    place(row, g, 2 * g + ph, pw, rowH);
-    place(kb, kbBox[0], kbBox[1], kbBox[2], kbBox[3]);
 
+  // What the page sends to the PC goes through one line (rm), new with every page drawn.
+  function rmReady() {
+    if (!rm) rm = { busy: false, mx: 0, my: 0, sx: 0, sy: 0, queue: [], drag: false, hold: {}, warned: false };
+    return rm;
+  }
+  function clickBtns(row) {
     // the left button is held while the finger stays on it (move with another finger on the pad);
     // a short press is a click
     var lb = div('rbtn', T('왼쪽 클릭')), rb = div('rbtn', T('오른쪽 클릭'));
@@ -1946,7 +2982,9 @@
     onTap(rb, function () { rmSend({ click: 'right' }); });
     row.appendChild(lb);
     row.appendChild(rb);
-
+  }
+  function typeBox(kb) {
+    var mine = rmReady();
     var form = document.createElement('form'), input = document.createElement('input'), send = div('rsend', 'Enter');
     form.className = 'rform';
     input.className = 'rtext';
@@ -1982,7 +3020,7 @@
     }, false);
     // some keyboards change the box without telling (Hangul being composed): look now and then
     var poll = setInterval(function () {
-      if (!rm || rm.panel !== panel || panel.el !== el) { clearInterval(poll); return; }
+      if (rm !== mine || !document.body.contains(input)) { clearInterval(poll); return; }
       if (document.activeElement === input) sync();
     }, 250);
     form.onsubmit = function (e) { e.preventDefault(); sendText(); return false; };
@@ -1990,19 +3028,12 @@
     form.appendChild(input);
     form.appendChild(send);
     kb.appendChild(form);
-    var keys = div('rkeys'), names = { copy: T('복사'), paste: T('붙여넣기'), undo: T('되돌리기'), all: T('전체 선택'), lang: T('한/영') };
-    for (var i = 0; i < RM_KEYS.length; i++) {
-      var k = div('rkey', names[RM_KEYS[i][0]] || RM_KEYS[i][0]);
-      onTap(k, (function (combo) { return function () { rmSend({ keys: combo }); }; })(RM_KEYS[i][1]));
-      keys.appendChild(k);
-    }
-    kb.appendChild(keys);
-
-    el.appendChild(pad);
-    el.appendChild(row);
-    el.appendChild(kb);
-    rm = { panel: panel, busy: false, mx: 0, my: 0, sx: 0, sy: 0, queue: [], drag: false, hold: {}, warned: false };
-    padTouch(pad);
+  }
+  function remoteKey(def) {
+    var names = { copy: T('복사'), paste: T('붙여넣기'), undo: L('되돌리기', 'Undo '), all: L('전체 선택', 'Select all '), lang: T('한/영') };  // with a space: short words for a small key (i18n-de.js...)
+    var k = div('rkey', names[def[0]] || def[0]);
+    onTap(k, function () { rmSend({ keys: def[1] }); });
+    return k;
   }
 
   function place(el, x, y, w, h) {
@@ -2043,6 +3074,7 @@
     }, false);
     pad.addEventListener('touchmove', function (e) {
       e.preventDefault();
+      if (!rm) return;  // the page was drawn anew under the finger
       var px = lx, py = ly;
       at(e);
       var dx = lx - px, dy = ly - py, d = Math.sqrt(dx * dx + dy * dy);
@@ -2077,28 +3109,31 @@
 
     // A mouse works the pad too (a PC browser, a tablet with a mouse): drag moves the pointer,
     // a short click clicks, the wheel scrolls. Mouse events a finger leaves behind are ignored.
-    var mdown = false, mx = 0, my = 0, mt = 0, mtravel = 0;
+    var mx = 0, my = 0, mt = 0, mtravel = 0;
     pad.addEventListener('mousedown', function (e) {
       if (Date.now() - lastTouch < 800 || !rm) return;
       e.preventDefault();
-      mdown = true; mtravel = 0; mx = e.pageX; my = e.pageY; mt = Date.now();
+      mtravel = 0; mx = e.pageX; my = e.pageY; mt = Date.now();
       addClass(pad, 'down');
+      // only while the button is held: the pad is made anew with every page, the document stays
+      document.addEventListener('mousemove', mmove, false);
+      document.addEventListener('mouseup', mup, false);
     }, false);
-    document.addEventListener('mousemove', function (e) {
-      if (!mdown || !rm) return;
+    var mmove = function (e) {
+      if (!rm) return;
       var dx = e.pageX - mx, dy = e.pageY - my;
       mx = e.pageX; my = e.pageY;
       mtravel += Math.abs(dx) + Math.abs(dy);
       rm.mx += dx * 1.5;
       rm.my += dy * 1.5;
       rmFlush();
-    }, false);
-    document.addEventListener('mouseup', function (e) {
-      if (!mdown) return;
-      mdown = false;
+    };
+    var mup = function (e) {
+      document.removeEventListener('mousemove', mmove, false);
+      document.removeEventListener('mouseup', mup, false);
       removeClass(pad, 'down');
       if (rm && mtravel < 5 && Date.now() - mt < 350) rmSend({ click: e.button === 2 ? 'right' : 'left' });
-    }, false);
+    };
     pad.addEventListener('wheel', function (e) {
       if (!rm) return;
       e.preventDefault();
@@ -2115,16 +3150,16 @@
     rmFlush();
   }
 
-  function rmFlush() {
-    if (!rm || rm.busy) return;
-    var mx = Math.round(rm.mx), my = Math.round(rm.my), sx = Math.round(rm.sx), sy = Math.round(rm.sy);
-    var body = rm.queue.length ? rm.queue.shift() : {};
-    if (mx || my) { body.move = [mx, my]; rm.mx -= mx; rm.my -= my; }
-    if (sx || sy) { body.scroll = [sx, sy]; rm.sx -= sx; rm.sy -= sy; }
+  function rmFlush(old) {
+    var mine = old || rm;
+    if (!mine || mine.busy) return;
+    var mx = Math.round(mine.mx), my = Math.round(mine.my), sx = Math.round(mine.sx), sy = Math.round(mine.sy);
+    var body = mine.queue.length ? mine.queue.shift() : {};
+    if (mx || my) { body.move = [mx, my]; mine.mx -= mx; mine.my -= my; }
+    if (sx || sy) { body.scroll = [sx, sy]; mine.sx -= sx; mine.sy -= sy; }
     var empty = true;
     for (var k in body) if (body.hasOwnProperty(k)) empty = false;
     if (empty) return;
-    var mine = rm;
     mine.busy = true;
     request('POST', '/api/remote', body, function (st, data) {
       mine.busy = false;
@@ -2132,7 +3167,8 @@
         mine.warned = true;
         toast((data && data.error) || T('PC에 연결할 수 없어요'));
       }
-      if (rm === mine) rmFlush();
+      // also after the page is gone: the PC's button must not stay held
+      if (rm === mine || mine.queue.length) rmFlush(mine);
     });
   }
 
@@ -2141,28 +3177,23 @@
   // new messages unless it was scrolled up to read.
   var CHAT_NAMES = { twitch: 'Twitch', youtube: 'YouTube' };
 
-  function buildChat(x0, top) {
-    var el = div('panel chat');
-    if (x0) el.style.left = x0 + 'px';
-    if (top) el.style.top = top + 'px';
-    el.innerHTML = '<div class="phead"><span class="ptitle"></span><div class="chst"></div></div><div class="scroll chlist"></div>';
-    el.firstChild.firstChild.textContent = T('채팅');
-    $('grid').appendChild(el);
-    var p = { type: 'chat', el: el, list: el.lastChild, st: el.firstChild.lastChild, after: 0, stick: true, count: 0 };
-    panel = p;
+  // w: the widget it is in. It keeps its own watch instead of being the page's one panel, so another large
+  // list can sit beside it.
+  function buildChat(w, el) {
+    var gen = wgGen, p = { type: 'chat', list: el.lastChild, st: el.firstChild.lastChild, after: 0, stick: true, count: 0 };
     p.list.addEventListener('scroll', function () {
       p.stick = p.list.scrollTop + p.list.clientHeight >= p.list.scrollHeight - 60;
     }, false);
-    chatPoll(p);
-  }
-
-  function chatPoll(p) {
-    if (panel !== p) return;
-    request('GET', '/api/chat?after=' + p.after, null, function (st, data) {
-      if (panel !== p) return;
-      if (st === 200 && data) showChat(p, data);
-      setTimeout(function () { chatPoll(p); }, 1500);
-    });
+    var ask = function () {
+      if (gen !== wgGen || w.gone) return;
+      if (nightOn) { setTimeout(ask, 1000); return; }
+      request('GET', '/api/chat?after=' + p.after, null, function (st, data) {
+        if (gen !== wgGen || w.gone) return;
+        if (st === 200 && data) showChat(p, data);
+        setTimeout(ask, 1500);
+      });
+    };
+    ask();
   }
 
   function showChat(p, d) {
@@ -2224,7 +3255,8 @@
   // ---- PC status
 
   function fmtBytes(b) {
-    if (b >= 1073741824) return (b / 1073741824).toFixed(1) + ' GB';
+    if (b >= 1099511627776) return (b / 1099511627776).toFixed(1) + ' TB';
+    if (b >= 1073741824) return (b / 1073741824).toFixed(b >= 107374182400 ? 0 : 1) + ' GB';
     if (b >= 1048576) return (b / 1048576).toFixed(1) + ' MB';
     return Math.round(b / 1024) + ' KB';
   }
@@ -2245,59 +3277,16 @@
       (extra || '') + '<div class="ssub">' + sub + '</div></div>';
   }
 
-  function showStatus(d) {
-    var list = $('st-cards');
-    if (!list) {
-      list = div('');
-      list.id = 'st-cards';
-      panel.list.appendChild(list);
-    }
-    showPower(d.shutdown_in);
-    // three cards a row on a tablet (upright or lying down), so everything fits without scrolling
-    list.className = panel.el.offsetWidth >= 680 ? 'scols3' : '';
-    if (!d.ok) { list.innerHTML = '<div class="pempty">' + esc(d.error || T('상태를 읽지 못했어요')) + '</div>'; return; }
-    var html = fpsCard(d.fps) + card('CPU', num(Math.round(d.cpu) + '%'), T('코어 {n}개', { n: d.cores }) + ' · ' + T('{t} 켜짐', { t: fmtUptime(d.uptime) }), meter(d.cpu));
-    html += card(T('메모리'), num(Math.round(d.mem_percent) + '%'), fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), meter(d.mem_percent));
-    var g = d.gpu;
-    if (g) {
-      var vram = g.mem_total ? g.mem_used / g.mem_total * 100 : 0;
-      html += card('GPU', num(Math.round(g.load || 0) + '%') + (g.temp !== null ? '<span class="sside">' + Math.round(g.temp) + '°C</span>' : ''),
-        esc(g.name.replace('NVIDIA GeForce ', '')) + (g.power !== null ? ' · ' + Math.round(g.power) + 'W' : ''), meter(g.load));
-      html += card(T('그래픽 메모리'), num(Math.round(vram) + '%'), (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', meter(vram));
-    }
-    html += netCard(d);
-    html += downloadsCard(d.downloads);
-    var disks = '';
-    for (var i = 0; i < d.disks.length; i++) {
-      var k = d.disks[i];
-      disks += '<div class="sdisk"><span class="sdname">' + esc(k.name) + '</span><span class="sdval">' +
-        fmtBytes(k.used) + ' / ' + fmtBytes(k.total) + '</span>' + meter(k.percent) + '</div>';
-    }
-    if (disks) {
-      var age = Math.floor((d.disks_age || 0) / 60);
-      html += '<div class="scard wide"><div class="stitle">' + T('디스크') + '<span class="sage">' +
-        (age ? T('{n}분 전에 읽음', { n: age }) : T('방금 읽음')) + ' · ' + T('10분마다 새로 읽어요') + '</span></div>' + disks + '</div>';
-    }
-    list.innerHTML = html;
-    fitCards(list);
-    var sp = $('st-speedgo');
-    if (sp) onTap(sp, function () {
-      request('POST', '/api/speedtest', {}, function (st, data) {
-        if (!(st === 200 && data && data.ok)) { flash(sp, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
-      });
-      sp.textContent = T('재는 중…');
-    });
-    var go = $('st-fpsgo');
-    if (go) onTap(go, function () {
-      request('POST', '/api/fps', {}, function (st, data) {
-        if (st === 200 && data && data.ok) toast(T('PC에 뜬 창에서 예를 누르고, 로그아웃했다가 다시 로그인하면 보여요'), true);
-        else { flash(go, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
-      });
+
+  function allowFps() {
+    request('POST', '/api/fps', {}, function (st, data) {
+      if (st === 200 && data && data.ok) toast(T('PC에 뜬 창에서 예를 누르고, 로그아웃했다가 다시 로그인하면 보여요'), true);
+      else toast((data && data.error) || T('PC에 연결할 수 없어요'));
     });
   }
 
   // Downloads in progress (browser files, Steam games): a wide card, only while there are some.
-  function downloadsCard(dl) {
+  function downloadsCard(dl, bare) {
     var rows = '', i, f;
     if (!dl) return '';
     for (i = 0; i < (dl.steam || []).length; i++) {
@@ -2311,55 +3300,12 @@
       rows += '<div class="sdisk"><span class="sdname">' + esc(f.name) + '</span><span class="sdval">' + fmtBytes(f.size) +
         (f.speed ? ' · ' + fmtBytes(f.speed) + '/s' : '') + '</span></div>';
     }
-    if (!rows) return '';
+    if (bare || !rows) return rows;
     return '<div class="scard wide"><div class="stitle">' + T('다운로드 중') + '<span class="sage">' + T('브라우저 · 스팀') + '</span></div>' + rows + '</div>';
   }
 
-  // The network in one card: what comes in now (big), what goes out, the time to reach Cloudflare
-  // (a ping, every 2 s) and, on request, a download speed test.
-  function netCard(d) {
-    var ping = d.ping, speed = d.speed || {};
-    var sub = '↑ ' + esc(fmtBytes(d.up) + '/s') + ' · ';
-    if (ping === undefined) sub += esc(T('핑')) + ' –';  // not measured yet
-    else if (ping === null) sub += esc(T('인터넷 연결 안 됨'));
-    else sub += esc(T('핑')) + ' <span class="sping ' + (ping >= 100 ? 'hot' : ping >= 50 ? 'warm' : '') + '">' + Math.round(ping) + 'ms</span>';
-    if (speed.mbps) sub += ' · ' + esc(T('속도 {n} Mbps', { n: Math.round(speed.mbps) }));
-    else if (speed.age !== undefined && !speed.busy) sub += ' · ' + esc(T('속도를 재지 못했어요'));
-    // the speed test button sits in the title row, so this card is as tall as the others
-    var pill = '<span class="pill sfgo scorner" id="st-speedgo">' + esc(speed.busy ? T('재는 중…') : T('속도 재기')) + '</span>';
-    return card(T('네트워크'), '<span class="sunit">↓ </span>' + num(fmtBytes(d.down) + '/s'), sub, '<div class="smeter" style="visibility:hidden"></div>')
-      .replace('</div><div class="sbig">', pill + '</div><div class="sbig">');
-  }
 
-  // Frames per second of the program in front, a card like the others; none where it can't be read (a Mac).
-  function fpsCard(f) {
-    if (!f || f.error === 'unsupported') return '';
-    if (f.error === 'denied') return card('FPS', num('—'), esc(T('PC에서 한 번 허락이 필요해요')), '<span class="pill sfgo" id="st-fpsgo">' + esc(T('허락하기')) + '</span>');
-    if (f.error) return card('FPS', num('—'), esc(T('FPS를 읽지 못했어요')), '<div class="smeter" style="visibility:hidden"></div>');
-    return card('FPS', f.fps === null ? num('—') : num(String(Math.round(f.fps))), esc(f.title || f.app || '') || esc(T('그리는 화면이 없어요')), '<div class="smeter" style="visibility:hidden"></div>');
-  }
 
-  // Cards fill whole rows: with three a row, a short last row shares its room (two halves, or the
-  // last four as two pairs); with two a row, a card left alone takes the row.
-  function fitCards(list) {
-    var cards = [], i, c;
-    for (i = 0; i < list.childNodes.length; i++) {
-      c = list.childNodes[i];
-      if (c.className.indexOf('wide') < 0) cards.push(c);
-    }
-    var three = list.className === 'scols3', n = cards.length, halfFrom = n;
-    if (three) halfFrom = n % 3 === 2 ? n - 2 : n % 3 === 1 && n >= 4 ? n - 4 : n;
-    for (i = 0; i < n; i++) {
-      var half = !three || i >= halfFrom, pos = half ? (three ? i - halfFrom : i) : i;
-      cards[i].style.width = half ? '48.5%' : '';
-      cards[i].style.marginRight = half ? (pos % 2 ? '0' : '3%') : (pos % 3 === 2 ? '0' : '3%');
-    }
-    if (!three && n % 2) { cards[n - 1].style.width = '100%'; cards[n - 1].style.marginRight = '0'; }
-    // one height for all of them, the tallest one's
-    var tall = 0;
-    for (i = 0; i < n; i++) { cards[i].style.height = ''; tall = Math.max(tall, cards[i].offsetHeight); }
-    for (i = 0; i < n; i++) cards[i].style.height = tall + 'px';
-  }
 
   // ---- PC shutdown, from the header of the status tab: pick when, then tap it once more.
   var POWER = [[0, T('지금')], [60, T('1분 뒤')], [300, T('5분 뒤')], [600, T('10분 뒤')], [1800, T('30분 뒤')], [3600, T('1시간 뒤')]];
@@ -2377,7 +3323,7 @@
       onTap(b, powerTap(POWER[i][0]));
     }
     box.appendChild(row);
-    box.appendChild(div('pwnote', T('고른 버튼을 한 번 더 누르면 정해져요. 예약한 종료는 위쪽 버튼으로 취소해요.')));
+    box.appendChild(div('pwnote', T('고른 버튼을 한 번 더 누르면 정해져요. 예약한 종료는 PC 종료 버튼을 다시 눌러 취소해요.')));
     var close = div('pill pbtn pwclose', T('닫기'));
     box.appendChild(close);
     document.body.appendChild(back);
@@ -2429,13 +3375,16 @@
 
   function showPower(left) {
     powerLeft = left === null || left === undefined ? null : left;
+    drawWidgets('power');
     var el = $('pw-head');
     if (!el) return;
     if (powerLeft === null) { removeClass(el, 'on'); el.textContent = T('PC 종료'); return; }
     addClass(el, 'on');
-    var t = left >= 3600 ? T('{h}시간 {m}분 뒤 꺼져요', { h: Math.floor(left / 3600), m: Math.floor(left % 3600 / 60) })
+    el.textContent = leftText(left) + ' · ' + T('취소');
+  }
+  function leftText(left) {
+    return left >= 3600 ? T('{h}시간 {m}분 뒤 꺼져요', { h: Math.floor(left / 3600), m: Math.floor(left % 3600 / 60) })
       : left >= 60 ? T('{m}분 {s}초 뒤 꺼져요', { m: Math.floor(left / 60), s: left % 60 }) : T('{s}초 뒤 꺼져요', { s: left });
-    el.textContent = t + ' · ' + T('취소');
   }
 
   // ---- sound: master volume, output devices as tiles, app volumes. Drawn into the sound page
@@ -2573,9 +3522,12 @@
     t.touched = Date.now();
     if (v === a.volume && !a.busy) return;
     a.volume = v;
-    el.getElementsByClassName('mfill')[0].style.height = v + '%';
-    el.getElementsByClassName('mknob')[0].style.bottom = v + '%';
-    if (!a.muted) el.getElementsByClassName('mpct')[0].textContent = String(v);
+    if (a.paint) a.paint();
+    else {
+      el.getElementsByClassName('mfill')[0].style.height = v + '%';
+      el.getElementsByClassName('mknob')[0].style.bottom = v + '%';
+      if (!a.muted) el.getElementsByClassName('mpct')[0].textContent = String(v);
+    }
     sendVol(t, a, el);
   }
 
@@ -2590,92 +3542,20 @@
       a.busy = false;
       if (!(st === 200 && data && data.ok)) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); return; }
       if (a.dirty || a.volume !== v) { sendVol(t, a, el); return; }
-      if (!t.dragging) (t.draw || drawSound)(t, data);
+      if (!t.dragging) (t.draw || drawSound)(t, data);  // draw: a widget's (soundHost, monHost)
     });
   }
 
   function soundCmd(t, body, el, okMsg) {
     request('POST', '/api/sound', body, function (st, data) {
-      if (st === 200 && data && data.ok) { t.touched = 0; drawSound(t, data); if (okMsg) toast(okMsg, true); }
+      if (st === 200 && data && data.ok) { t.touched = 0; (t.draw || drawSound)(t, data); if (okMsg) toast(okMsg, true); }
       else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
     });
   }
 
-  // ---- monitors: saved monitor setups and HDR as tiles, then a brightness fader per monitor
-  // (over the cable, DDC/CI), drawn like the sound mixer.
-  function drawMonitors(t, data) {
-    if (t.dragging) return;
-    var W = t.list.clientWidth, H = t.list.clientHeight;
-    var key = JSON.stringify(data) + '|' + W + 'x' + H;
-    if (key === t.key) return;
-    t.key = key;
-    t.draw = drawMonitors;
-    var list = t.list, i;
-    list.innerHTML = '';
-    if (!data.ok || !data.monitors || !data.monitors.length) { list.appendChild(div('pempty', data.error || T('모니터 정보를 읽지 못했어요'))); return; }
-    var inner = W - 40;
-    var fit = function (n, lo, hi) { n = Math.max(n, 5); return Math.max(lo, Math.min(hi, Math.floor((inner - 10 * (n - 1)) / n))); };
-
-    list.appendChild(div('psub', T('저장한 모니터 구성')));
-    if (data.displays.length) {
-      var srow = div('drow hscroll'), tw = fit(data.displays.length, 150, 220);
-      for (i = 0; i < data.displays.length; i++) {
-        var st = monTile(t, 'monitor', data.displays[i], '', false, { cmd: 'display', name: data.displays[i] });
-        st.style.width = tw + 'px';
-        srow.appendChild(st);
-      }
-      list.appendChild(srow);
-    } else list.appendChild(div('mnote', T('편집 화면의 모니터 구성 버튼에서 지금 구성을 저장하면 여기 나와요')));
-
-    var hdr = [];
-    for (i = 0; i < data.monitors.length; i++) if (data.monitors[i].hdr === true || data.monitors[i].hdr === false) hdr.push(data.monitors[i]);
-    if (hdr.length) {
-      list.appendChild(div('psub', 'HDR'));
-      var hrow = div('drow hscroll'), hw = fit(hdr.length, 150, 220);
-      for (i = 0; i < hdr.length; i++) {
-        var m = hdr[i];
-        var ht = monTile(t, 'sun', m.name, m.hdr ? T('켜짐') : T('꺼짐'), m.hdr, { cmd: 'hdr', id: m.id, on: !m.hdr });
-        ht.style.width = hw + 'px';
-        hrow.appendChild(ht);
-      }
-      list.appendChild(hrow);
-    }
-
-    list.appendChild(div('psub', T('밝기')));
-    var mix = div('mixer hscroll');
-    list.appendChild(mix);
-    var mh = Math.max(240, H - mix.offsetTop - 24), sw = fit(data.monitors.length, 96, 124);
-    mix.style.height = mh + 'px';
-    for (i = 0; i < data.monitors.length; i++) {
-      var mo = data.monitors[i], s;
-      if (mo.brightness === null || mo.brightness === undefined) {
-        s = div('mstrip off');
-        s.appendChild(div('mname', mo.name));
-        s.appendChild(div('mnote', T('밝기를 바꿀 수 없는 모니터예요. 모니터 메뉴에서 DDC/CI를 켜 보세요')));
-      } else {
-        s = strip(t, { key: mo.id, name: mo.name, volume: mo.brightness, muted: false, active: false, noMute: true,
-          url: '/api/monitors', body: monBody(mo.id) });
-      }
-      s.style.width = sw + 'px';
-      mix.appendChild(s);
-    }
-  }
 
   function monBody(id) { return function (v) { return { cmd: 'brightness', id: id, value: v }; }; }
 
-  function monTile(t, icon, name, sub, on, body) {
-    var el = div('dtile' + (on ? ' on' : '') + (sub ? '' : ' nosub'));
-    el.innerHTML = '<div class="dicon">' + iconHtml(icon) + '</div>';
-    el.appendChild(div('dname', name));
-    if (sub) el.appendChild(div('dsub', sub));
-    onTap(el, function () {
-      request('POST', '/api/monitors', body, function (st, data) {
-        if (st === 200 && data && data.ok) { flash(el, true); t.touched = 0; drawMonitors(t, data); }
-        else { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
-      });
-    });
-    return el;
-  }
 
   // ---- screenshots: what to capture as tiles (whole screen, each monitor, the active window, a
   // part or a window picked on the PC with a crosshair, a long page, the last one again, and the
@@ -2731,16 +3611,16 @@
     if (!data.ok) { list.appendChild(div('pempty', data.error || T('스크린샷을 쓸 수 없어요'))); return; }
     var mons = data.monitors || [];
 
-    var row = div('drow capwhat');
+    var row = div('drow capwhat' + (t.simple ? ' capbig' : ''));
     row.appendChild(capTile('screenshot', T('전체 화면'), mons.length > 1 ? T('모니터 {n}개', { n: mons.length }) : '', function () { captureCmd({ cmd: 'screen' }, this); }));
-    if (mons.length > 1) for (i = 0; i < mons.length; i++) (function (n, m) {
+    if (mons.length > 1 && !t.simple) for (i = 0; i < mons.length; i++) (function (n, m) {
       row.appendChild(capTile('monitor', T('모니터 {n}', { n: n }), m.w + '×' + m.h + (m.main ? ' · ' + T('주') : ''), function () { captureCmd({ cmd: 'monitor', monitor: n }, this); }));
     })(i + 1, mons[i]);
     row.appendChild(capTile('window', T('선택된 윈도우'), T('PC에서 지금 쓰는 것'), function () { captureCmd({ cmd: 'window' }, this); }));
     row.appendChild(capTile('crop', T('영역 선택'), data.picking ? T('PC에서 고르는 중') : T('PC에서 십자선으로'), function () {
       captureCmd({ cmd: 'pick' }, this, function () { toast(T('PC 화면에서 끌어서 고르거나 윈도우를 누르세요'), true); });
     }));
-    row.appendChild(capTile('longpage', T('스크롤 캡처'), T('긴 페이지 이어 찍기'), function () {
+    if (!t.simple) row.appendChild(capTile('longpage', T('스크롤 캡처'), T('긴 페이지 이어 찍기'), function () {
       toast(T('선택된 윈도우를 끝까지 내리며 찍어요. 잠시 기다려 주세요'), true);
       captureCmd({ cmd: 'scroll' }, this);
     }));
@@ -2749,11 +3629,12 @@
       captureCmd({ cmd: 'again' }, this);
     });
     if (!data.last) addClass(again, 'dim');
-    row.appendChild(again);
+    if (!t.simple) row.appendChild(again);
     var rp = data.repeat;
-    row.appendChild(capTile('timer', T('반복 캡처'), rp ? T('찍는 중 {d}/{t}장', { d: rp.done, t: rp.total }) : T('몇 초마다 계속'), function () { openRepeat(); }));
+    // while it runs it shows in the simple look, too: it can be stopped there
+    if (!t.simple || rp) row.appendChild(capTile('timer', T('반복 캡처'), rp ? T('찍는 중 {d}/{t}장', { d: rp.done, t: rp.total }) : T('몇 초마다 계속'), function () { openRepeat(); }));
     // four to a row on a tablet lying down, three standing up; they wrap, so none hide to the side
-    var per = W >= 680 ? 4 : 3, tw = Math.floor((W - 40 - (per - 1) * 10) / per);
+    var per = t.simple ? row.childNodes.length : W >= 680 ? 4 : W >= 440 ? 3 : 2, tw = Math.floor((W - 40 - (per - 1) * 10) / per);
     for (i = 0; i < row.childNodes.length; i++) {
       row.childNodes[i].style.width = tw + 'px';
       row.childNodes[i].style.marginRight = (i + 1) % per ? '10px' : '0';
@@ -2866,9 +3747,7 @@
   var sheet = null;
 
   function soundPage() {
-    if (!deck) return -1;
-    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].type === 'sound' && !deck.pages[i].hidden) return i;
-    return -1;
+    return deck ? pageOf('sound') : -1;
   }
 
   function openSheet() {
@@ -2915,48 +3794,87 @@
     });
   }
 
+  // Which way round a page with things larger than a cell is laid: as the tablet stands. But one arranged
+  // upright stays so where its room is upright too (beside a menu and a wide tab bar on a tablet on its side).
+  function layWide(p, W, H) { return window.innerWidth > window.innerHeight && !(p.face === 'tall' && W <= H); }
+
   // columns x rows are given for portrait; in landscape the grid is turned on its side.
   // x0: width taken by the left menu; sec: menu index (null on pages without a menu);
   // y0: height taken by a tab row above the keys.
   function buildGrid(p, x0, sec, y0) {
+    shownGrid = { g: p, sec: sec };
     y0 = y0 || 0;
     var W = viewW() - x0, H = window.innerHeight - BAR - TOP - (nowShown ? NOWBAR : 0) - y0;
+    var room = window.innerHeight - BAR - (TOP ? TABROW : 0) - (y0 ? TABROW : 0);  // the height without what comes and goes
+    // being edited: the page as it is so far, between the two bars. It stands as it does when not edited
+    if (es && !ed) edNew(p, sec, window.deckSpans(p.buttons || []) ? layWide(p, W, room) : W > room - (nowShown ? NOWBAR : 0));
+    if (ed) { p = edDraft(); var up = Math.max(0, EDTOP - TOP - y0); H -= up + EDBAR; y0 += up; }
     var cols = p.columns || 4, rows = p.rows || 5;
-    if (W > H) { var t = cols; cols = rows; rows = t; }
+    var buttons = p.buttons || [], big = window.deckSpans(buttons);
+    // with things larger than a cell the page has a side it was arranged for (widgets.js)
+    var wide = big ? layWide(p, W, room) : W > H;
+    if (ed) wide = ed.wide;
+    shownGrid.wide = wide;
+    if (wide) { var t = cols; cols = rows; rows = t; }
+    var plan = window.deckLayout(buttons, cols, rows, wide === (p.face !== 'tall'));
+    rows = plan.rows;
     var s = Math.floor(Math.min((W - GAP * (cols + 1)) / cols, (H - GAP * (rows + 1)) / rows));
     // A screen wider than the grid (a 16:10 Android tablet on its side) would leave empty
     // bands left and right: let the keys grow sideways into them, a little (wide keys look heavy).
     var sw = Math.max(s, Math.min(Math.floor((W - GAP * (cols + 1)) / cols), Math.round(s * 1.15)));
+    // with widgets on it a page also grows downwards into spare height, a little
+    if (big || ed) s = Math.max(s, Math.min(Math.floor((H - GAP * (rows + 1)) / rows), Math.round(s * 1.2)));
     var left = x0 + Math.floor((W - (sw * cols + GAP * (cols - 1))) / 2);
     var top = y0 + GAP;  // keys start at the top; spare height stays below them
     var grid = $('grid');
-    var buttons = p.buttons || [];
-    for (var i = 0; i < cols * rows; i++) {
-      var b = buttons[i];
-      var d = document.createElement('div');
-      d.style.left = (left + (i % cols) * (sw + GAP)) + 'px';
-      d.style.top = (top + Math.floor(i / cols) * (s + GAP)) + 'px';
-      d.style.width = sw + 'px';
-      d.style.height = s + 'px';
-      grid.appendChild(d);
-      if (!b) { d.className = 'key empty'; continue; }
-      d.className = 'key' + (b.icon ? ' has-icon' : '') + (b.hold || b.holdrun ? ' has-hold' : '') + (b.cat ? ' cat-' + b.cat : '');
-      if (b.color) d.style.backgroundColor = b.color;
-      var html = '';
-      if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
-        Math.round(s * 0.4) + 'px;margin-left:-' + Math.round(s * 0.2) + 'px;top:' + Math.round(s * 0.17) + 'px">' +
-        iconHtml(b.icon) + '</div>';
-      html += '<div class="klabel" style="font-size:' + Math.max(14, Math.round(s * (b.icon ? 0.14 : 0.16) * navScale())) + 'px"></div>';
-      html += '<div class="ksub" style="font-size:' + Math.max(12, Math.round(s * 0.08)) + 'px"></div>';
-      d.innerHTML = html;
-      var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];
-      label.textContent = b.label || '';
-      sub.textContent = b.sub || '';
-      if (b.holdrun) onHold(d, holdHint(b), pressButton(i, d, b, sec, false, true));
-      else if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
-      else onTap(d, pressButton(i, d, b, sec));
-      nodes.push({ el: d, sub: sub, label: label, b: b });
+    if (ed) {
+      var box = grid.getBoundingClientRect();
+      edOver({ x: box.left + left, y: box.top + top, sx: sw + GAP, sy: s + GAP, l: box.left + x0, r: box.left + x0 + W, b: box.top + y0 + H + EDBAR,
+        gx: left, gy: top, cell: s, sec: sec, cols: ed.cols, rows: ed.rows });
+      return;
     }
+    var cells = plan.cells.concat(plan.empty);
+    for (var c = 0; c < cells.length; c++) {
+      var at = cells[c], d = document.createElement('div');
+      var kw = (at.w || 1) * (sw + GAP) - GAP, kh = (at.h || 1) * (s + GAP) - GAP;
+      place(d, left + at.x * (sw + GAP), top + at.y * (s + GAP), kw, kh);
+      grid.appendChild(d);
+      if (c < plan.cells.length) buildKey(d, buttons[at.i], at.i, sec, kw, kh, s, plan.cells.length === 1 && at.w * at.h >= cols * rows);
+      else d.className = 'key empty';
+    }
+  }
+
+  // The letter size at which a name fits a width: size, or a little smaller for a long one, not under 12. By
+  // counting (Latin letters are about half as wide as Asian ones): measuring makes an old tablet lay out the page.
+  function fitText(text, size, room) {
+    for (var i = 0, w = 0; i < text.length; i++) w += text.charCodeAt(i) > 0x2e00 ? 1 : /[iljtfr.,:|! ]/.test(text.charAt(i)) ? 0.33 : /[A-ZÄÖÜmw]/.test(text.charAt(i)) ? 0.72 : 0.57;
+    return w * size > room ? Math.max(Math.min(12, size), Math.floor(room / w)) : size;
+  }
+
+  // Fills d with button b (number i of its grid). cell: the height of one cell.
+  function buildKey(d, b, i, sec, kw, kh, cell, alone) {
+    if (b.widget) { buildWidget(d, b, kw, kh, { sec: sec, i: i }, alone); return; }
+    // a big button's icon and name grow with it, a little less than it does
+    var s = Math.min(kw, kh);
+    if (s > cell) s = Math.round(cell + (s - cell) * 0.6);
+    d.className = 'key' + (b.icon ? ' has-icon' : '') + (b.hold || b.holdrun ? ' has-hold' : '') + (b.cat ? ' cat-' + b.cat : '');
+    if (b.color) { d.style.backgroundColor = b.color; addClass(d, 'own'); }
+    // on a small key the icon starts below the small text, which never gets smaller than 12px
+    var html = '', subSize = Math.max(12, Math.round(s * 0.08));
+    if (b.icon) html += '<div class="kicon' + (b.exe ? ' exe' : '') + '" style="width:' + Math.round(s * 0.4) + 'px;height:' +
+      Math.round(s * 0.4) + 'px;margin-left:-' + Math.round(s * 0.2) + 'px;top:' + Math.max(Math.round(s * 0.17), Math.round(kh * 0.07) + Math.round(subSize * 1.3)) + 'px">' +
+      iconHtml(b.icon) + '</div>';
+    html += '<div class="klabel" style="font-size:' + fitText(b.label || '', Math.max(14, Math.round(s * (b.icon ? 0.14 : (b.label || '').length < 3 ? 0.34 : 0.16) * navScale())), kw - 22) + 'px"></div>';
+    html += '<div class="ksub" style="font-size:' + subSize + 'px"></div>';
+    d.innerHTML = html;
+    var label = d.childNodes[b.icon ? 1 : 0], sub = d.childNodes[b.icon ? 2 : 1];
+    label.textContent = b.label || '';
+    sub.textContent = b.sub || '';
+    if (b.app) d.appendChild(div('kbadge'));
+    if (b.holdrun) onHold(d, holdHint(b), pressButton(i, d, b, sec, false, true));
+    else if (b.hold) onHold(d, pressButton(i, d, b, sec), pressButton(i, d, b, sec, true));
+    else onTap(d, pressButton(i, d, b, sec));
+    nodes.push({ el: d, sub: sub, label: label, b: b });
   }
 
   // Buttons marked "confirm" (shutting something down) run only on a second tap within 3 s.
@@ -2965,6 +3883,7 @@
   function clearConfirm() {
     clearTimeout(confirmTimer);
     if (confirmEl) removeClass(confirmEl, 'confirm');
+    if (confirmEl && confirmEl.ask) { confirmEl.removeChild(confirmEl.ask); confirmEl.ask = null; }
     confirmEl = null;
   }
 
@@ -2972,7 +3891,7 @@
   // already takes intent).
   // a button that runs only when held: a tap just says how
   function holdHint(b) {
-    return function () { toast(T('손을 떼지 말고 막대가 찰 때까지 누르고 있어요: ') + b.label); };
+    return function () { toast(T('짧게 누르면 안 돼요. 막대가 찰 때까지 꾹 눌러요: ') + b.label); };
   }
 
   // now: run without the second-tap check (it was held down)
@@ -2996,7 +3915,10 @@
         clearConfirm();
         confirmEl = d;
         addClass(d, 'confirm');
-        toast(T('한 번 더 누르면 실행해요: ') + b.label);
+        d.ask = div('kask', T('한 번 더'));
+        d.ask.appendChild(div('kleft'));
+        d.appendChild(d.ask);
+        toast(T('3초 안에 한 번 더 누르면 실행해요: ') + b.label);
         confirmTimer = setTimeout(clearConfirm, 3000);
         return;
       }
@@ -3098,9 +4020,27 @@
     }
   }
 
+  // How many of a program's notifications wait, by the app id Windows gives them (appicon.rs app_id).
+  var appCounts = {};
+  function countFor(app) {
+    var n = 0;
+    if (!noticeOn('num')) return 0;
+    for (var k in appCounts) {
+      if (!appCounts.hasOwnProperty(k)) continue;
+      if (k === app || (app.indexOf('!') < 0 && k.replace(/\.exe$/, '').split(/[\\\/.!]/).indexOf(app) >= 0)) n += appCounts[k];
+    }
+    return n;
+  }
+
   function applyLights() {
+    drawWidgets();
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i];
+      if (n.b.app) {
+        var bd = n.el.lastChild, c = countFor(n.b.app);
+        bd.textContent = c > 99 ? '99+' : String(c);
+        bd.style.display = c ? 'block' : 'none';
+      }
       if (n.b.obs) { applyObs(n); continue; }
       if (n.b.discord) { applyDiscord(n); continue; }
       if (n.b.weather) { applyWeather(n); continue; }
@@ -3118,9 +4058,970 @@
     }
   }
 
+  // ------------------------------------------------------------ widgets
+  //
+  // Things among the buttons that show something by themselves (widgets.js has the list). Each kind
+  // has make(w), which fills w.el once, and draw(w), which brings it up to date. w: { kind, el, box,
+  // opt, W, H, U }; U is the text size in px that fits the widget (its CSS sizes are in em).
+  // Kinds that need more than /api/state ask for it themselves (feed), only while they are on the
+  // open page and the idle screen is down.
+  var wgs = [], wgGen = 0, wgData = {};
+  var FEEDS = { sound: ['/api/sound', 2000], monitors: ['/api/monitors', 3000], status: ['/api/status', 2000], notify: ['/api/notify', 3000] };
+
+  function hasWidget(kind) {
+    for (var i = 0; i < wgs.length; i++) if (wgs[i].kind === kind) return true;
+    return false;
+  }
+
+  // alone: nothing else is on the grid and it fills it, so it can't be made larger: it shows all it has,
+  // however small the screen
+  function buildWidget(d, b, W, H, at, alone) {
+    var k = WG[b.widget];
+    d.className = 'key wg wg-' + b.widget + (b.color ? ' own' : '');
+    if (b.color) d.style.backgroundColor = b.color;
+    var w = { kind: b.widget, at: at, alone: !!alone, el: d, opt: b.opt || {}, W: W, H: H, U: Math.max(14, Math.min(22, k && k.unit ? k.unit(W, H) : Math.min(W / 15, H / 8))), box: div('wgin') };
+    w.box.style.fontSize = Math.round(w.U) + 'px';
+    d.appendChild(w.box);
+    if (!k) { w.box.appendChild(div('wgnote', b.widget)); return; }  // made by a newer editor
+    k.make(w);
+    wgs.push(w);
+    k.draw(w);
+    if (k.feed) startFeed(k.feed);
+  }
+
+  // What a skin moves (skins.css, "sk-..."), unless the deck says "motion": false: a little decoration
+  // behind the music widgets while something plays, and a picture over the page for a few seconds on
+  // the hour, or when a clock widget is tapped.
+  function moving() { return !!(deck && deck.skin && deck.motion !== false); }
+  function pieces(el, n) { for (var i = 0; i < n; i++) el.appendChild(document.createElement('i')); return el; }
+  function addFx(w) {
+    if (!moving()) return;
+    w.fx = pieces(div('fxm'), 4);
+    w.el.insertBefore(w.fx, w.box);
+  }
+  function fxRun() {
+    var on = !!(media && media.active && media.playing) && !nightOn && !ed;
+    for (var i = 0; i < wgs.length; i++) if (wgs[i].fx && wgs[i].fxOn !== on) {
+      wgs[i].fxOn = on;
+      wgs[i].fx.className = 'fxm' + (on ? ' run' : '');
+    }
+  }
+  var sceneEnd = 0, sceneHour = new Date().getHours();
+  function sceneStop() {
+    var s = $('scene');
+    if (sceneEnd) { clearTimeout(sceneEnd); sceneEnd = 0; }
+    if (s) s.parentNode.removeChild(s);
+  }
+  function sceneShow() {
+    if (!moving() || nightOn || pairing || sheet || ed || es || sceneEnd) return;
+    var s = pieces(div(''), 8);
+    s.id = 'scene';
+    document.body.appendChild(s);
+    sceneEnd = setTimeout(sceneStop, 6200);
+  }
+  function sceneTick(now) {
+    var h = now.getHours();
+    if (h === sceneHour) return;
+    sceneHour = h;
+    if (now.getMinutes() === 0) sceneShow();  // not hours later, when a sleeping tablet wakes up
+  }
+
+  // The larger widgets are the whole lists: bookmarks, windows, screenshots, a memo, and notifications or
+  // the timer when given the room. The page has one of these at a time (panel). False: not here.
+  function hostPanel(w, type, minW, minH) {
+    if (panel || (!w.alone && (w.W < minW || w.H < minH))) return false;
+    w.hosted = true;
+    addClass(w.el, 'wghost');
+    w.box.style.fontSize = '';
+    if (type === 'memo') buildMemo(w.box);
+    else if (type === 'timer') buildTimer(w.box);
+    else buildPanel(type, 0, w.box, w.opt);
+    addClass(panel.el, w.W < 560 ? 'slimhost' : 'inhost');
+    return true;
+  }
+  function listWidget(type, minW, minH) {
+    return { make: function (w) {
+      if (hostPanel(w, type, minW, minH)) return;
+      note(w, panel ? T('이런 큰 위젯은 한 페이지에 하나만 놓을 수 있어요') : T('칸을 더 크게 하면 여기에 나와요'));
+    }, draw: function () {} };
+  }
+
+  function drawWidgets(kind) {
+    if (nightOn || (ed && ed.busy)) return;
+    for (var i = 0; i < wgs.length; i++) if (!kind || wgs[i].kind === kind) WG[wgs[i].kind].draw(wgs[i]);
+  }
+
+  var feeding = {};
+  function startFeed(name) {
+    if (feeding[name] === wgGen) return;
+    feeding[name] = wgGen;
+    var gen = wgGen, ask = function () {
+      if (gen !== wgGen) return;
+      if (nightOn) { setTimeout(ask, 1000); return; }
+      var path = FEEDS[name][0];
+      // the ping is a connection to the internet: only while a widget here shows it
+      if (name === 'status') for (var n = 0; n < wgs.length; n++) if (wgs[n].kind === 'gauge' && wgs[n].opt.what === 'net') { path += '?ping=1'; break; }
+      request('GET', path, null, function (st, data) {
+        if (gen !== wgGen) return;
+        if (st === 200 && data) { wgData[name] = data; for (var i = 0; i < wgs.length && !(ed && ed.busy); i++) if (WG[wgs[i].kind].feed === name) WG[wgs[i].kind].draw(wgs[i]); }
+        setTimeout(ask, FEEDS[name][1]);
+      });
+    };
+    ask();
+  }
+
+  function pageOf(type) {
+    for (var i = 0; i < deck.pages.length; i++) if (deck.pages[i].tpl === type && !deck.pages[i].hidden) return i;
+    return -1;
+  }
+  // a tap on the widget opens the full page of the same thing, when the deck has one
+  function opens(w, type) {
+    if (pageOf(type) >= 0 && pageOf(type) !== page) onTap(w.el, function () { var i = pageOf(type); if (i >= 0) go(i); });
+  }
+  function part(w, cls, parent) { var d = div(cls); (parent || w.box).appendChild(d); return d; }
+  // redraw only when what it shows has changed
+  function same(w, key) { if (w.key === key) return true; w.key = key; return false; }
+  function note(w, text) { w.box.innerHTML = ''; w.box.appendChild(div('wgnote', text)); }
+
+  // The time in another city: { h, m, day: days ahead of here }. Zones carry their clock changes for
+  // the coming years ("shifts": [[from (unix seconds), minutes from UTC], ...]), worked out by the
+  // editor, because old Safari knows no time zones; one without them asks the browser.
+  function zoneTime(z, now) {
+    var t = now.getTime(), d = null, i;
+    if (z.shifts && z.shifts.length) {
+      var off = z.shifts[0][1];
+      for (i = 0; i < z.shifts.length; i++) if (z.shifts[i][0] * 1000 <= t) off = z.shifts[i][1];
+      d = new Date(t + off * 60000);
+      return { h: d.getUTCHours(), m: d.getUTCMinutes(), day: dayGap(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), now) };
+    }
+    if (!window.Intl) return null;  // it would ignore the zone and say the time here
+    try { d = new Date(now.toLocaleString('en-US', { timeZone: z.tz })); } catch (e) { return null; }
+    if (isNaN(d.getTime())) return null;
+    return { h: d.getHours(), m: d.getMinutes(), day: dayGap(d.getFullYear(), d.getMonth(), d.getDate(), now) };
+  }
+  function dayGap(y, m, d, now) {
+    return Math.round((Date.UTC(y, m, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+  }
+
+  // A volume bar filled with the finger: it moves by as much as the finger does, from where it was,
+  // so a touch alone never jumps the volume. up: it stands (else it lies). a: the channel.
+  function volBar(t, a, el, up) {
+    var from = 0, v0 = 0, on = false;
+    el.className += ' noswipe wvol' + (up ? ' up' : '');
+    el.innerHTML = '<div class="wvfill"></div><div class="wvtop"><span class="wvname"></span><span class="wvpct"></span></div><div class="wvic"></div>';
+    var fill = el.childNodes[0], name = el.childNodes[1].firstChild, pct = el.childNodes[1].lastChild, ic = el.childNodes[2], icNow = null;
+    a.paint = function () {
+      fill.style[up ? 'height' : 'width'] = a.volume + '%';
+      (a.muted ? addClass : removeClass)(el, 'muted');
+      setTextEl(name, a.name || '');
+      setTextEl(pct, a.muted ? T('음소거') : String(a.volume));
+      var want = a.key === '__mic' ? (a.muted ? 'micoff' : 'mic') : (a.muted ? 'mute' : 'speaker');
+      if (icNow !== want && !a.icon) { icNow = want; ic.innerHTML = ICONS[want]; }
+    };
+    var move = function (p) {
+      var len = up ? el.offsetHeight : el.offsetWidth, d = up ? from - p.clientY : p.clientX - from;
+      setVol(t, a, Math.round(v0 + d / len * 100), el);
+    };
+    var begin = function (p) { on = true; t.dragging = true; from = up ? p.clientY : p.clientX; v0 = a.volume; };
+    var end = function () { on = false; t.dragging = false; };
+    el.addEventListener('touchstart', function (e) { lastTouch = Date.now(); begin(e.targetTouches[0]); }, false);
+    el.addEventListener('touchmove', function (e) { e.preventDefault(); lastActivity = Date.now(); if (on) move(e.targetTouches[0]); }, false);
+    el.addEventListener('touchend', function () { lastTouch = Date.now(); end(); }, false);
+    el.addEventListener('touchcancel', end, false);
+    el.addEventListener('mousedown', function (e) {
+      if (Date.now() - lastTouch < 800) return;
+      begin(e);
+      var mv = function (x) { if (on) move(x); }, off = function () { end(); document.removeEventListener('mousemove', mv, true); document.removeEventListener('mouseup', off, true); };
+      document.addEventListener('mousemove', mv, true);
+      document.addEventListener('mouseup', off, true);
+    }, false);
+    if (a.icon) { addClass(ic, 'drawn'); ic.innerHTML = iconHtml(a.icon); }
+    else if (a.noMute) ic.style.display = 'none';
+    else {
+      ic.addEventListener('touchstart', function (e) { e.stopPropagation(); }, false);  // a tap here is not a drag
+      ic.addEventListener('mousedown', function (e) { e.stopPropagation(); }, false);
+      onTap(ic, function () { soundCmd(t, { cmd: 'mute', app: a.key, value: !a.muted }, el); });
+    }
+  }
+
+  // every channel the PC reports: the PC itself, the microphone, then the programs
+  function channels(d) {
+    var out = [];
+    if (d && d.ok) {
+      if (d.master) out.push(d.master);
+      if (d.mic) out.push(d.mic);
+      out = out.concat(d.apps || []);
+    }
+    return out;
+  }
+  function takeVolumes(w, list) {
+    for (var i = 0; i < list.length; i++) {
+      var a = w.chan[list[i].key];
+      if (!a || a.busy) continue;
+      a.volume = list[i].volume; a.muted = list[i].muted; a.name = list[i].name;
+      a.paint();
+    }
+  }
+  // what soundCmd and setVol need to know a widget by; an answer to them is news for every sound widget
+  function soundHost() {
+    return { touched: 0, dragging: false, draw: function (t, data) { wgData.sound = data; drawWidgets('volume'); drawWidgets('mixer'); drawWidgets('output'); } };
+  }
+  function handsOff(w) { return w.t.dragging || Date.now() - w.t.touched < 1500; }
+
+  // The number pad's keys: [what it types, shown as, column, row, columns, rows]
+  var PAD_KEYS = [['backspace', '⌫', 0, 0], ['/', '÷', 1, 0], ['*', '×', 2, 0], ['-', '−', 3, 0],
+    ['7', '7', 0, 1], ['8', '8', 1, 1], ['9', '9', 2, 1], ['+', '+', 3, 1, 1, 2],
+    ['4', '4', 0, 2], ['5', '5', 1, 2], ['6', '6', 2, 2],
+    ['1', '1', 0, 3], ['2', '2', 1, 3], ['3', '3', 2, 3], ['enter', 'Enter', 3, 3, 1, 2],
+    ['0', '0', 0, 4, 2, 1], ['.', '.', 2, 4]];
+  // One key at a time, in the order they were pressed: two requests at once could swap digits.
+  var padQueue = [], padBusy = false;
+  function padSend(el) {
+    if (padBusy || !padQueue.length) return;
+    padBusy = true;
+    request('POST', '/api/numpad', { key: padQueue.shift() }, function (st, data) {
+      padBusy = false;
+      if (st === 200 && data && data.ok) { padSend(el); return; }
+      padQueue = [];  // don't type the rest after a gap
+      flash(el, false);
+      toast((data && data.error) || T('PC에 연결할 수 없어요'));
+    });
+  }
+  // typed as the finger lands (not when it lifts), so quick typing with two fingers works
+  function padKey(el, k) {
+    var timer = null;
+    var press = function () {
+      addClass(el, 'down');
+      padQueue.push(k);
+      padSend(el);
+      clearTimeout(timer);
+      if (k === 'backspace') timer = setTimeout(function again() { if (padQueue.length < 2) { padQueue.push(k); padSend(el); } timer = setTimeout(again, 90); }, REPEAT_MS);
+    };
+    var lift = function () { clearTimeout(timer); removeClass(el, 'down'); };
+    el.addEventListener('touchstart', function (e) { lastTouch = Date.now(); e.preventDefault(); press(); }, activeOpt || false);
+    el.addEventListener('touchend', function (e) { lastTouch = Date.now(); e.preventDefault(); lift(); }, false);
+    el.addEventListener('touchcancel', lift, false);
+    el.addEventListener('mousedown', function () { if (Date.now() - lastTouch > 800) press(); }, false);
+    el.addEventListener('mouseup', lift, false);
+    el.addEventListener('mouseleave', lift, false);
+  }
+
+  // A heading with a gear: the gear picks what the widget shows. Returns the height it takes; the rest
+  // of the widget is w.body. A small widget has no room for it.
+  function gearHead(w, title, pick) {
+    var h = w.H >= 200 && w.W >= 200 ? 44 : 0;
+    if (h) {
+      var hd = part(w, 'wghead'), gear = div('wggear');
+      hd.appendChild(div('wgtitle', title));
+      if (deck.tabletEdit !== false) {
+        gear.innerHTML = iconHtml('gear');
+        hd.appendChild(gear);
+        onTap(gear, function () { pick(w); });
+      }
+    }
+    w.body = part(w, 'wgbody');
+    w.body.style.top = h + 'px';
+    return h;
+  }
+
+  // A list of switches over the page. items: [[value, name, on]]; done(values that are on) when closed
+  // with 저장. At least one stays on.
+  function pickSheet(title, hint, items, done) {
+    var back = div('sback pwback'), box = div('pwpick wopts'), list = div('scroll'), i, was = deck.version, on0 = page;
+    box.appendChild(div('pwq', title));
+    if (hint) box.appendChild(div('pwnote', hint));
+    var close = function () { document.body.removeChild(back); document.body.removeChild(box); };
+    var row = function (it) {
+      var r = div('nsrow' + (it[2] ? ' on' : ''), it[1]), sw = div('nsw');
+      sw.innerHTML = '<i></i>';
+      r.appendChild(sw);
+      list.appendChild(r);
+      onTap(r, function () { it[2] = !it[2]; (it[2] ? addClass : removeClass)(r, 'on'); });
+    };
+    for (i = 0; i < items.length; i++) row(items[i]);
+    if (!items.length) list.appendChild(div('pwnote', T('고를 것이 없어요')));
+    box.appendChild(list);
+    var foot = div('wofoot'), no = div('pill pbtn', T('취소')), yes = div('pill pbtn woyes', T('저장'));
+    foot.appendChild(no); foot.appendChild(yes);
+    box.appendChild(foot);
+    document.body.appendChild(back);
+    document.body.appendChild(box);
+    onTap(back, close);
+    onTap(no, close);
+    onTap(yes, function () {
+      var on = [];
+      for (var j = 0; j < items.length; j++) if (items[j][2]) on.push(items[j][0]);
+      if (items.length && !on.length) { toast(T('하나는 켜져 있어야 해요')); return; }
+      close();
+      // the widget is found again by its place: only while that is the same page of the same deck
+      if (deck.version !== was || page !== on0) { toast(T('그사이 화면이 바뀌었어요. 다시 해 주세요')); return; }
+      if (items.length) done(on);
+    });
+  }
+
+  // The page's own arrangement as the PC wants it back (tabedit.rs): which button is where, nothing else.
+  function gridItems(g) {
+    var out = [], b = g.buttons || [], n = Math.min(b.length, (g.columns || 4) * (g.rows || 5));  // the PC keeps what lies beyond
+    for (var i = 0; i < n; i++) out.push(b[i] ? { from: i, w: b[i].w || 1, h: b[i].h || 1 } : null);
+    return out;
+  }
+  function saveGrid(pi, sec, g, items, done) {
+    request('POST', '/api/arrange', { base: deck.version, op: 'grid', page: pi, section: sec, columns: g.columns || 4, rows: g.rows || 5, face: g.face || '', items: items }, function (st, data) {
+      var ok = st === 200 && data && data.ok;
+      if (!ok) toast((data && data.error) || T('PC에 연결할 수 없어요'));
+      if (ok || (data && data.conflict)) loadDeck();
+      if (done) done(ok);
+    });
+  }
+  // one widget's settings, chosen on the tablet
+  function saveOpt(w, key, value) {
+    var p = deck.pages[page], g = w.at.sec === null || w.at.sec === undefined ? p : p.sections[w.at.sec], items = gridItems(g), opt = {};
+    for (var k in w.opt) if (w.opt.hasOwnProperty(k)) opt[k] = w.opt[k];
+    if (value === null) delete opt[key]; else opt[key] = value;
+    items[w.at.i].opt = opt;
+    saveGrid(page, w.at.sec === undefined ? null : w.at.sec, g, items);
+  }
+
+  function shownDevice(w, d) { return w.opt.devices ? w.opt.devices.indexOf(d.id) >= 0 : d.kind !== 'virtual' || d['default']; }
+  function pickDevices(w) {
+    var d = wgData.sound && wgData.sound.devices || [], items = [];
+    for (var i = 0; i < d.length; i++) items.push([d[i].id, d[i].full || d[i].name, shownDevice(w, d[i])]);
+    pickSheet(T('보여 줄 출력 장치'), '', items, function (on) { saveOpt(w, 'devices', on); });
+  }
+  function pickChannels(w) {
+    var all = channels(wgData.sound), items = [], have = {}, i;
+    for (i = 0; i < all.length; i++) { have[all[i].key] = 1; items.push([all[i].key, all[i].name, !w.opt.apps || w.opt.apps.indexOf(all[i].key) >= 0]); }
+    // programs chosen before that are not running now stay chosen
+    for (i = 0; i < (w.opt.apps || []).length; i++) if (!have[w.opt.apps[i]]) items.push([w.opt.apps[i], w.opt.apps[i], true]);
+    pickSheet(T('보여 줄 소리'), T('모두 켜 두면 소리 나는 앱이 저절로 나와요.'), items, function (on) { saveOpt(w, 'apps', on.length === items.length ? null : on); });
+  }
+
+  // the brightness and HDR widgets share one answer
+  function monHost() {
+    return { touched: 0, dragging: false, draw: function (t, data) { wgData.monitors = data; drawWidgets('bright'); drawWidgets('hdr'); } };
+  }
+  function monsFor(w, has) {
+    var d = wgData.monitors, out = [];
+    for (var i = 0; i < (d && d.monitors || []).length; i++) if (has(d.monitors[i]) && (!w.opt.ids || w.opt.ids.indexOf(d.monitors[i].id) >= 0)) out.push(d.monitors[i]);
+    return out;
+  }
+  function barRow(name, val, pct, h) {
+    return '<div class="wsrow" style="height:' + h + 'px"><div class="wsmid"><span class="wsval">' + esc(val) + '</span><span class="wsname">' + esc(name) + '</span>' + (pct === null ? '' : meter(pct)) + '</div></div>';
+  }
+
+  // one reading of the PC: [name, big text, small text, percent or null]
+  function reading(d, what) {
+    var g = d.gpu;
+    if (what === 'mem') return [T('메모리'), Math.round(d.mem_percent) + '%', fmtBytes(d.mem_used) + ' / ' + fmtBytes(d.mem_total), d.mem_percent];
+    if (what === 'gpu') return g ? ['GPU', Math.round(g.load || 0) + '%', (g.temp ? Math.round(g.temp) + '°C · ' : '') + g.name.replace('NVIDIA GeForce ', ''), g.load] : null;
+    if (what === 'vram') return g && g.mem_total ? [T('그래픽 메모리'), Math.round(g.mem_used / g.mem_total * 100) + '%', (g.mem_used / 1024).toFixed(1) + ' / ' + (g.mem_total / 1024).toFixed(1) + ' GB', g.mem_used / g.mem_total * 100] : null;
+    if (what === 'net') return [T('네트워크'), '↓ ' + fmtBytes(d.down) + '/s', '↑ ' + fmtBytes(d.up) + '/s' + (typeof d.ping === 'number' ? ' · ' + T('핑') + ' ' + Math.round(d.ping) + 'ms' : d.ping === null ? ' · ' + T('인터넷 연결 안 됨') : '') +
+      (d.speed && d.speed.mbps ? ' · ' + T('속도 {n} Mbps', { n: Math.round(d.speed.mbps) }) : ''), null];
+    if (what === 'uptime') return [T('켜진 시간'), fmtUptime(d.uptime), '', null];
+    return ['CPU', Math.round(d.cpu) + '%', T('코어 {n}개', { n: d.cores }) + ' · ' + T('{t} 켜짐', { t: fmtUptime(d.uptime) }), d.cpu];
+  }
+
+  var WG = {
+    output: {
+      feed: 'sound',
+      make: function (w) { w.t = soundHost(); w.top = gearHead(w, T('출력 장치'), pickDevices); },
+      draw: function (w) {
+        var d = wgData.sound, list = [], i, key = '';
+        if (!d) return;
+        for (i = 0; i < (d.devices || []).length; i++) if (shownDevice(w, d.devices[i])) { list.push(d.devices[i]); key += d.devices[i].id + d.devices[i].name + d.devices[i]['default'] + '|'; }
+        if (same(w, key || 'none')) return;
+        w.body.innerHTML = '';
+        if (!list.length) { w.body.appendChild(div('wgnote', d.error || T('지금 연결된 장치가 없어요'))); return; }
+        // as many columns as keep the names readable
+        var g = 8, W = w.W - 24, H = w.H - w.top - (w.top ? 12 : 24), cols = Math.max(1, Math.min(list.length, Math.floor((W + g) / (w.W > w.H * 1.4 ? 130 : 180)))), rows = Math.ceil(list.length / cols);
+        var tw = Math.floor((W - g * (cols - 1)) / cols), th = Math.max(52, Math.min(150, Math.floor((H - g * (rows - 1)) / rows)));
+        var room = Math.max(1, Math.floor((H + g) / (th + g))) * cols;
+        for (i = 0; i < list.length && i < room; i++) outTile(w, list[i], 12 + (i % cols) * (tw + g), (w.top ? 0 : 12) + Math.floor(i / cols) * (th + g), tw, th);
+      }
+    },
+
+    gauge: {
+      feed: 'status',
+      make: function (w) { if ((w.opt.what || 'cpu') !== 'net') opens(w, 'status'); },
+      draw: function (w) {
+        var d = wgData.status, what = w.opt.what || 'cpu', r;
+        if (!d) return;
+        if (!d.ok || !(r = reading(d, what))) { w.key = ''; note(w, d.ok ? T('이 PC에서는 읽을 수 없어요') : d.error || T('상태를 읽지 못했어요')); return; }
+        if (same(w, r.join('|') + (d.speed && d.speed.busy))) return;
+        w.box.innerHTML = '';
+        var m = part(w, 'wgmid');
+        m.innerHTML = '<div class="wsname">' + esc(r[0]) + '</div><div class="wgbig' + (r[1].length > 6 ? ' long' : '') + '">' + num(r[1]) + '</div>' + (r[3] === null ? '' : meter(r[3])) +
+          (w.H > w.U * 6.5 && w.W > w.U * 9 && r[2] ? '<div class="wwsub">' + esc(r[2]) + '</div>' : '');
+        if (what === 'net' && w.W > w.U * 12) {
+          var go = part(w, 'wgpill');
+          go.textContent = d.speed && d.speed.busy ? T('재는 중…') : T('속도 재기');
+          onTap(go, function () {
+            go.textContent = T('재는 중…');
+            request('POST', '/api/speedtest', {}, function (st, data) { if (!(st === 200 && data && data.ok)) toast((data && data.error) || T('PC에 연결할 수 없어요')); });
+          });
+        }
+      }
+    },
+
+    disk: {
+      feed: 'status',
+      make: function (w) { opens(w, 'status'); },
+      draw: function (w) {
+        var d = wgData.status, list = [], i, html = '';
+        if (!d) return;
+        for (i = 0; i < (d.disks || []).length; i++) if (!w.opt.names || w.opt.names.indexOf(d.disks[i].name) >= 0) list.push(d.disks[i]);
+        if (!list.length) { w.key = ''; note(w, d.error || T('디스크를 읽지 못했어요')); return; }
+        list = list.slice(0, Math.max(1, Math.floor((w.H - w.U * 1.2) / (w.U * 2.1))));
+        for (i = 0; i < list.length; i++) html += barRow(list[i].name, w.W > w.U * 13 ? fmtBytes(list[i].used) + ' / ' + fmtBytes(list[i].total) : Math.round(list[i].percent) + '%', list[i].percent, Math.min(w.U * 4, Math.floor((w.H - w.U * 1.2) / list.length)));
+        if (!same(w, html)) w.box.innerHTML = '<div class="wgmid">' + html + '</div>';
+      }
+    },
+
+    downloads: {
+      feed: 'status',
+      make: function () {},
+      draw: function (w) {
+        var html = wgData.status && downloadsCard(wgData.status.downloads, true);
+        if (!wgData.status || same(w, html || 'none')) return;
+        if (!html) { note(w, T('받고 있는 파일이 없어요')); return; }
+        w.box.innerHTML = '<div class="wsname">' + esc(T('다운로드 중')) + '</div>' + html;
+      }
+    },
+
+    bright: {
+      feed: 'monitors',
+      unit: function (W, H) { return H > W ? W / 9 : Math.min(W / 15, H / 5); },
+      make: function (w) { w.t = monHost(); w.chan = {}; },
+      draw: function (w) {
+        var i, key = '';
+        if (!wgData.monitors || handsOff(w)) return;
+        var list = monsFor(w, function (m) { return m.brightness !== null && m.brightness !== undefined; });
+        if (!list.length) { w.key = ''; w.chan = {}; note(w, T('밝기를 바꿀 수 있는 모니터가 없어요. 모니터 메뉴에서 DDC/CI를 켜 보세요')); return; }
+        for (i = 0; i < list.length; i++) key += list[i].id + '|';
+        if (!same(w, key)) {
+          w.box.innerHTML = '';
+          w.chan = {};
+          var n = list.length;
+          // no room for one bar each: the first (main) one only
+          if (n > 1 && w.W / n < 72 && w.H / n < 60) { list = [list[0]]; n = 1; }
+          var up = w.H > w.W / n, g = n > 1 ? 10 : 0, bw = (w.W - g * (n + 1)) / n, bh = (w.H - g * (n + 1)) / n;
+          for (i = 0; i < n; i++) {
+            var m = list[i], el = part(w, n > 1 ? 'wxrow wbmany' : 'wvfull');
+            if (n > 1) place(el, Math.round(up ? g + i * (bw + g) : g), Math.round(up ? g : g + i * (bh + g)), Math.round(up ? bw : w.W - g * 2), Math.round(up ? w.H - g * 2 : bh));
+            w.chan[m.id] = { key: m.id, name: m.name, volume: m.brightness, muted: false, icon: 'sun', url: '/api/monitors', body: monBody(m.id) };
+            volBar(w.t, w.chan[m.id], el, up);
+          }
+        }
+        for (i = 0; i < list.length; i++) {
+          var c = w.chan[list[i].id];
+          if (!c || c.busy) continue;
+          c.volume = list[i].brightness;
+          c.paint();
+        }
+      }
+    },
+
+    hdr: {
+      feed: 'monitors',
+      make: function () {},
+      draw: function (w) {
+        if (!wgData.monitors) return;
+        var list = monsFor(w, function (m) { return m.hdr === true || m.hdr === false; }), i, key = '';
+        for (i = 0; i < list.length; i++) key += list[i].id + list[i].hdr;
+        if (same(w, key || 'none')) return;
+        if (!list.length) { note(w, T('HDR을 쓸 수 있는 모니터가 없어요')); return; }
+        w.box.innerHTML = '';
+        var n = Math.min(list.length, Math.max(1, Math.floor(w.H / 56)));
+        for (i = 0; i < n; i++) hdrRow(w, list[i], Math.floor(w.H / n), n);
+      }
+    },
+
+    power: {
+      feed: 'status',
+      make: function (w) {
+        var show = w.opt.show || 'both', both = show === 'both', side = w.W > w.H;
+        var add = function (icon, label, k) {
+          var b = part(w, 'wpbtn');
+          if (both) { b.style[side ? 'width' : 'height'] = '50%'; if (k) b.style[side ? 'left' : 'top'] = '50%'; }
+          b.innerHTML = '<div class="wpin"><div class="wpic">' + iconHtml(icon) + '</div><div class="wpname"></div></div>';
+          var name = b.getElementsByClassName('wpname')[0];
+          name.textContent = label;
+          return { el: b, name: name };
+        };
+        if (show !== 'shutdown') {
+          var s = add('moon', T('절전'), 0), timer = null;
+          var off = function () { timer = null; removeClass(s.el, 'armed'); s.name.textContent = T('절전'); };
+          onTap(s.el, function () {
+            if (!timer) { addClass(s.el, 'armed'); s.name.textContent = T('한 번 더'); timer = setTimeout(off, 3000); return; }
+            clearTimeout(timer);
+            off();
+            powerCmd({ cmd: 'sleep' }, s.el, T('PC를 절전 모드로 바꿔요'));
+          });
+        }
+        if (show !== 'sleep') {
+          w.idle = w.W < 200 && both ? T('종료') : T('PC 종료');
+          w.off = add('power', w.idle, 1);
+          onTap(w.off.el, function () {
+            if (powerLeft !== null) powerCmd({ cmd: 'cancel' }, w.off.el, T('종료를 취소했어요'));
+            else openPowerPicker();
+          });
+        }
+      },
+      draw: function (w) {
+        if (!w.off) return;
+        if (w.seen !== wgData.status && wgData.status) { w.seen = wgData.status; powerLeft = w.seen.shutdown_in === undefined ? null : w.seen.shutdown_in; }
+        (powerLeft === null ? removeClass : addClass)(w.off.el, 'armed');
+        setTextEl(w.off.name, powerLeft === null ? w.idle : leftText(powerLeft) + '\n' + T('눌러서 취소'));
+      }
+    },
+
+    pad: {
+      make: function (w) {
+        var rowH = w.opt.buttons !== false && w.H >= 240 ? Math.min(72, Math.round(w.H * 0.18)) : 0, g = 10;
+        addClass(w.el, 'noswipe');
+        rmReady();
+        var pad = part(w, 'rpad');
+        place(pad, 0, 0, w.W, rowH ? w.H - rowH - g : w.H);
+        if (w.W >= 320 && w.H >= 240) pad.appendChild(div('rhint', T('한 손가락: 움직이기 · 톡: 클릭') + '\n' + T('두 손가락: 스크롤 · 두 손가락 톡: 오른쪽 클릭') + '\n' + T('톡 하고 다시 대고 끌기: 누른 채로 옮기기')));
+        else pad.innerHTML = '<div class="rpic">' + iconHtml('touchpad') + '</div>';
+        padTouch(pad);
+        if (!rowH) return;
+        var row = part(w, 'rrow');
+        place(row, 0, w.H - rowH, w.W, rowH);
+        clickBtns(row);
+        for (var i = 0; i < 2; i++) row.childNodes[i].style.height = row.childNodes[i].style.lineHeight = rowH + 'px';
+      },
+      draw: function () {}
+    },
+
+    type: {
+      make: function (w) {
+        var h = part(w, 'wtype');
+        addClass(w.el, 'noswipe');
+        typeBox(h);
+        if (w.W < 340) { addClass(h, 'slim'); h.getElementsByTagName('input')[0].setAttribute('placeholder', T('글 쓰기')); }
+        h.style.top = Math.round((w.H - 60) / 2) + 'px';
+      },
+      draw: function () {}
+    },
+
+    keys: {
+      make: function (w) {
+        var g = 8, cols = w.W > w.H * 2.6 && w.W >= 480 ? 8 : w.W < 170 ? 2 : 4, rows = Math.max(1, Math.min(Math.ceil(16 / cols), Math.floor((w.H + g) / (44 + g))));
+        var kw = (w.W - g * (cols - 1)) / cols, kh = (w.H - g * (rows - 1)) / rows;
+        rmReady();
+        for (var i = 0; i < cols * rows; i++) {
+          var k = remoteKey(RM_KEYS[i]), x = i % cols, y = Math.floor(i / cols);
+          place(k, Math.round(x * (kw + g)), Math.round(y * (kh + g)), Math.round(kw), Math.round(kh));
+          k.style.lineHeight = Math.round(kh) + 'px';
+          k.style.fontSize = Math.max(11, Math.min(20, Math.round(kw / 4.8))) + 'px';
+          w.box.appendChild(k);
+        }
+      },
+      draw: function () {}
+    },
+
+    clock: {
+      make: function (w) { w.face = part(w, 'wcface'); w.date = part(w, 'wcdate'); if (w.opt.date === false) w.date.style.display = 'none'; if (moving()) onTap(w.el, sceneShow); },
+      draw: function (w) {
+        var now = new Date(), look = { style: w.opt.style || (deck.skin === 'radar' ? 'radar' : ''), font: w.opt.font, size: 'm' };
+        if (!w.col) {
+          var fg = window.getComputedStyle(w.box, null).color;
+          w.col = { fg: fg, dim: 'rgba(128,128,128,0.10)', card: 'rgba(128,128,128,0.18)' };
+          // drawn once at full size to learn its shape, then to fit
+          var h1 = window.deckClock.draw(w.face, look, now, 1, false, w.col), w1 = w.face.firstChild.offsetWidth || 1;
+          w.k = Math.min((w.W - w.U * 2) / w1, (w.H - w.U * (w.opt.date === false ? 2 : 4.2)) / h1);
+        }
+        var h = window.deckClock.draw(w.face, look, now, w.k, false, w.col);
+        w.face.style.height = h + 'px';
+        setTextEl(w.date, dateLine(now));
+        w.box.style.paddingTop = Math.max(0, Math.round((w.H - h - (w.opt.date === false ? 0 : w.U * 2.2)) / 2)) + 'px';
+      }
+    },
+
+    world: {
+      make: function (w) {
+        var z = (w.opt.zones || []).slice(0, Math.max(1, Math.floor(w.H / (w.U * 2.9))));
+        w.rows = [];
+        if (!z.length) { note(w, T('편집 화면에서 도시를 골라 주세요')); return; }
+        for (var i = 0; i < z.length; i++) {
+          var r = part(w, 'wzrow'), left = part(w, 'wzleft', r);
+          r.style.height = Math.floor((w.H - w.U * 1.4) / z.length) + 'px';
+          var inner = part(w, 'wzmid', left);
+          inner.appendChild(div('wzname', z[i].name));
+          w.rows.push({ z: z[i], sub: part(w, 'wzsub', inner), time: part(w, 'wztime', r) });
+        }
+      },
+      draw: function (w) {
+        var now = new Date();
+        for (var i = 0; i < w.rows.length; i++) {
+          var r = w.rows[i], t = zoneTime(r.z, now);
+          setTextEl(r.time, t ? pad(t.h) + ':' + pad(t.m) : '--:--');
+          setTextEl(r.sub, !t ? '' : t.day > 0 ? T('내일') : t.day < 0 ? T('어제') : T('오늘'));
+        }
+      }
+    },
+
+    weather: {
+      make: function () {},
+      draw: function (w) {
+        var x = weather, ok = x && x.ok && x.temp !== null && x.temp !== undefined;
+        if (same(w, JSON.stringify(x))) return;
+        if (!ok) { note(w, x ? T('날씨를 못 받았어요') : T('설정에서 도시를 정해 주세요')); return; }
+        var s = sky(x);
+        w.box.innerHTML = '';
+        if (w.H > w.W * 0.8) addClass(w.el, 'stack');
+        var m = part(w, 'wwmid'), ic = part(w, 'wwic', m), t = part(w, 'wwtext', m);
+        ic.innerHTML = iconHtml(s.icon);
+        t.appendChild(div('wwtemp', x.temp + '°'));
+        t.appendChild(div('wwsub', s.word + (x.hi !== null && x.lo !== null ? ' · ' + x.hi + '° / ' + x.lo + '°' : '')));
+        if (x.name) t.appendChild(div('wwsub', x.name));
+      }
+    },
+
+    media: {
+      unit: function (W, H) { return W > H * 1.25 ? Math.min(W / 21, H / 9) : W / 15; },
+      make: function (w) {
+        addFx(w);
+        var side = w.W > w.H * 1.25, P = Math.round(w.U);
+        // beside each other when it is wide, else the cover over the words
+        var btn = Math.max(40, Math.min(72, Math.round(w.H * (side ? 0.3 : 0.2))));
+        var art = side ? Math.min(w.H - P * 2, Math.round(w.W * 0.42)) : Math.max(0, Math.min(w.W - P * 2, w.H - P * 3 - btn - Math.round(w.U * 3.4)));
+        w.art = part(w, 'wmart');
+        w.art.innerHTML = ICONS.note;
+        w.art.style.width = w.art.style.height = art + 'px';
+        w.art.style.left = (side ? P : Math.round((w.W - art) / 2)) + 'px';
+        w.art.style.top = (side ? Math.round((w.H - art) / 2) : P) + 'px';
+        if (art < 40) w.art.style.display = 'none';
+        var info = part(w, 'wminfo');
+        info.style.left = (side ? art + P * 2 : P) + 'px';
+        info.style.top = (side ? Math.max(P, Math.round((w.H - w.U * 3.2 - btn) / 2 - w.U * 0.4)) : (art < 40 ? P : art + P * 1.5)) + 'px';
+        w.title = part(w, 'wmtitle', info);
+        w.artist = part(w, 'wmartist', info);
+        var ctl = part(w, 'wmctl');
+        ctl.style.left = info.style.left;
+        ctl.style.height = btn + 'px';
+        ctl.style.bottom = (side ? Math.max(P, Math.round((w.H - w.U * 3.2 - btn) / 2 - w.U * 0.4)) : P) + 'px';
+        w.btns = [];
+        for (var i = 0; i < 3; i++) {
+          var c = part(w, 'wmbtn', ctl);
+          c.style.height = btn + 'px';
+          w.btns.push(c);
+          mediaTap(c, i);
+        }
+        w.bar = part(w, 'wmfill', part(w, 'wmbar'));
+        onTap(w.art, openPlayer);
+        onTap(info, openPlayer);
+      },
+      draw: function (w) {
+        var m = media, has = m && m.ok && m.active && m.title;
+        setTextEl(w.title, has ? m.title : T('재생 중인 미디어가 없어요'));
+        setTextEl(w.artist, has ? m.artist || m.app : '');
+        w.bar.style.width = has && m.duration ? currentPos() / m.duration * 100 + '%' : '0';
+        var key = !has ? 'none' : [m.playing, !!m.browser, m.art].join('|');
+        if (same(w, key)) return;
+        w.btns[0].innerHTML = has && m.browser ? ICONS.back10 : ICONS.prev;
+        w.btns[1].innerHTML = has && m.playing ? ICONS.pause : ICONS.play;
+        w.btns[2].innerHTML = has && m.browser ? ICONS.fwd10 : ICONS.next;
+        w.art.style.backgroundImage = has && m.art ? 'url("' + withKey('/api/art?id=' + m.art) + '")' : '';
+        w.art.className = 'wmart' + (has && m.art ? ' on' : '');
+      }
+    },
+
+    // the whole player where there is room for its rows of buttons, else as "media"
+    player: {
+      unit: function (W, H) { return WG.media.unit(W, H); },
+      make: function (w) {
+        if (player || w.W < 440 || w.H < 400) { WG.media.make(w); w.small = true; addClass(w.el, 'wg-media'); return; }
+        addClass(w.el, 'wghost');
+        w.box.style.fontSize = '';
+        buildPlayer({ el: w.box, W: w.W, H: w.H });
+      },
+      draw: function (w) { if (w.small) WG.media.draw(w); }
+    },
+
+    volume: {
+      feed: 'sound',
+      unit: function (W, H) { return H > W ? W / 9 : Math.min(W / 15, H / 5); },
+      make: function (w) { w.t = soundHost(); w.chan = {}; w.target = w.opt.target || '__master'; },
+      draw: function (w) {
+        var list = channels(wgData.sound), a = null;
+        if (!wgData.sound || handsOff(w)) return;
+        for (var i = 0; i < list.length; i++) if (list[i].key === w.target) a = list[i];
+        if (!a) { w.chan = {}; w.key = ''; note(w, (w.opt.name ? w.opt.name + '\n' : '') + T('지금은 꺼져 있어요')); return; }
+        if (!same(w, a.key)) {
+          w.box.innerHTML = '';
+          var c = { key: a.key, name: a.name, volume: a.volume, muted: a.muted, noMute: a.noMute };
+          w.chan[a.key] = c;
+          volBar(w.t, c, part(w, 'wvfull'), w.H > w.W);
+        }
+        takeVolumes(w, [a]);
+      }
+    },
+
+    mixer: {
+      feed: 'sound',
+      make: function (w) { w.t = soundHost(); w.chan = {}; w.top = gearHead(w, T('앱별 볼륨'), pickChannels); },
+      draw: function (w) {
+        var d = wgData.sound, list = [], all = channels(d), i, only = w.opt.apps;
+        if (!d || handsOff(w)) return;
+        if (only) all = all.filter(function (a) { return only.indexOf(a.key) >= 0; });
+        // Rows must not jump about under a finger: each keeps its place, new ones come last, and one
+        // that falls silent stays for a minute.
+        var by = {}, order = [], now = Date.now();
+        w.last = w.last || {};
+        for (i = 0; i < all.length; i++) {
+          if (only || all[i] === d.master || (all[i] !== d.mic && all[i].active)) w.last[all[i].key] = now;
+          if (now - (w.last[all[i].key] || 0) < 60000) by[all[i].key] = all[i];
+        }
+        for (i = 0; i < (w.order || []).length; i++) if (by[w.order[i]]) { order.push(w.order[i]); }
+        for (i = 0; i < all.length; i++) if (by[all[i].key] && order.indexOf(all[i].key) < 0) order.push(all[i].key);
+        var P = Math.round(w.U * 0.7), room = w.H - w.top, most = Math.max(1, Math.floor((room - P) / (Math.max(48, w.U * 2.6) + P)));
+        // no room for all: a silent one makes way first
+        for (i = order.length - 1; i >= 0 && order.length > most; i--) if (w.last[order[i]] !== now) order.splice(i, 1);
+        w.order = order;
+        for (i = 0; i < Math.min(most, order.length); i++) list.push(by[order[i]]);
+        var key = '';
+        for (i = 0; i < list.length; i++) key += list[i].key + '|';
+        if (!same(w, key)) {
+          w.body.innerHTML = '';
+          w.chan = {};
+          var rh = Math.min(84, Math.floor((room - P * (list.length + 1)) / Math.max(1, list.length)));
+          for (i = 0; i < list.length; i++) {
+            var row = part(w, 'wxrow', w.body), a = list[i];
+            row.style.height = rh + 'px';
+            row.style.margin = P + 'px ' + P + 'px 0';
+            w.chan[a.key] = { key: a.key, name: a.name, volume: a.volume, muted: a.muted, noMute: a.noMute };
+            volBar(w.t, w.chan[a.key], row, false);
+          }
+          if (!list.length) w.body.appendChild(div('wgnote', (d && d.error) || T('소리를 내는 앱이 없어요')));
+        }
+        takeVolumes(w, list);
+      }
+    },
+
+    status: {
+      feed: 'status',
+      make: function (w) { opens(w, 'status'); },
+      draw: function (w) {
+        var d = wgData.status, rows = [], show = w.opt.show && w.opt.show.length ? w.opt.show : ['cpu', 'mem', 'gpu', 'net'], i;
+        if (!d) return;
+        if (!d.ok) { note(w, d.error || T('상태를 읽지 못했어요')); w.key = ''; return; }
+        for (i = 0; i < show.length; i++) {
+          if (show[i] === 'cpu') rows.push(['CPU', Math.round(d.cpu) + '%', d.cpu]);
+          else if (show[i] === 'mem') rows.push([T('메모리'), Math.round(d.mem_percent) + '%', d.mem_percent]);
+          else if (show[i] === 'gpu' && d.gpu) rows.push(['GPU', Math.round(d.gpu.load || 0) + '%' + (d.gpu.temp ? ' · ' + Math.round(d.gpu.temp) + '°' : ''), d.gpu.load]);
+          else if (show[i] === 'net') rows.push([T('네트워크'), '↓ ' + fmtBytes(d.down) + '/s', null]);
+          else if (show[i] === 'disk' && d.disks && d.disks[0]) rows.push([d.disks[0].name, Math.round(d.disks[0].percent) + '%', d.disks[0].percent]);
+        }
+        rows = rows.slice(0, Math.max(1, Math.floor((w.H - w.U) / (w.U * 1.9))));
+        var html = '', rh = Math.floor((w.H - w.U * 1.2) / Math.max(1, rows.length));
+        for (i = 0; i < rows.length; i++) {
+          html += '<div class="wsrow" style="height:' + rh + 'px"><div class="wsmid"><span class="wsname">' + esc(rows[i][0]) + '</span><span class="wsval">' + esc(rows[i][1]) + '</span>' +
+            (rows[i][2] === null ? '' : meter(rows[i][2])) + '</div></div>';
+        }
+        if (!same(w, html)) w.box.innerHTML = html;
+      }
+    },
+
+    fps: {
+      feed: 'status',
+      make: function (w) { opens(w, 'status'); },
+      draw: function (w) {
+        var f = wgData.status && wgData.status.fps;
+        if (!wgData.status || same(w, JSON.stringify(f || null))) return;
+        if (!f || f.error) { note(w, f && f.error === 'denied' ? T('PC에서 한 번 허락이 필요해요') : T('FPS를 읽지 못했어요'));
+          if (f && f.error === 'denied') {
+            var ok = div('wtbtn main', T('허락하기'));
+            w.box.lastChild.appendChild(document.createElement('br'));
+            w.box.lastChild.appendChild(ok);
+            onTap(ok, allowFps);
+          }
+          return;
+        }
+        w.box.innerHTML = '';
+        var m = part(w, 'wfmid');
+        m.innerHTML = '<div class="wfnum">' + (f.fps === null ? '–' : Math.round(f.fps)) + '<span>FPS</span></div>';
+        m.appendChild(div('wwsub', f.title || f.app || T('그리는 화면이 없어요')));
+      }
+    },
+
+    obs: {
+      make: function () {},
+      draw: function (w) {
+        if (same(w, JSON.stringify(obs))) return;
+        if (!obs || !obs.ok) { removeClass(w.el, 'live'); note(w, T('OBS 꺼짐')); return; }
+        (obs.record || obs.stream ? addClass : removeClass)(w.el, 'live');
+        w.box.innerHTML = '';
+        var m = part(w, 'wfmid');
+        var state = obs.stream && obs.record ? T('방송 · 녹화 중') : obs.stream ? T('방송 중') : obs.record_paused ? T('녹화 일시정지') : obs.record ? T('녹화 중') : T('쉬는 중');
+        m.appendChild(div('wobig', state));
+        if (obs.scene) m.appendChild(div('wwsub', T('장면') + ' · ' + obs.scene));
+      }
+    },
+
+    bookmarks: listWidget('bookmarks', 280, 240),
+    windows: listWidget('windows', 280, 220),
+    capture: listWidget('capture', 280, 240),
+    memo: listWidget('memo', 260, 200),
+
+    timer: {
+      make: function (w) {
+        if ((w.alone || w.H >= 520 || w.W >= 680) && hostPanel(w, 'timer', 340, 320)) return;
+        var pomo = w.opt.mode === 'pomo', ms = (w.opt.minutes || 5) * 60000, m = part(w, 'wtmid');
+        w.name = part(w, 'wtname', m);
+        w.time = part(w, 'wttime', m);
+        w.row = part(w, 'wtrow', m);
+        w.go = part(w, 'wtbtn main', w.row);
+        w.no = part(w, 'wtbtn', w.row);
+        w.idle = function () { return !tm.end && !tm.left && !tm.pomo; };
+        onTap(w.go, function () {
+          if (tm.end) tmPause();
+          else if (w.idle()) { if (pomo) pomoStart(); else tmStart(ms); }
+          else tmStart(0);
+          drawWidgets('timer');
+        });
+        onTap(w.no, function () { if (w.idle()) return; tmReset(); drawWidgets('timer'); });
+      },
+      draw: function (w) {
+        if (w.hosted) return;
+        var idle = w.idle(), pomo = w.opt.mode === 'pomo';
+        setTextEl(w.name, idle ? (pomo ? T('뽀모도로') : T('타이머')) : tmName());
+        setTextEl(w.time, countText(idle ? (pomo ? POMO.focus : w.opt.minutes || 5) * 60000 : tmLeft()));
+        setTextEl(w.go, tm.end ? T('일시정지') : idle ? T('시작') : T('계속'));
+        setTextEl(w.no, T('초기화'));
+        w.no.style.opacity = idle ? '0.35' : '';
+      }
+    },
+
+    notify: {
+      feed: 'notify',
+      make: function (w) { if (!hostPanel(w, 'notify', 420, 380)) w.list = part(w, 'wnlist'); },
+      draw: function (w) {
+        if (w.hosted) return;
+        var d = wgData.notify, i;
+        if (!d) return;
+        var items = d.items || [], most = Math.max(1, Math.floor((w.H - w.U) / (w.U * 3.5)));
+        var key = most + (d.error || '') + Math.floor((d.now || 0) / 60);
+        for (i = 0; i < items.length; i++) key += '|' + items[i].id;
+        if (same(w, key)) return;
+        w.box.innerHTML = '';
+        if (!items.length) { note(w, d.error || T('새 알림이 없어요')); return; }
+        for (i = 0; i < items.length && i < most; i++) {
+          var n = items[i], r = part(w, 'wnrow'), ic = part(w, 'wnic', r);
+          if (n.icon) ic.style.backgroundImage = 'url("' + withKey('/api/notify/icon?id=' + n.icon) + '")';
+          else { ic.className = 'wnic none'; ic.textContent = (n.app || '?').charAt(0).toUpperCase(); }
+          r.appendChild(div('wnapp', n.app + ' · ' + ago((d.now || 0) - n.time)));
+          r.appendChild(div('wntitle', n.title || n.body || ''));
+          onTap(r, openFn(n.id, r));
+        }
+      }
+    },
+
+    chat: {
+      make: function (w) {
+        var el = w.box;
+        if (w.alone || (w.W >= 380 && w.H >= 320)) {  // with room: a heading and how each site is doing
+          addClass(w.el, 'wghost');
+          w.box.style.fontSize = '';
+          el = div('panel chat ' + (w.W < 560 ? 'slimhost' : 'inhost'));
+          el.innerHTML = '<div class="phead"><span class="ptitle"></span><div class="chst"></div></div><div class="scroll chlist"></div>';
+          el.firstChild.firstChild.textContent = T('채팅');
+          w.box.appendChild(el);
+        } else el.innerHTML = '<div style="display:none"><div></div></div><div class="scroll chlist wchat"></div>';
+        buildChat(w, el);
+      },
+      draw: function () {}
+    },
+
+    photo: {
+      make: function (w) {
+        w.pics = [part(w, 'wppic'), part(w, 'wppic')];
+        w.at = 0; w.front = 0; w.n = Math.floor(Math.random() * 1000);
+        onTap(w.el, function () { w.at = 0; WG.photo.draw(w); });
+      },
+      draw: function (w) {
+        if (!deck.photos) { if (!same(w, 'none')) note(w, T('설정의 시계 탭에서 사진 폴더를 정해 주세요')); return; }
+        if (!ph.names.length || w.loading || (w.at && Date.now() - w.at < (deck.photos.seconds || 30) * 1000)) return;
+        var img = new Image(), dpr = window.devicePixelRatio || 1;
+        w.loading = true;
+        w.at = Date.now();
+        img.onload = function () {
+          w.loading = false;
+          var back = w.pics[1 - w.front], front = w.pics[w.front];
+          back.style.backgroundImage = 'url("' + img.src + '")';
+          back.style.opacity = '1';
+          front.style.opacity = '0';
+          w.front = 1 - w.front;
+        };
+        img.onerror = function () { w.loading = false; };
+        // twice the widget's size at least one way, so the crop to fill it stays sharp
+        img.src = withKey('/api/photo?name=' + encodeURIComponent(ph.names[w.n++ % ph.names.length]) + '&w=' + Math.round(Math.max(w.W, w.H) * dpr * 1.4) + '&h=' + Math.round(Math.max(w.W, w.H) * dpr * 1.4));
+      }
+    },
+
+    numpad: {
+      make: function (w) {
+        // the page's own gap, so at 4 by 5 cells its keys line up with the buttons beside it
+        var g = w.W > 300 && w.H > 300 ? GAP : 6, kw = (w.W - g * 3) / 4, kh = (w.H - g * 4) / 5;
+        addClass(w.el, 'noswipe');
+        for (var i = 0; i < PAD_KEYS.length; i++) {
+          var k = PAD_KEYS[i], el = part(w, 'npk' + (/^\d$|^\.$/.test(k[0]) ? '' : k[0] === 'enter' ? ' enter' : ' op'));
+          var h = (k[5] || 1) * (kh + g) - g;
+          el.style.left = Math.round(k[2] * (kw + g)) + 'px';
+          el.style.top = Math.round(k[3] * (kh + g)) + 'px';
+          el.style.width = Math.round((k[4] || 1) * (kw + g) - g) + 'px';
+          el.style.height = el.style.lineHeight = Math.round(h) + 'px';
+          el.style.fontSize = Math.round(Math.min(kw, kh) * (k[0] === 'enter' ? 0.26 : 0.42)) + 'px';
+          el.textContent = k[1];
+          padKey(el, k[0]);
+        }
+      },
+      draw: function () {}
+    }
+  };
+
+  function outTile(w, d, x, y, W, H) {
+    var el = part(w, 'wotile' + (d['default'] ? ' on' : '') + (H < 92 ? ' flat' : ''), w.body), full = d.full || d.name;
+    place(el, x, y, W, H);
+    el.innerHTML = '<div class="wpic">' + iconHtml(DEV_ICONS[d.kind] || 'volume') + '</div>';
+    el.appendChild(div('wpname', d.name));
+    onTap(el, function () {
+      if (d['default']) { toast(T('사용 중 · ') + full, true); return; }
+      soundCmd(w.t, { cmd: 'device', id: d.id }, el, T('출력 장치 · ') + full);
+    });
+  }
+
+  function hdrRow(w, m, h, n) {
+    var r = part(w, 'nsrow whrow' + (m.hdr ? ' on' : '') + (w.W < 180 ? ' tiny' : '')), mid = part(w, 'whmid', r);
+    r.style.height = h + 'px';
+    mid.appendChild(div('wntitle', n > 1 ? m.name : 'HDR'));
+    if (n < 2 && w.W >= 180) mid.appendChild(div('wwsub', m.name));
+    var sw = part(w, 'nsw', r);
+    sw.innerHTML = '<i></i>';
+    onTap(r, function () {
+      request('POST', '/api/monitors', { cmd: 'hdr', id: m.id, on: !m.hdr }, function (st, data) {
+        if (st === 200 && data && data.ok) monHost().draw(null, data);
+        else { flash(w.el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+      });
+    });
+  }
+
+  // the media widget's three buttons; a browser's video skips 10 seconds instead of tracks
+  function mediaTap(el, i) {
+    onTap(el, function () {
+      var video = media && media.browser;
+      request('POST', '/api/media', { cmd: i === 1 ? 'playpause' : i ? (video ? 'fwd10' : 'next') : (video ? 'back10' : 'prev') }, function (st, data) {
+        if (!(st === 200 && data && data.ok)) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
+        if (data && data.media) setMedia(data.media);
+      });
+    });
+  }
+
   // ------------------------------------------------------------ media player
 
-  function buildPlayer() {
+  // host: { el, W, H }, a widget's place; without it, the whole page
+  function buildPlayer(host) {
     var root = document.createElement('div');
     root.id = 'player';
     root.innerHTML =
@@ -3168,8 +5069,8 @@
           '</div>' +
         '</div>' +
       '</div>';
-    $('grid').appendChild(root);
-    player = { root: root, art: null, playing: null, browser: null, fullscreen: false, modes: '', ontop: null };
+    (host ? host.el : $('grid')).appendChild(root);
+    player = { root: root, host: host, art: null, playing: null, browser: null, fullscreen: false, modes: '', ontop: null };
     layoutPlayer();
     setVideoMode(false);
 
@@ -3178,7 +5079,7 @@
     var img = $('pl-art');
     img.onload = function () {
       var pic = $('pl-pic');
-      if (!pic) return;
+      if (!pic || !player || !player.art) return;  // the music stopped while it was on its way
       var ratio = img.naturalWidth / (img.naturalHeight || 1);
       pic.style.backgroundImage = 'url("' + img.src + '")';
       pic.style.backgroundSize = ratio > 0.9 && ratio < 1.1 ? 'cover' : 'contain';
@@ -3229,31 +5130,40 @@
   }
 
   function layoutPlayer() {
-    var W = viewW(), H = window.innerHeight - BAR - TOP;
+    var host = player.host, up = host ? 0 : TOP;
+    var W = host ? host.W : viewW(), H = host ? host.H : window.innerHeight - BAR - TOP;
     var pad = Math.round(Math.min(W, H) * 0.06);
     var info = $('pl-info'), vw = Math.min(W - pad * 2, 760);
+    // video has more buttons in its rows, and two more on top
+    var small = host || H < 460;  // a phone on its side has as little height as a small widget
+    (small && H < (player.browser ? 660 : 560) ? addClass : removeClass)(player.root, 'low');
+    var tiny = player.browser && vw < 440, flat = player.browser && H < 380;
+    (tiny ? addClass : removeClass)(player.root, 'tiny');  // speed and volume in two rows
+    (flat ? addClass : removeClass)(player.root, 'flat');  // one row, and the title beside the corner buttons
+    (vw < (player.browser ? 640 : 520) ? addClass : removeClass)(player.root, 'slim');  // a phone too, not only a small widget
     // no cover beside the controls, for music or video: the cover sits in the middle above the
     // title, and the title and the buttons take the middle of the page below it
     var box = $('pl-artbox'), r = (player && player.artRatio) || 0;
     addClass(player.root, 'stacked');  // the look, with or without a cover
     // video: the close / fullscreen pair takes the top right, so the picture and the title start
     // below it (a long title or a wide thumbnail would run under it)
-    var lead = player.browser ? 64 + 12 : 0;
+    var lead = player.browser && !flat ? 64 + 12 : 0;
     // the cover gets what the title and the controls leave over
     var room = H - pad * 2 - lead - 18 - $('pl-bottom').offsetHeight - $('pl-meta').offsetHeight;
-    var th = r ? Math.max(96, Math.min(300, room, Math.floor(vw / r))) : 0;
+    if ((small || tiny) && room < 64) r = 0;  // no room for it: the words and the buttons matter more
+    var th = r ? Math.max(small || tiny ? 64 : 96, Math.min(300, room, Math.floor(vw / r))) : 0;
     var bw = Math.round(th * r), top = (r ? pad + th + 18 : pad) + lead;
     box.style.display = r ? '' : 'none';
     box.style.width = bw + 'px';
     box.style.height = th + 'px';
     box.style.left = Math.floor((W - bw) / 2) + 'px';
     // the page reaches up under the translucent page tabs, so the blurred cover fills it all
-    player.root.style.top = -TOP + 'px';
-    box.style.top = (TOP + pad + lead) + 'px';
-    $('pl-corner').style.top = (TOP + pad) + 'px';
+    player.root.style.top = -up + 'px';
+    box.style.top = (up + pad + lead) + 'px';
+    $('pl-corner').style.top = (up + pad) + 'px';
     $('pl-corner').style.right = Math.floor((W - vw) / 2) + 'px';
     info.style.left = Math.floor((W - vw) / 2) + 'px';
-    info.style.top = (TOP + top) + 'px';
+    info.style.top = (up + top) + 'px';
     info.style.width = vw + 'px';
     info.style.height = (H - top - pad) + 'px';
     if (vw < 540) addClass(player.root, 'narrow'); else removeClass(player.root, 'narrow');
@@ -3294,12 +5204,12 @@
   // Strip above the tabs on the key pages: cover, title / artist, and prev / play / next
   // (-10 / +10 for browser video, where prev / next do nothing useful).
   function updateNowBar(m, has) {
-    var show = !!has && !player;
+    var show = !!has && !player && !hasWidget('media') && !hasWidget('player');  // the widget says the same
     if (show !== nowShown) {
       nowShown = show;
       $('nowbar').style.display = show ? 'block' : 'none';
       $('grid').style.bottom = (BAR + (show ? NOWBAR : 0)) + 'px';
-      if (deck && !player) { render(); return; }  // keys resize to the space left
+      if (deck && !(player && !player.host)) { render(); return; }  // keys resize to the space left
     }
     if (!show) return;
     setText('nb-title', m.title);
@@ -3459,12 +5369,21 @@
     updateMedia();
   }
 
+  function noArt() {
+    $('pl-art').removeAttribute('src');  // old Safari sends no load event when the same address is set again
+    $('pl-pic').style.display = 'none';
+    $('pl-bg').style.opacity = '0';
+    player.root.style.backgroundColor = '';
+    if (player.artRatio) { player.artRatio = 0; layoutPlayer(); }
+  }
   function updateMedia() {
     var m = media, has = m && m.ok && m.active && m.title;
     var line = has ? (m.title + (m.artist ? ' · ' + m.artist : '')) : '';
 
     updateNowBar(m, has);
     setText('n-now', line);
+    drawWidgets('media');
+    drawWidgets('player');
 
     if (!player) return;
     if (!m || !m.ok || !m.active) {
@@ -3474,6 +5393,9 @@
       setText('pl-artist', !m || !m.ok ? ((m && m.error) || T('PC 연결을 확인해 주세요'))
         : T('PC에서 스포티파이나 유튜브를 틀면 여기에 나와요'));
       setText('pl-album', '');
+      // nor the last cover, or a pause button for nothing
+      if (player.playing) { player.playing = false; $('pl-play').innerHTML = ICONS.play; }
+      if (player.art) { player.art = ''; noArt(); }
       fitMeta();
       return;
     }
@@ -3513,10 +5435,7 @@
       if (m.art) {
         $('pl-art').src = withKey('/api/art?id=' + m.art);
       } else {
-        $('pl-pic').style.display = 'none';
-        $('pl-bg').style.opacity = '0';
-        player.root.style.backgroundColor = '';
-        if (player.artRatio) { player.artRatio = 0; layoutPlayer(); }
+        noArt();
       }
     }
     progress();
@@ -3561,6 +5480,7 @@
         pcState = data.pc || null;
         if (data.media) setMedia(data.media);
         if (data.notify) {
+          appCounts = data.notify.apps || {};
           if (data.notify.count !== notifyCount) { notifyCount = data.notify.count; setBadge(); }
           checkBanner(data.notify.latest);
         }
@@ -3591,7 +5511,7 @@
 
   function followFront(app) {
     if (app === followed) return;
-    if (Date.now() - lastActivity < 4000 || sheet || pairing) return;  // try again on a later poll
+    if (Date.now() - lastActivity < 4000 || sheet || pairing || es || document.getElementsByClassName('wopts').length) return;  // try again on a later poll
     followed = app;
     closeAsk();  // a question about the program before is out of date
     var here = whereNow(), t = frontTarget(app);
@@ -3694,14 +5614,9 @@
   // has not been touched for deck.idle minutes (10 if not set, 0 = never), or for 3 minutes in
   // the night hours (deck.night), dimmer then, and when the PC has been off for half a minute.
   // The first touch only wakes it.
-  var DAYS = { ko: ['일', '월', '화', '수', '목', '금', '토'], en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] };
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var driftAt = 0;
 
-  function dateLine(d) {
-    if (LANG === 'en') return DAYS.en[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
-    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + DAYS.ko[d.getDay()] + '요일';
-  }
+  function dateLine(d) { return dayText(d); }
 
   // Whether the idle screen drifts: deck.clock.move if set in the editor; otherwise only where the
   // screen might be OLED. An iPad on iOS 12 or older is always LCD (the first OLED iPad came with
@@ -3797,6 +5712,7 @@
 
   function tick() {
     var now = new Date();
+    sceneTick(now);
     var wx = weather && weather.ok && weather.temp !== null && weather.temp !== undefined ? '   ' + sky(weather).word + ' ' + weather.temp + '°' : '';
     setText('n-date', dateLine(now) + wx);
     var n = deck && deck.night, idle = Date.now() - lastActivity, night = false, show;
@@ -3853,6 +5769,9 @@
   try { page = parseInt(localStorage.getItem('deck.page') || '0', 10) || 0; } catch (e) { page = 0; }
   document.addEventListener('touchstart', activity, true);
   document.addEventListener('mousedown', activity, true);
+  document.addEventListener('touchstart', swipeStart, true);
+  document.addEventListener('touchend', swipeEnd, true);
+  document.addEventListener('touchcancel', function () { swipe = null; }, true);
   // The page itself never scrolls; only lists marked .scroll (the menu, the side tabs,
   // notifications) do, and only while they have somewhere to go. A list already at its top or
   // bottom, or one that fits, would hand the drag on to the page, which then slides as a whole.
@@ -3888,7 +5807,7 @@
     hideBanner();
     if (bannerId !== null) notifyCmd({ cmd: 'open', id: bannerId }, $('banner'), T('PC에서 앱을 열었어요'));
   });
-  function openPlayer() { var i = playerPage(); if (i >= 0) go(i); }
+  function openPlayer() { var i = deck ? pageOf('player') : -1; if (i >= 0 && i !== page) go(i); }
   onTap($('nb-art'), openPlayer);
   onTap($('nb-text'), openPlayer);
   $('fpause').textContent = T('페이지 넘기기 꺼짐 · 다시 켜기');
@@ -3905,10 +5824,10 @@
     '</div><div class="tlabel" id="edit-label"></div>';
   $('editbtn').appendChild($('dot'));
   setOnline(true);
-  onTap($('editbtn'), openEditor);
+  onTap($('editbtn'), editMenu);
   window.addEventListener('resize', render, false);
   window.addEventListener('orientationchange', function () { setTimeout(render, 300); }, false);
-  setInterval(function () { if (player && media && media.playing) progress(); }, 500);
+  setInterval(function () { if (media && media.playing) { if (player) progress(); drawWidgets('media'); drawWidgets('player'); } fxRun(); drawWidgets('clock'); drawWidgets('world'); }, 500);
   setInterval(tick, 5000);
   setInterval(tmCheck, 250);
   onTap($('ring'), ringStop);
@@ -3929,6 +5848,7 @@
     remember('deck.key', key);
     try { history.replaceState(null, '', location.pathname); } catch (e) { /* old browser */ }
   }
+  readLink();
   if (!key) showPair();
   else homeGuide();
   loadDeck();

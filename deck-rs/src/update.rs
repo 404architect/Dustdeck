@@ -144,13 +144,21 @@ fn install(v: &str) -> Result<(), String> {
     let rel: Value = serde_json::from_slice(&body).map_err(|e| format!("bad reply: {e}"))?;
     let asset = rel.get("assets").and_then(Value::as_array).into_iter().flatten()
         .find(|a| a.get("name").and_then(Value::as_str).is_some_and(|n| n.ends_with("-windows-x64.zip")))
-        .and_then(|a| a.get("browser_download_url").and_then(Value::as_str))
-        .filter(|u| u.starts_with(&format!("https://github.com/{REPO}/releases/download/")))
-        .ok_or_else(|| crate::tr!("새 버전의 파일을 찾지 못했어요", "The new version's file was not found"))?
-        .to_string();
+        .filter(|a| a.get("browser_download_url").and_then(Value::as_str).is_some_and(|u| u.starts_with(&format!("https://github.com/{REPO}/releases/download/"))))
+        .ok_or_else(|| crate::tr!("새 버전의 파일을 찾지 못했어요", "The new version's file was not found"))?;
+    let digest = asset.get("digest").and_then(Value::as_str).unwrap_or_default().to_ascii_lowercase();
+    let asset = util::s(asset, "browser_download_url").to_string();
     let r = crate::net::download(&asset, 120)?;
     if r.status != 200 || !r.body.starts_with(b"PK") {
         return Err(crate::tr!("다운로드하지 못했어요 ({})", "Download failed ({})", r.status));
+    }
+    // the file GitHub has, whole and unchanged
+    {
+        use sha2::Digest;
+        let got: String = sha2::Sha256::digest(&r.body).iter().map(|b| format!("{b:02x}")).collect();
+        if digest != format!("sha256:{got}") {
+            return Err(crate::tr!("받은 파일이 원본과 달라요. 잠시 뒤 다시 해 주세요", "The download doesn't match the original. Try again later"));
+        }
     }
     // unpack next to the program (same drive, and somewhere it can surely write if it can update)
     let work = base.join(".update");
@@ -237,6 +245,8 @@ fn restart() {
     match started {
         Ok(_) => {
             crate::tray::remove_icon();
+            #[cfg(windows)]
+            crate::fps::stop_session();
             std::process::exit(0);
         }
         Err(e) => crate::tray::balloon(

@@ -253,7 +253,7 @@ pub fn bookmarks_for_tablet(cfg: &Value) -> Value {
     let picked: Vec<String> = cfg
         .get("pages")
         .and_then(Value::as_array)
-        .and_then(|pages| pages.iter().find(|p| util::s(p, "type") == "bookmarks"))
+        .and_then(|pages| pages.iter().find(|p| p.get("browsers").is_some()))
         .and_then(|p| p.get("browsers"))
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
@@ -324,6 +324,14 @@ fn shrinks(old: &[u8], new: &Value) -> bool {
     serde_json::from_slice::<Value>(old).is_ok_and(|o| count(new) < count(&o))
 }
 
+/// Held from reading the deck to saving it, by whatever changes it over the network: without it two
+/// changes at the same moment (the editor's and the tablet's) could both pass the version check, and
+/// one would be lost without a word.
+pub fn editing() -> std::sync::MutexGuard<'static, ()> {
+    static EDIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    EDIT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn snapshot(old: &[u8], force: bool) {
     let dir = backup_dir();
     if fs::create_dir_all(&dir).is_err() {
@@ -335,9 +343,23 @@ fn snapshot(old: &[u8], force: bool) {
     if fresh && !force {
         return;
     }
-    let (y, mo, d, h, mi, s) = util::local_time();
-    let name = format!("deck-{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}.json");
-    if fs::write(dir.join(&name), old).is_err() {
+    // the same deck is there already (a restore just kept it)
+    if names.first().and_then(|n| fs::read(dir.join(n)).ok()).is_some_and(|b| b == old) {
+        return;
+    }
+    // names go by the second, and one that is there is never written over: wait for the next second
+    let mut made = Err(std::io::ErrorKind::AlreadyExists.into());
+    for _ in 0..30 {
+        let (y, mo, d, h, mi, s) = util::local_time();
+        let name = format!("deck-{y:04}{mo:02}{d:02}-{h:02}{mi:02}{s:02}.json");
+        made = fs::OpenOptions::new().write(true).create_new(true).open(dir.join(name));
+        match &made {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => std::thread::sleep(std::time::Duration::from_millis(100)),
+            _ => break,
+        }
+    }
+    if !made.is_ok_and(|mut f| std::io::Write::write_all(&mut f, old).is_ok()) {
+        crate::log!("couldn't write a backup of the deck");
         return;
     }
     for n in backup_names().into_iter().skip(BACKUP_KEEP) {
@@ -398,12 +420,18 @@ pub fn save_deck(new: &Value) -> Res<()> {
     let _w = util::CFG_WRITE.lock();
     let p = util::path("deck.json");
     if let Ok(old) = fs::read(&p) {
-        snapshot(&old, shrinks(&old, new));
+        // also before the first save that turns pages of the old kind into widgets
+        let old_kind = serde_json::from_slice::<Value>(&old).is_ok_and(|o| crate::tabedit::is_old(&o));
+        snapshot(&old, old_kind || shrinks(&old, new));
         fs::write(util::path("deck.json.bak"), old).msg()?;
     }
-    let tmp = util::path("deck.json.tmp");
-    fs::write(&tmp, text).msg()?;
-    fs::rename(&tmp, &p).msg()
+    // a name of its own: dustdeck-cli may be saving at the same moment
+    let tmp = util::path(&format!("deck.json.{}.tmp", std::process::id()));
+    let done = fs::write(&tmp, text).msg().and_then(|_| fs::rename(&tmp, &p).msg());
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
 }
 
 pub fn save_icon(b64: &str) -> Res<String> {

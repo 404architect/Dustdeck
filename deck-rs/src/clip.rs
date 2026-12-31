@@ -6,7 +6,11 @@ use crate::util::Res;
 use serde_json::{json, Value};
 
 /// {"cmd": "copy" | "type" | "get", "text"}
-pub fn command(req: &Value) -> Res<Value> {
+/// Only while the deck has a memo.
+pub fn command(req: &Value, cfg: &Value) -> Res<Value> {
+    if !crate::tabedit::may_add(cfg, "memo") {
+        return Err(crate::tr!("이 버튼판에는 메모가 없어요", "This deck has no memo"));
+    }
     let text = crate::util::s(req, "text");
     match crate::util::s(req, "cmd") {
         "copy" => set(text).map(|_| json!({"ok": true})),

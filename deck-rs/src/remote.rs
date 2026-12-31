@@ -1,5 +1,5 @@
-//! The tablet as a touchpad and keyboard for the PC ("remote" page). Only answers while the deck
-//! has a remote page, so a tablet without one can't move the mouse or type.
+//! The tablet as a touchpad and keyboard for the PC (the "remote" page, or its widgets: "pad", "type",
+//! "keys"). Only does what the deck has a place for, so a tablet without one can't move the mouse or type.
 
 use crate::input;
 use crate::util::{self, Res};
@@ -11,13 +11,43 @@ fn pair(v: Option<&Value>) -> Option<(i32, i32)> {
     Some((n(0)?, n(1)?))
 }
 
+/// The number pad widget: one of its keys, while the deck has one.
+pub fn numpad(req: &Value, cfg: &Value) -> Res<Value> {
+    if !crate::tabedit::has_widget(cfg, &["numpad"]) {
+        return Err(crate::tr!("숫자 키패드가 없어요", "There is no number pad"));
+    }
+    let key = util::s(req, "key");
+    let keys = match key {
+        "+" => "numadd",
+        "-" => "numsub",
+        "*" => "nummul",
+        "/" => "numdiv",
+        "." => "numdot",
+        "enter" | "backspace" | "tab" | "delete" => key,
+        // these are typed as text: which key makes them depends on the keyboard
+        "=" | "%" => return input::type_text(key).map(|_| json!({"ok": true})),
+        d if d.len() == 1 && d.as_bytes()[0].is_ascii_digit() => return input::send_hotkey(&format!("num{d}"), 1).map(|_| json!({"ok": true})),
+        _ => return Err(crate::tr!("잘못된 버튼", "Unknown button")),
+    };
+    input::send_hotkey(keys, 1).map(|_| json!({"ok": true}))
+}
+
+/// The keys of the "keys" widget (app.js RM_KEYS).
+const KEYS: [&str; 17] = ["esc", "tab", "backspace", "enter", "left", "up", "down", "right", "ctrl+c", "ctrl+v", "ctrl+z", "ctrl+a", "alt+tab", "win", "hangul", "delete", "space"];
+
 /// {move: [dx, dy]} / {scroll: [dx, dy]} / {click: "left" | "right" | "middle" | "double"} /
 /// {down: "left"} / {up: "left"} / {keys: "ctrl+c"} / {back: 2} / {text: "..."}; several may come
 /// at once (back runs before text).
 pub fn command(req: &Value, cfg: &Value) -> Res<Value> {
     let has_page = cfg.get("pages").and_then(Value::as_array).is_some_and(|p| p.iter().any(|x| util::s(x, "type") == "remote"));
-    if !has_page {
-        return Err(crate::tr!("리모컨 페이지가 없어요", "There is no remote page"));
+    let has = |kinds: &[&str]| has_page || crate::tabedit::has_widget(cfg, kinds);
+    let mouse = ["move", "scroll", "click", "down", "up"].iter().any(|k| req.get(k).is_some());
+    let typed = ["back", "text"].iter().any(|k| req.get(k).is_some());
+    let key = util::s(req, "keys");
+    // the key widget alone allows its own keys only; the text box also needs Enter
+    let key_ok = key.is_empty() || has(&[]) || (KEYS.contains(&key) && has(&["keys"])) || (key == "enter" && has(&["type"]));
+    if (mouse && !has(&["pad"])) || (typed && !has(&["type"])) || !key_ok {
+        return Err(crate::tr!("이 버튼판에는 리모컨이 없어요", "This deck has no remote"));
     }
     if let Some((dx, dy)) = pair(req.get("move")) {
         input::mouse_move(dx, dy)?;

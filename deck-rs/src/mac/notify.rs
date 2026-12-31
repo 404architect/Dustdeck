@@ -24,6 +24,10 @@ impl Notifications {
         0
     }
 
+    pub fn apps(&self) -> Value {
+        json!({})
+    }
+
     pub fn latest(&self) -> Value {
         Value::Null
     }

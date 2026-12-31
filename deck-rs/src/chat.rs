@@ -67,24 +67,20 @@ fn wait(secs: u64, gen: u64) -> bool {
 
 /// The tablet's read: messages after `after` (the last 50 when 0), and how each source is doing.
 pub fn poll(cfg: &Value, after: u64) -> Value {
-    // a chat page, or a chat menu inside a page; the first one with a channel set wins
+    // the channels are kept with the page or the menu the chat is on; the first one that has any wins
     let pages = cfg.get("pages").and_then(Value::as_array).cloned().unwrap_or_default();
-    let all: Vec<&Value> = pages.iter()
-        .chain(pages.iter().flat_map(|p| p.get("sections").and_then(Value::as_array).into_iter().flatten()))
-        .filter(|x| util::s(x, "type") == "chat")
-        .collect();
     let set = |x: &&Value| !util::s(x, "twitch").trim().is_empty() || !util::s(x, "youtube").trim().is_empty();
-    let page = all.iter().find(|x| set(x)).or(all.first()).copied();
-    let Some(page) = page else {
-        return json!({"ok": false, "error": crate::tr!("채팅 페이지가 없어요", "There is no chat page")});
-    };
+    let none = Value::Null;
+    let page = pages.iter()
+        .chain(pages.iter().flat_map(|p| p.get("sections").and_then(Value::as_array).into_iter().flatten()))
+        .find(set).unwrap_or(&none);
     let setup = (
         twitch_channel(util::s(page, "twitch")),
         util::s(page, "youtube").trim().to_string(),
         util::s(cfg, "youtubeKey").trim().to_string(),
     );
     if setup.0.is_empty() && setup.1.is_empty() {
-        return json!({"ok": false, "error": crate::tr!("편집 화면에서 채팅 페이지에 채널을 넣어 주세요", "Add a channel to the chat page in the editor")});
+        return json!({"ok": false, "error": crate::tr!("편집 화면에서 채팅 위젯을 눌러 채널을 넣어 주세요", "Pick the chat widget in the editor and add a channel")});
     }
     let start: Vec<&'static str> = with(|c| {
         c.wanted = Some(Instant::now());
@@ -491,6 +487,11 @@ fn fixed_video(target: &str) -> Option<String> {
 fn channel_live(target: &str) -> Result<Option<String>, String> {
     let t = target.trim().trim_end_matches('/');
     let page = if t.starts_with("http") {
+        // only YouTube itself is asked
+        let host = t.split("://").nth(1).unwrap_or("").split(['/', '?', '#', '\\']).next().unwrap_or("").to_ascii_lowercase();
+        if !["youtube.com", "www.youtube.com", "m.youtube.com"].contains(&host.as_str()) {
+            return Err(crate::tr!("그런 유튜브 채널이 없어요", "No such YouTube channel"));
+        }
         format!("{t}/live")
     } else if t.starts_with('@') {
         format!("https://www.youtube.com/{t}/live")

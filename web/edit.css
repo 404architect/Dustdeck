@@ -145,7 +145,7 @@ main { display: grid; grid-template-columns: 1fr clamp(400px, 30vw, 560px); heig
 .m-tabbar { flex: none; display: flex; height: 12%; min-height: 60px; background: #151619; }
 .m-tabbar.rail { flex-direction: column; justify-content: flex-start; height: auto; width: 13%; min-width: 90px; gap: 4px; padding: 4px; overflow-y: auto; }
 /* like the tablet: tiles keep a usable size and the bar scrolls; the footer stays at the bottom */
-.m-tabbar.rail:not(.two) .m-tab { flex: 1 1 0; min-height: 0; max-height: 96px; }
+.m-tabbar.rail:not(.two) .m-tab { flex: 1 1 0; min-height: 46px; max-height: 96px; }
 .m-tabbar.rail .m-foot { position: sticky; bottom: -4px; background: #151619; padding-bottom: 4px; }
 .m-tab { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #7b7f86; }
 /* a hairline between the standing tab bar and the page, as on the tablet */
@@ -292,6 +292,11 @@ label.check.toggle { margin-top: 20px; font-size: 15px; padding: 12px; border: 1
 .pg-keys { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
 .pgpic.menu .pg-keys { grid-template-columns: repeat(3, 1fr); }
 .pg-keys i { border-radius: 3px; background: rgba(255, 255, 255, .2); }
+.pgpic.tpl { display: grid; gap: 3px; height: 92px; }
+.pgpic.tpl i { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; border-radius: 3px; background: rgba(255, 255, 255, .07); color: var(--muted); }
+.pgpic.tpl i.w { background: rgba(255, 255, 255, .16); color: var(--text); }
+.pgpic.tpl i span { display: flex; width: min(20px, 70%); }
+.pgpic.tpl i svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .cic { width: 24px; height: 24px; color: var(--text2); display: flex; margin-bottom: 8px; }
 .cic span { display: flex; width: 100%; }
 .cic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -337,6 +342,11 @@ details.more.inner { margin-top: 12px; }
 .tgroup { grid-column: 1 / -1; font-size: 14px; color: var(--muted); margin: 8px 0 0; }
 
 .settings-tabs { margin: 4px 0 18px; }
+#panel input[type="search"] { margin-top: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.chips button { border: 1px solid var(--line2); border-radius: 999px; padding: 7px 14px; font-size: 14px; background: transparent; color: var(--text2); }
+.chips button:hover { color: var(--text); background: var(--raised); }
+.chips button.on { background: var(--raised3); border-color: var(--accent); color: var(--text); font-weight: 500; }
 
 /* icon picker, folded: the icon in use and a change button */
 .icon-pick .ic-row { display: flex; align-items: center; gap: 10px; }
@@ -453,3 +463,59 @@ label.check input[type=checkbox]:focus-visible { outline: 2px solid var(--accent
 .b-life > label.check.shown, .b-life > .p-del { box-sizing: border-box; width: 100%; height: 34px; padding: 0 12px; border-radius: 8px; font-size: 13px; }
 #panel .b-life > label.check.shown { margin: 0; justify-content: center; border: 1px solid var(--line2); color: var(--text); gap: 8px; }
 .b-head .b-del { flex: none; }
+
+/* ---------- sizes, widgets, icon collections, looks and backgrounds */
+svg.pf { fill: currentColor !important; stroke: none !important; }
+svg.pe { fill: none !important; stroke: none !important; }
+.m-otherside { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.m-otherside > button { align-self: center; flex: none; }
+.m-otherside .slot { cursor: default; }
+.slot .grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; cursor: nwse-resize; touch-action: none; }
+.slot .grip::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; border-right: 3px solid var(--accent); border-bottom: 3px solid var(--accent); border-radius: 0 0 4px 0; }
+.sz.spans { gap: 24px; }
+.sz.spans small { display: block; color: var(--text2); font-size: 13px; margin-bottom: 4px; }
+.slot.wgt .ic { opacity: .75; }
+.slot.big.wgt { width: auto; }
+.zone { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.zone button { padding: 4px 10px; font-size: 13px; }
+.ic-sets { margin-bottom: 8px; }
+.icon-pick input[type=search] { width: 100%; margin-bottom: 8px; }
+.icon-pick .icons { max-height: 300px; }
+.ic-wait { grid-column: 1 / -1; }
+.ic-count { color: var(--text2); }
+.skins { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.skins > button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px; font-size: 13px; }
+.skins > button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.skins i { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; background: center / cover; }
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.looks > button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 6px; font-size: 13px; }
+.looks > button.on { border-color: var(--accent); }
+.lk { display: flex; gap: 6px; padding: 6px; border-radius: 8px; background: #121315; }
+.lk .key { width: 34px; height: 34px; border-radius: 8px; background: #2c2f34; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, .86); }
+.lk svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.bk { width: 84px; height: 56px; border-radius: 6px; background: #121315 center / cover; box-shadow: inset 0 0 0 1px var(--line2); }
+.backs + label + input[type=range], .looks ~ input[type=range] { width: 100%; }
+#ipad { --veil: rgb(18, 19, 21); }
+#ipad.has-back .m-main { background: linear-gradient(color-mix(in srgb, var(--veil) var(--backdim), transparent), color-mix(in srgb, var(--veil) var(--backdim), transparent)), var(--back) center / cover; }
+/* the same shapes as on the tablet (style.css .look-*), simplified */
+.look-keycap .slot:not(.empty), .look-keycap .key { background-image: linear-gradient(to bottom, rgba(255, 255, 255, .13), rgba(255, 255, 255, .02) 55%, rgba(0, 0, 0, .1)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -4px 0 rgba(0, 0, 0, .34), 0 2px 3px rgba(0, 0, 0, .4); }
+.look-retro .slot:not(.empty), .look-retro .key { border-radius: 0; background-color: #b9bbbe; box-shadow: inset 2px 2px 0 #f4f5f6, inset -2px -2px 0 #55585d; }
+.look-retro .slot:not(.empty) .lb, .look-retro .slot:not(.empty) .ic, .look-retro .key { color: #17181b; }
+.look-retro .slot[style*="background"] .lb, .look-retro .slot[style*="background"] .ic { color: rgba(255, 255, 255, .92); }
+.look-glass .slot:not(.empty), .look-glass .key { background: linear-gradient(to bottom right, rgba(255, 255, 255, .24), rgba(255, 255, 255, .08) 60%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+.look-round .slot, .look-round .key { border-radius: 34%; }
+.look-line .slot:not(.empty), .look-line .key { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .24); }
+#connect .qr { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+#connect .qr p { margin: 0; }
+#connect .qr-pic { flex: none; width: 148px; height: 148px; border-radius: 8px; overflow: hidden; background: white; }
+#connect .qr-pic svg { display: block; width: 100%; height: 100%; fill: black; }
+/* the programs found on this PC */
+#panel label.packpick { margin-top: 8px; gap: 12px; }
+.packpick input { order: 3; margin-left: auto !important; }
+.packpick .cic { flex: none; width: 24px; height: 24px; color: var(--accent); }
+.packpick .cic svg, .packpick .cic img { width: 24px; height: 24px; }
+.packpick b { display: block; font-size: 15px; font-weight: 600; }
+.packpick small { display: block; font-size: 13px; color: var(--muted, #999); }
+
+html:lang(ja) body { font-family: "Segoe UI", "Yu Gothic UI", "Hiragino Sans", Meiryo, sans-serif; }

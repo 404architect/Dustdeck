@@ -261,6 +261,7 @@ fn other_field(cmd: &str) -> &'static str {
 fn watched(cfg: &Value) -> (bool, Vec<String>, Vec<(String, String)>) {
     let (mut any, mut inputs, mut sources) = (false, vec![], vec![]);
     let mut visit = |b: &Value| {
+        any |= util::s(b, "widget") == "obs";
         let a = b.get("action").unwrap_or(&Value::Null);
         if util::s(a, "type") != "obs" {
             return;

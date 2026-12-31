@@ -1,6 +1,6 @@
 # Dustdeck privacy policy
 
-Last updated: December 30, 2026
+Last updated: December 31, 2026
 
 Dustdeck is a program for Windows that shows buttons on a tablet's web browser over your home
 network. This policy covers the program from the Microsoft Store and from GitHub.
@@ -28,8 +28,8 @@ To do its job, Dustdeck reads and keeps some things on your own PC only:
   yours opens.
 - **Weather**, only if you enter a city: the city's name goes to Open-Meteo (and to OpenStreetMap when
   Open-Meteo does not know it), and its coordinates to Open-Meteo to read the forecast.
-- **Cloudflare**, while the PC status page is open: a connection to 1.1.1.1 is opened every few seconds
-  to measure the ping, and a test file is downloaded when you press the speed test. No information
+- **Cloudflare**, while a network reading is on the tablet's screen (as on the PC status page): a connection
+  to 1.1.1.1 is opened every few seconds to measure the ping, and a test file is downloaded when you press the speed test. No information
   about you is sent beyond the internet address any connection shows.
 - **GitHub**, once a day, to check for a new version. The Microsoft Store version does not do this;
   the Store updates it.

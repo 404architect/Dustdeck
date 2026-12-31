@@ -64,6 +64,7 @@ window.DECK_ICONS = {
   star: 'M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.4l-5.5 2.9 1-6.2L3 9.7l6.2-.9z',
   heart: 'M12 20s-8-5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6-8 11-8 11z',
   game: 'M6 8h12a4 4 0 0 1 4 4v1a3 3 0 0 1-5.5 1.7L15 13H9l-1.5 1.7A3 3 0 0 1 2 13v-1a4 4 0 0 1 4-4zM7 10.5v3M5.5 12h3M16 11h.01M18 13h.01',
+  clock: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3.5 2',
   timer: 'M5 13a7 7 0 1 0 14 0a7 7 0 1 0-14 0M12 9v4l2.5 2M10 2h4M12 2v4M18.5 5.5l1.5 1.5',
   touchpad: 'M3 4h18v16H3zM3 15h18M12 15v5',
   x: 'M6 6l12 12M18 6L6 18',
@@ -76,7 +77,19 @@ window.DECK_ICONS = {
   storm: 'M7 15h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 6.5 4.3 4.3 0 0 0 7 15zM12 13l-2 4h4l-2 4'
 };
 
+// Icons of the big collections (iconpack.rs) are named "fl:home", "tl:home", "em:apple"...; the
+// drawings in use come with the deck and wait in DECK_PACK: { v: size, d: path to fill }, { v, l: path
+// to stroke, like the icons above }, { v, t: pale shape, d: path } or { v, b: svg }.
+window.DECK_PACK = {};
+
 window.deckIconSvg = function (name) {
+  if (name.indexOf(':') > 0) {
+    var p = window.DECK_PACK[name], box = p ? '0 0 ' + p.v + ' ' + p.v : '';
+    if (!p) return '';
+    if (p.l) return '<svg viewBox="' + box + '"><path d="' + p.l + '"/></svg>';
+    if (p.t) return '<svg class="pf" viewBox="' + box + '"><path d="' + p.t + '" opacity="0.25"/><path d="' + p.d + '"/></svg>';
+    return p.b ? '<svg class="pe" viewBox="' + box + '">' + p.b + '</svg>' : '<svg class="pf" viewBox="' + box + '"><path d="' + p.d + '"/></svg>';
+  }
   var d = window.DECK_ICONS[name];
   return d ? '<svg viewBox="0 0 24 24"><path d="' + d + '"/></svg>' : '';
 };

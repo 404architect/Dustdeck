@@ -2,7 +2,7 @@
    demoBar(where, onReset): where is 'editor' or 'tablet'; onReset clears that page's demo data.
    Needs LANG and DEMO (demo-data.js). ES5, like the tablet page. */
 function demoBar(where, onReset) {
-  var S = function (ko, en) { return LANG === 'en' ? en : ko; };
+  var S = L;  // i18n.js
   var el = function (tag, cls, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -36,8 +36,9 @@ function demoBar(where, onReset) {
     : S('예시 데이터로 움직이는 태블릿 화면이에요. 눌러 보세요.', 'The tablet screen running on sample data. Tap around.')));
 
   var langs = el('span', 'demo-seg demo-langs');
-  [['en', 'English'], ['ko', '한국어']].forEach(function (x) {
-    var b = el('button', x[0] === LANG ? 'on' : '', x[1]);
+  [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['de', 'Deutsch'], ['es', 'Español']].forEach(function (x) {
+    var b = el('button', x[0] === LANG ? 'on' : '', x[0].toUpperCase());
+    b.title = x[1];
     b.onclick = function () { if (x[0] !== LANG) go(here, x[0]); };
     langs.appendChild(b);
   });

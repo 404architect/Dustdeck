@@ -84,10 +84,13 @@ pub fn shell_open(target: &str, params: Option<&str>) -> Res<()> {
     Ok(())
 }
 
+/// What the editor's page title says in each language (web/edit.html, web/i18n*.js).
+const EDITOR_TITLES: [&str; 5] = ["버튼 편집", "button editor", "ボタン編集", "Tasteneditor", "Editor de botones"];
+
 /// The browser window showing the editor, found by its page title.
 fn editor_window() -> Option<input::Hwnd> {
     input::list_windows(None).into_iter()
-        .find(|(_, t)| t.contains("Dustdeck") && (t.contains("버튼 편집") || t.contains("button editor")))
+        .find(|(_, t)| t.contains("Dustdeck") && EDITOR_TITLES.iter().any(|e| t.contains(e)))
         .map(|(hwnd, _)| hwnd)
 }
 
@@ -191,7 +194,7 @@ pub fn run_action(action: &Value, cfg: &Value) -> Res<()> {
     match util::s(action, "type") {
         "hotkey" => {
             focus_app(action)?;
-            input::send_hotkey(util::s(action, "keys"), num(action.get("repeat")).unwrap_or(1.0) as u32)
+            input::send_key_as_typed(util::s(action, "keys"), num(action.get("repeat")).unwrap_or(1.0) as u32)
         }
         "text" => input::type_text(util::s(action, "text")),
         // the window in front: left / right half, maximize (toggle), restore, minimize
@@ -282,18 +285,35 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
             out.push(Value::Null); // empty slot keeps its place in the grid
             continue;
         }
+        // "w", "h": how many cells across and down it takes (absent: one)
+        let span = |k: &str| b.get(k).and_then(Value::as_u64).filter(|n| (2..=8).contains(n));
+        // "widget": something shown in the cells instead of a button (the tablet draws it)
+        if !util::s(b, "widget").is_empty() {
+            out.push(json!({"widget": util::s(b, "widget"), "label": util::s(b, "label"), "opt": b.get("opt").cloned().unwrap_or(json!({})),
+                            "color": crate::theme::color(&util::s(b, "color")), "w": span("w").unwrap_or(1), "h": span("h").unwrap_or(1)}));
+            continue;
+        }
         let a = b.get("action").cloned().unwrap_or(Value::Null);
         // "exe": the program's own icon, taken from Windows (a line icon if there is none)
         let exe = if util::s(b, "icon") == "exe" { crate::appicon::icon_file(&a) } else { None };
         let icon = match (util::s(b, "icon"), &exe) {
             (_, Some(n)) => format!("img:{n}"),
             ("exe", None) => "window".to_string(),
-            (i, None) => i.to_string(),
+            (_, None) => icon_of(b),
         };
         let mut item = json!({"label": util::s(b, "label"), "sub": util::s(b, "sub"),
                               "color": crate::theme::color(&util::s(b, "color")), "icon": icon});
         if exe.is_some() {
             item["exe"] = json!(true);
+        }
+        for k in ["w", "h"] {
+            if let Some(n) = span(k) {
+                item[k] = json!(n);
+            }
+        }
+        // a program button shows how many of that program's notifications wait on the PC
+        if let Some(app) = crate::appicon::app_id(&a) {
+            item["app"] = json!(app);
         }
         // without a color of its own, the kind of thing it does picks a quiet background
         if util::s(b, "color").is_empty() {
@@ -356,6 +376,13 @@ fn public_buttons(src: Option<&Value>, names: &[String]) -> Vec<Value> {
     out
 }
 
+/// The icon as the tablet gets it: a picture only by a name this program gives ("img:0123456789ab.png").
+fn icon_of(v: &Value) -> String {
+    let i = util::s(v, "icon");
+    let good = i.strip_prefix("img:").is_none_or(|n| n.len() == 16 && n.ends_with(".png") && n.bytes().take(12).all(|c| c.is_ascii_hexdigit()));
+    if good { i.to_string() } else { String::new() }
+}
+
 /// What the tablet needs to draw the panel. Actions stay on the server.
 pub fn public_deck(cfg: &Value, version: &str) -> Value {
     let pages = cfg.get("pages").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -366,8 +393,11 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
         .map(|p| {
             let ty = p.get("type").and_then(Value::as_str).unwrap_or("buttons");
             // pages with the same "group" share one tab-bar tile, with tabs above the page
-            let mut item = json!({"name": util::s(p, "name"), "type": ty, "icon": util::s(p, "icon"), "group": util::s(p, "group"),
+            let mut item = json!({"name": util::s(p, "name"), "type": ty, "icon": icon_of(p), "group": util::s(p, "group"),
                                   "columns": or(p.get("columns"), 4), "rows": or(p.get("rows"), 5),
+                                  "face": util::s(p, "face"),
+                                  // the ready-made page it came from ("status"): a tap on such a widget opens it
+                                  "tpl": util::s(p, "tpl"),
                                   "apps": page_apps(p), "buttons": public_buttons(p.get("buttons"), &names),
                                   // left menu item height: small, normal (default), large or fit
                                   "menuSize": util::s(p, "menuSize"),
@@ -386,9 +416,10 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
                         // "apps": the programs its buttons drive, so the tablet can open the tab
                         // for the one in use.
                         let apps = page_apps(sec);
-                        json!({"name": util::s(sec, "name"), "icon": util::s(sec, "icon"), "group": util::s(sec, "group"),
+                        json!({"name": util::s(sec, "name"), "icon": icon_of(sec), "group": util::s(sec, "group"),
                                "type": sec.get("type").and_then(Value::as_str).unwrap_or("buttons"),
                                "columns": or(sec.get("columns"), 4), "rows": or(sec.get("rows"), 4),
+                               "face": util::s(sec, "face"),
                                "apps": apps, "buttons": public_buttons(sec.get("buttons"), &names),
                                "stay": sec.get("stay").and_then(Value::as_bool).unwrap_or(false),
                                "noFollow": sec.get("noFollow").and_then(Value::as_bool).unwrap_or(false),
@@ -400,6 +431,7 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
             item
         })
         .collect();
+    let icons = crate::iconpack::used(&json!(out));
     json!({"title": cfg.get("title").and_then(Value::as_str).unwrap_or("Dustdeck"),
            "night": cfg.get("night").cloned().unwrap_or(Value::Null),
            "autopage": cfg.get("autopage").and_then(Value::as_bool).unwrap_or(false),
@@ -422,6 +454,14 @@ pub fn public_deck(cfg: &Value, version: &str) -> Value {
            // (the folder stays on the PC); absent when no folder is set
            "photos": cfg.get("photos").filter(|p| !crate::util::s(p, "folder").trim().is_empty())
                .map_or(Value::Null, |p| json!({"seconds": p["seconds"].as_u64().filter(|s| *s >= 5).unwrap_or(30)})),
+           // the shape of the buttons (style.css .look-*), the picture behind them, and paging by swipe
+           "skin": util::s(cfg, "skin"), "look": util::s(cfg, "look"), "bg": util::s(cfg, "bg"), "bgDim": cfg.get("bgDim").and_then(Value::as_u64).filter(|n| *n <= 90).map_or(Value::Null, |n| json!(n)),
+           "tabletEdit": crate::tabedit::allowed(cfg),
+           // the skins' small movements: while music plays, and the picture on the hour
+           "motion": cfg.get("motion").and_then(Value::as_bool).unwrap_or(true),
+           "swipe": cfg.get("swipe").and_then(Value::as_bool).unwrap_or(true),
+           // drawings of the collection icons this deck uses (iconpack.rs)
+           "icons": icons,
            "version": version, "pages": out})
 }
 

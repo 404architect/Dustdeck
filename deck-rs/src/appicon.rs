@@ -14,9 +14,24 @@ const SIZE: i32 = 96;
 /// What a button starts, the way the shell can find it: an .exe or shortcut path, or
 /// shell:AppsFolder\<app id>. None for anything that is not a program.
 pub fn target(action: &Value) -> Option<String> {
+    find(action).filter(|t| !far(t))
+}
+
+/// A path on another computer (\\server\share). Looking at one makes Windows sign in there, so a page file
+/// from someone else could send this PC to a server of theirs just by being shown.
+fn far(p: &str) -> bool {
+    let sep = |c: char| c == '\\' || c == '/';
+    let mut c = p.trim_start().chars();
+    (c.next().is_some_and(sep) && c.next().is_some_and(|c| sep(c) || c == '?')) || p.to_lowercase().starts_with("shell:") && p.contains("\\\\")
+}
+
+fn find(action: &Value) -> Option<String> {
     match util::s(action, "type") {
         "run" => {
             let p = util::expand_env(util::s(action, "path"));
+            if far(&p) {
+                return None;
+            }
             let name = p.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
             // helpers that stand for a command, not a program of their own
             if matches!(name.as_str(), "rundll32.exe" | "cmd.exe" | "powershell.exe" | "pwsh.exe" | "wscript.exe" | "cscript.exe") {
@@ -40,10 +55,26 @@ pub fn target(action: &Value) -> Option<String> {
             }
             let p = util::expand_env(t);
             let low = p.to_lowercase();
-            (low.ends_with(".exe") || low.ends_with(".lnk")).then_some(p).filter(|p| Path::new(p).exists())
+            (!far(&p) && (low.ends_with(".exe") || low.ends_with(".lnk"))).then_some(p).filter(|p| Path::new(p).exists())
         }
         _ => None,
     }
+}
+
+/// The program a button starts, as its notifications name it: the app id of a Start menu entry,
+/// or an exe's name without ".exe"; lower case. None for anything that is not a program.
+pub fn app_id(action: &Value) -> Option<String> {
+    let t = match util::s(action, "type") {
+        "run" => util::s(action, "path"),
+        "open" => util::s(action, "target"),
+        _ => return None,
+    };
+    let low = t.to_lowercase();
+    if let Some(id) = low.strip_prefix("shell:appsfolder\\") {
+        return Some(id.to_string());
+    }
+    let stem = low.rsplit(['\\', '/']).next()?.strip_suffix(".exe")?;
+    (stem.len() >= 3 && !["cmd", "powershell", "pwsh", "rundll32", "explorer"].contains(&stem)).then(|| stem.to_string())
 }
 
 /// A bare "notepad.exe": where Windows would find it.
@@ -211,4 +242,19 @@ fn crc32(data: &[u8]) -> u32 {
         }
     }
     !c
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn other_computers_are_left_alone() {
+        for p in ["\\\\host\\s\\x.exe", "//host/s/x.exe", "\\/host/s/x.exe", "\\\\?\\UNC\\host\\s\\x.exe", "\\??\\UNC\\host\\s\\x.exe", " \\\\host\\x.exe", "shell:AppsFolder\\\\host\\x"] {
+            assert!(far(p), "{p}");
+        }
+        for p in ["C:\\Windows\\notepad.exe", "notepad.exe", "\\tools\\x.exe", "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", ""] {
+            assert!(!far(p), "{p}");
+        }
+    }
 }

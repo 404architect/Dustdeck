@@ -18,7 +18,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetForegroundWindow, GetGUIThreadInfo,
     GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
-    IsWindowVisible, SendMessageW, SetForegroundWindow, ShowWindow, SwitchToThisWindow, GUITHREADINFO,
+    IsWindowVisible, SetForegroundWindow, ShowWindow, SwitchToThisWindow, GUITHREADINFO,
     SW_RESTORE,
 };
 
@@ -68,6 +68,12 @@ pub fn vk(name: &str) -> Option<u16> {
         "]" => 0xDD,
         "backslash" | "\\" => 0xDC,
         "grave" | "`" => 0xC0,
+        // the number pad's own keys (its digits are num0 to num9, below)
+        "nummul" => 0x6A,
+        "numadd" => 0x6B,
+        "numsub" => 0x6D,
+        "numdot" => 0x6E,
+        "numdiv" => 0x6F,
         "hangul" => 0x15,
         "hanja" => 0x19,
         _ => {
@@ -223,26 +229,68 @@ fn ime_window() -> Option<HWND> {
     }
 }
 
+/// A key that types a character when pressed alone or with Shift, so an input method can take it.
+fn types_a_character(combo: &str) -> bool {
+    let c = combo.replace(' ', "").to_lowercase();
+    let mut typed = false;
+    for k in c.split('+').filter(|k| !k.is_empty()) {
+        match k {
+            "shift" => {}
+            "comma" | "period" | "slash" | "backslash" | "semicolon" | "quote" | "minus" | "equal" | "plus" | "bracketleft" | "bracketright" | "grave" => typed = true,
+            k if k.chars().count() == 1 => typed = true,
+            _ => return false,
+        }
+    }
+    typed
+}
+
+/// Asks the input method; None when its window does not answer in time (a hung program).
+fn ime_ask(ime: HWND, what: usize, value: isize) -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, SMTO_ABORTIFHUNG};
+    const WM_IME_CONTROL: u32 = 0x283;
+    let mut out = 0usize;
+    let ok = unsafe { SendMessageTimeoutW(ime, WM_IME_CONTROL, WPARAM(what), LPARAM(value), SMTO_ABORTIFHUNG, 300, Some(&mut out)) };
+    (ok.0 != 0).then_some(out as isize)
+}
+
 /// Single-letter shortcuts turn into Hangul (f -> ㄹ) when the Korean IME is on.
 /// Switch the focused window to English for the keypress, then put it back.
 pub fn send_letter_key(combo: &str) -> Res<()> {
-    const WM_IME_CONTROL: u32 = 0x283;
+    send_key_as_typed(combo, 1)
+}
+
+/// `send_hotkey` for any combination: one that would type a character goes past the input method.
+pub fn send_key_as_typed(combo: &str, repeat: u32) -> Res<()> {
     const GET_MODE: usize = 0x1;
     const SET_MODE: usize = 0x2;
     const NATIVE: isize = 0x1;
-    let ime = ime_window();
-    let mode = ime.map(|h| unsafe { SendMessageW(h, WM_IME_CONTROL, Some(WPARAM(GET_MODE)), Some(LPARAM(0))) }.0).unwrap_or(0);
-    let korean = mode & NATIVE != 0;
-    if let (true, Some(h)) = (korean, ime) {
-        unsafe { SendMessageW(h, WM_IME_CONTROL, Some(WPARAM(SET_MODE)), Some(LPARAM(mode & !NATIVE))) };
+    let ime = if types_a_character(combo) { ime_window() } else { None };
+    let on = ime.and_then(|h| ime_ask(h, GET_MODE, 0).filter(|m| m & NATIVE != 0).map(|m| (h, m)));
+    if let Some((h, mode)) = on {
+        ime_ask(h, SET_MODE, mode & !NATIVE);
         sleep(Duration::from_millis(30));
     }
-    let r = send_hotkey(combo, 1);
-    if let (true, Some(h)) = (korean, ime) {
+    let r = send_hotkey(combo, repeat);
+    if let Some((h, mode)) = on {
         sleep(Duration::from_millis(50));
-        unsafe { SendMessageW(h, WM_IME_CONTROL, Some(WPARAM(SET_MODE)), Some(LPARAM(mode))) };
+        ime_ask(h, SET_MODE, mode);
     }
     r
+}
+
+#[cfg(test)]
+mod ime_tests {
+    use super::*;
+
+    #[test]
+    fn only_typing_keys_go_past_the_input_method() {
+        for c in ["f", "shift+n", "Shift + 2", "slash", "equal", "7"] {
+            assert!(types_a_character(c), "{c}");
+        }
+        for c in ["ctrl+f", "alt+x", "win+d", "space", "f5", "shift+delete", "num1", "left", "shift", "", "hangul"] {
+            assert!(!types_a_character(c), "{c}");
+        }
+    }
 }
 
 // ---------------------------------------------------------------- windows

@@ -55,6 +55,96 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 OF THIS SOFTWARE.
 '@)
 
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine('Fluent UI System Icons and Fluent Emoji (MIT) - web\icons-fluent.txt and web\icons-emoji.txt')
+[void]$sb.AppendLine('https://github.com/microsoft/fluentui-system-icons')
+[void]$sb.AppendLine('https://github.com/microsoft/fluentui-emoji')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine(@'
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'@)
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine('Tabler Icons (MIT) - web\icons-tabler.txt')
+[void]$sb.AppendLine('https://github.com/tabler/tabler-icons')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine(@'
+MIT License
+
+Copyright (c) 2020-2026 PAWEL Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'@.Replace('PAWEL', "Pawe$([char]0x142)"))
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine('Phosphor Icons (MIT) - web\icons-duotone.txt')
+[void]$sb.AppendLine('https://github.com/phosphor-icons/core')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine(@'
+MIT License
+
+Copyright (c) 2023 Phosphor Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+'@)
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine('Unicode CLDR annotations (Unicode-3.0) - search words in web\icons-emoji.txt')
+[void]$sb.AppendLine('https://cldr.unicode.org')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine([IO.File]::ReadAllText("$root\tools\UNICODE-LICENSE.txt"))
+
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine('Nanum fonts (OFL-1.1) - web\skins\najeon.woff, web\skins\note.woff and web\skins\brush.woff')
+[void]$sb.AppendLine('https://hangeul.naver.com/font')
+[void]$sb.AppendLine($line)
+[void]$sb.AppendLine([IO.File]::ReadAllText("$root\tools\FONTS-LICENSE.txt"))
+
 $list = $seen.Keys | ForEach-Object { $pkgs[$_] } | Sort-Object name, version
 foreach ($p in $list) {
     $dir = Split-Path $p.manifest_path
@@ -62,6 +152,8 @@ foreach ($p in $list) {
     $mit = $files | Where-Object { $_.Name -match 'MIT' }
     # Dual-licensed with MIT: the MIT text is enough. Otherwise every license file it ships.
     $pick = if ($mit -and $p.license -match 'MIT') { $mit } else { $files }
+    # qrcodegen ships its license only as the comment at the top of its source.
+    if (-not $pick -and $p.name -eq 'qrcodegen') { $pick = Get-Item (Join-Path $dir 'src\lib.rs') }
     if (-not $pick) { throw "no license file in $($p.name) $($p.version) ($($p.license))" }
     [void]$sb.AppendLine('')
     [void]$sb.AppendLine($line)
@@ -69,7 +161,12 @@ foreach ($p in $list) {
     if ($p.repository) { [void]$sb.AppendLine($p.repository) }
     [void]$sb.AppendLine($line)
     foreach ($f in $pick) {
-        [void]$sb.AppendLine(([IO.File]::ReadAllText($f.FullName, $utf8)).TrimEnd())
+        $body = [IO.File]::ReadAllText($f.FullName, $utf8)
+        if ($f.Extension -eq '.rs') {
+            $body = ($body.Substring(0, $body.IndexOf('*/')) -split "`r?`n" | ForEach-Object { $_ -replace '^\s*/?\*\s?', '' }) -join "`n"
+            if ($body -notmatch 'Permission is hereby granted') { throw "no license text at the top of $($f.FullName)" }
+        }
+        [void]$sb.AppendLine($body.Trim())
         [void]$sb.AppendLine('')
     }
 }

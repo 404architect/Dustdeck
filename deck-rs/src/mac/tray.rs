@@ -67,7 +67,8 @@ fn copy_to_clipboard(text: &str) {
 }
 
 /// Adds the menu bar icon and runs the AppKit event loop; returns only if the icon could not be made.
-pub fn run(port: u64, url: String) {
+pub fn run(port: u64) {
+    let url = crate::http::address();
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
     let fallback = |why: &str| {
@@ -106,7 +107,7 @@ pub fn run(port: u64, url: String) {
                 }
             });
         } else if e.id == ids.1 {
-            copy_to_clipboard(&url);
+            copy_to_clipboard(&crate::http::address());
         } else if e.id == ids.2 {
             let _ = crate::actions::shell_open(&util::path("deck.log").to_string_lossy(), None);
         } else if e.id == ids.3 {
