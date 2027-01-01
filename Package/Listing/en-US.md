@@ -117,4 +117,4 @@ Images: dist/store/en-US/ (2048x1496, taken from the web demo in this language).
 
 ## Privacy policy URL
 
-https://404architect.com/dustdeck/privacy (publish Package/Listing/privacy.md there first)
+https://github.com/404architect/dustdeck/blob/main/Package/Listing/privacy.md

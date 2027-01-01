@@ -443,8 +443,8 @@ mute, which every app that records from it hears.
   normal user.
 - Spotify ignores Windows' shuffle and repeat commands, so Dustdeck presses Spotify's own buttons
   through Windows accessibility; keep Spotify's window open (minimized is fine, it doesn't come up).
-  When Spotify has them switched off (autoplay after a playlist, music videos, podcasts), they show
-  dimmed on the tablet.
+  When Spotify has them switched off (autoplay after a playlist, music videos, podcasts), the tablet
+  hides them.
 - The player's volume buttons set the playing app's own volume (as in the sound mixer), not the PC's.
 - Notifications need **Settings → Privacy → Notifications** access for apps.
 - Color themes follow published palettes: Nord, Gruvbox, Everforest, Catppuccin (Mocha and Latte),

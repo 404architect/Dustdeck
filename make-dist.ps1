@@ -14,7 +14,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 
+# the folders of this PC (and the user name in them) stay out of the program's error messages
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$env:USERPROFILE=home", "--remap-path-prefix=$root=dustdeck") -join [char]0x1f
 cargo build --release --manifest-path "$root\deck-rs\Cargo.toml"
+$env:CARGO_ENCODED_RUSTFLAGS = $null
 if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 & "$root\make-notices.ps1"
 

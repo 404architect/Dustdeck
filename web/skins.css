@@ -3327,6 +3327,12 @@ html:lang(ja) .skin-note, html:lang(ja) .skin-note .key, html:lang(ja) .skin-not
 .skin-blueprint .npk.op.down { color: #082142; }
 .skin-flap .npk.op.down { color: #141412; }
 .skin-note .subtab { color: #55586a; }
+/* a border round the tab bar takes room from the tabs inside it: as much lower, to sit in the middle */
+.skin-lcd .subtab, .skin-flap .subtab, .skin-glass .subtab { height: 48px; line-height: 48px; }
+/* and room for the picked tab's shadow, below and right */
+.skin-comic .subtabs { padding: 5px 7px 7px 5px; }
+.skin-comic .subtab { height: 44px; line-height: 44px; }
+.skin-comic .subtab.active { line-height: 39px; }
 .skin-hifi .subtabs { background-color: rgba(20, 16, 12, 0.86); }
 .skin-hifi .key.wg.down .klabel { color: #f5ebd8; }
 #ipad.skin-hifi .slot.own .ic, #ipad.skin-hifi .slot.own .lb { color: #f5ebd8; }

@@ -5229,21 +5229,21 @@
     }
   }
 
-  // Shuffle / repeat buttons appear only when the app reports it accepts them.
+  // Shuffle / repeat buttons appear only when the app reports it accepts them, and go away while
+  // the app itself has them switched off (Spotify: autoplay, music videos...).
   function showModes(m) {
     var key = m.browser ? 'video' : String(m.shuffle) + '|' + String(m.repeat) + '|' + !!m.shuffle_off + '|' + !!m.repeat_off;
     if (player.modes === key) return;
     player.modes = key;
     var sh = $('pl-shuffle'), rp = $('pl-repeat');
-    sh.style.display = m.shuffle === null || m.shuffle === undefined ? 'none' : '';
-    rp.style.display = m.repeat === null || m.repeat === undefined ? 'none' : '';
+    var hasSh = m.shuffle !== null && m.shuffle !== undefined, hasRp = m.repeat !== null && m.repeat !== undefined;
+    sh.style.display = hasSh && !m.shuffle_off ? '' : 'none';
+    rp.style.display = hasRp && !m.repeat_off ? '' : 'none';
     if (m.shuffle) addClass(sh, 'on'); else removeClass(sh, 'on');
     if (m.repeat && m.repeat !== 'none') addClass(rp, 'on'); else removeClass(rp, 'on');
     rp.innerHTML = m.repeat === 'track' ? ICONS.repeat1 : ICONS.repeat;
-    // switched off in the app itself (Spotify: autoplay, music videos...): dimmed, still tappable to say why
-    if (m.shuffle_off) addClass(sh, 'locked'); else removeClass(sh, 'locked');
-    if (m.repeat_off) addClass(rp, 'locked'); else removeClass(rp, 'locked');
-    var split = m.browser || sh.style.display !== 'none' || rp.style.display !== 'none';
+    // by what the app has, not what shows now: the volume buttons stay put when those two go
+    var split = m.browser || hasSh || hasRp;
     if (split) addClass(player.root, 'split'); else removeClass(player.root, 'split');
   }
 
@@ -5270,7 +5270,6 @@
   function bindCmd(id, cmd) {
     var el = $(id);
     onTap(el, function () {
-      if (hasClass(el, 'locked')) return;  // switched off in the app itself; dimmed says so
       request('POST', '/api/media', { cmd: typeof cmd === 'function' ? cmd() : cmd }, function (st, data) {
         var ok = st === 200 && data && data.ok;
         if (!ok) { flash(el, false); toast((data && data.error) || T('PC에 연결할 수 없어요')); }
@@ -5307,23 +5306,42 @@
     });
   }
 
+  // Whether the theme writes in dark letters (the light ones do); the player's background follows.
+  function darkInk() {
+    var c = (window.getComputedStyle($('pl-title')).color.match(/[\d.]+/g) || [255, 255, 255]);
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] < 128;
+  }
+
   // Album colour, darkened, becomes the page background.
   // The page background: the cover shrunk to a few pixels on a canvas, darkened and made more
   // colourful there, then stretched over the page, which smooths it into a blur. A CSS blur
   // filter this size took the iPad 2 seconds to redraw, holding up taps and the screen with it.
+  // Under dark letters it is made pale instead.
   function softBg(img) {
     try {
-      var n = 12, c = document.createElement('canvas');
+      var pale = darkInk(), n = 12, c = document.createElement('canvas');
       c.width = n; c.height = n;
       var x = c.getContext('2d');
       x.drawImage(img, 0, 0, n, n);
       var im = x.getImageData(0, 0, n, n), d = im.data;
       for (var i = 0; i < d.length; i += 4) {
         var r = d[i], g = d[i + 1], b = d[i + 2], l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        // saturate 1.5, then brightness 0.55
-        d[i] = Math.max(0, Math.min(255, l + (r - l) * 1.5)) * 0.55;
-        d[i + 1] = Math.max(0, Math.min(255, l + (g - l) * 1.5)) * 0.55;
-        d[i + 2] = Math.max(0, Math.min(255, l + (b - l) * 1.5)) * 0.55;
+        if (pale) {
+          // toward white (or down from it) to a brightness between 205 and 230
+          var to = 205 + l / 255 * 25, up = l < to, m = up ? (to - l) / (255 - l) : to / l;
+          d[i] = up ? r + (255 - r) * m : r * m;
+          d[i + 1] = up ? g + (255 - g) * m : g * m;
+          d[i + 2] = up ? b + (255 - b) * m : b * m;
+          continue;
+        }
+        // saturate 1.5, then brightness 0.55; a pale cover goes darker still, or the white
+        // buttons over it would fade into it
+        r = Math.max(0, Math.min(255, l + (r - l) * 1.5)) * 0.55;
+        g = Math.max(0, Math.min(255, l + (g - l) * 1.5)) * 0.55;
+        b = Math.max(0, Math.min(255, l + (b - l) * 1.5)) * 0.55;
+        l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        var k = l > 60 ? (60 + (l - 60) * 0.3) / l : 1;
+        d[i] = r * k; d[i + 1] = g * k; d[i + 2] = b * k;
       }
       x.putImageData(im, 0, 0);
       return c.toDataURL('image/png');
@@ -5340,10 +5358,10 @@
       x.drawImage(img, 0, 0, 8, 8);
       var d = x.getImageData(0, 0, 8, 8).data, r = 0, g = 0, b = 0, n = d.length / 4;
       for (var i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
-      var k = 0.32;
+      var pale = darkInk(), k = pale ? 0.15 : 0.32, to = pale ? [240, 240, 240] : [17, 19, 22];
       if (player) {
-        player.root.style.backgroundColor = 'rgb(' + Math.round(r / n * k + 17 * (1 - k)) + ',' +
-          Math.round(g / n * k + 19 * (1 - k)) + ',' + Math.round(b / n * k + 22 * (1 - k)) + ')';
+        player.root.style.backgroundColor = 'rgb(' + Math.round(r / n * k + to[0] * (1 - k)) + ',' +
+          Math.round(g / n * k + to[1] * (1 - k)) + ',' + Math.round(b / n * k + to[2] * (1 - k)) + ')';
       }
     } catch (e) { /* keep default background */ }
   }
